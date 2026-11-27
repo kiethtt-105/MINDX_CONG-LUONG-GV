@@ -260,7 +260,7 @@ function updateSalaryPreview() {
 
 // ===== Render =====
 function renderHeader() {
-  $('hName').textContent = cfg.hoTen || 'Công & lương giáo viên';
+  $('hName').textContent = cfg.hoTen || 'GV04229';
   $('hSub').textContent = [cfg.maLms, cfg.rank ? 'Rank ' + cfg.rank : ''].filter(Boolean).join(' · ') || '—';
 }
 

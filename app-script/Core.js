@@ -283,7 +283,7 @@ function getShifts() {
 function doGet(e) {
   return HtmlService.createHtmlOutput(`
     <div style="font-family:sans-serif;text-align:center;margin-top:100px">
-      <h2>API Công & Lương Giáo viên</h2>
+      <h2>API GV04229</h2>
       <p>Endpoint này chỉ nhận request <strong>POST</strong>.</p>
       <p style="color:#666">Vui lòng sử dụng qua frontend hoặc Vercel API.</p>
     </div>
