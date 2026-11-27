@@ -165,7 +165,7 @@ async function doLogin() {
   }
 
   localStorage.setItem('gv_pin', pin);
-  setSession();                       // ← thêm dòng này (quan trọng)
+  setSession();                       
 
   $('btnLogin').disabled = true;
   $('btnLogin').textContent = 'Đang kiểm tra...';
