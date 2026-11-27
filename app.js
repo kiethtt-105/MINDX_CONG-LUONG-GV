@@ -250,6 +250,8 @@ function readForm() {
 }
 
 function openForm(id = null) {
+  syncTypes();
+  syncBus();
   editId = id || null;
   const r = rows.find(x => x.id === id) || {
     date: month + '-01',

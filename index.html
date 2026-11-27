@@ -10,12 +10,14 @@
   <div class="app">
     <!-- Header -->
     <header class="header">
-      <div class="avatar" id="av">GV</div>
-      <div class="header-info">
-        <h1 id="hName">Công & lương giáo viên</h1>
-        <p id="hSub">—</p>
+      <div class="brand">
+        <div class="logo">GV</div>
+        <div>
+          <h1 id="hName">Công & Lương Giáo viên</h1>
+          <p id="hSub">—</p>
+        </div>
       </div>
-      <button class="btn-icon" id="refresh" title="Làm mới dữ liệu">↻</button>
+      <button class="btn-icon" id="refresh" title="Làm mới">↻</button>
     </header>
 
     <!-- Tabs -->
@@ -87,18 +89,9 @@
       </div>
 
       <div class="stats">
-        <div class="stat">
-          <span class="label">Tổng ca</span>
-          <strong id="yCa">0</strong>
-        </div>
-        <div class="stat">
-          <span class="label">Tổng giờ</span>
-          <strong id="ySt">0,00</strong>
-        </div>
-        <div class="stat">
-          <span class="label">Tổng lương</span>
-          <strong id="ySal">0 đ</strong>
-        </div>
+        <div class="stat"><span class="label">Tổng ca</span><strong id="yCa">0</strong></div>
+        <div class="stat"><span class="label">Tổng giờ</span><strong id="ySt">0,00</strong></div>
+        <div class="stat"><span class="label">Tổng lương</span><strong id="ySal">0 đ</strong></div>
       </div>
 
       <div class="table-wrap">
@@ -109,7 +102,7 @@
               <th class="n">Số ca</th>
               <th class="n">Giờ</th>
               <th class="n">Lương</th>
-              <th style="width:40%"></th>
+              <th></th>
             </tr>
           </thead>
           <tbody id="yBody"></tbody>
@@ -122,14 +115,12 @@
       <div class="card">
         <h3>Thông tin cá nhân</h3>
         <div class="form-grid" id="cfgFields"></div>
-
         <div class="form-row">
           <label>Rank hiện tại</label>
           <div class="select-wrap">
             <select id="cfgRank"></select>
           </div>
         </div>
-
         <button class="btn primary full" id="cfgSave">Lưu thông tin</button>
       </div>
 
@@ -145,65 +136,67 @@
     </section>
   </div>
 
-  <!-- MODAL -->
+  <!-- MODAL THÊM / SỬA CA -->
   <dialog id="dlg">
     <form method="dialog" id="f" class="modal">
       <div class="modal-header">
         <h2 id="dTitle">Thêm ca</h2>
-        <button type="button" class="btn-icon close" id="fCancel">×</button>
+        <button type="button" class="btn-close" id="fCancel">×</button>
       </div>
 
-      <div class="form-grid">
-        <label>Ngày
-          <input type="date" id="fDate" required>
-        </label>
+      <div class="modal-body">
+        <div class="form-grid">
+          <label>Ngày
+            <input type="date" id="fDate" required>
+          </label>
 
-        <label>Loại trực
-          <div class="select-wrap">
-            <select id="fType" required></select>
-          </div>
-        </label>
+          <label>Loại trực
+            <div class="select-wrap">
+              <select id="fType" required></select>
+            </div>
+          </label>
 
-        <label>Cơ sở
-          <div class="select-wrap">
-            <select id="fBu" required></select>
-          </div>
-        </label>
+          <label>Cơ sở
+            <div class="select-wrap">
+              <select id="fBu" required></select>
+            </div>
+          </label>
 
-        <label>Ca / Shift
-          <input type="text" id="fShift" placeholder="Ca 1, Ca tối...">
-        </label>
+          <label>Ca / Shift
+            <input type="text" id="fShift" placeholder="Ca 1, Ca tối...">
+          </label>
 
-        <label>Giờ (hiển thị)
-          <input type="text" id="fTime" placeholder="18:00 - 20:00">
-        </label>
+          <label>Giờ hiển thị
+            <input type="text" id="fTime" placeholder="18:00 - 20:00">
+          </label>
 
-        <label>Bắt đầu
-          <input type="time" id="fStart" required>
-        </label>
+          <label>Bắt đầu
+            <input type="time" id="fStart" required>
+          </label>
 
-        <label>Kết thúc
-          <input type="time" id="fEnd" required>
-        </label>
+          <label>Kết thúc
+            <input type="time" id="fEnd" required>
+          </label>
 
-        <label>Lương (đồng)
-          <input type="number" id="fSal" min="0" step="1000" placeholder="Tự tính nếu để trống">
-        </label>
+          <label>Lương (đồng)
+            <input type="number" id="fSal" min="0" step="1000" placeholder="Để trống = tự tính">
+          </label>
 
-        <label>% hưởng
-          <input type="number" id="fPct" min="0" max="100" step="1" placeholder="100">
-        </label>
+          <label>% hưởng
+            <input type="number" id="fPct" min="0" max="100" step="1" value="100">
+          </label>
 
-        <label class="full">Ghi chú
-          <textarea id="fNote" rows="2" placeholder="Ghi chú thêm..."></textarea>
-        </label>
+          <label class="full">Ghi chú
+            <textarea id="fNote" rows="2" placeholder="Ghi chú thêm..."></textarea>
+          </label>
+        </div>
       </div>
 
       <div class="modal-foot">
         <div class="st-info" id="fSt">ST: 0,00 giờ</div>
         <div class="actions">
           <button type="button" class="btn" id="fCalc">Tính lương</button>
-          <button type="button" class="btn danger" id="fDel" hidden>Xóa ca</button>
+          <button type="button" class="btn danger" id="fDel" hidden>Xóa</button>
           <button type="button" class="btn primary" id="fSave">Lưu ca</button>
         </div>
       </div>
@@ -211,7 +204,6 @@
   </dialog>
 
   <div id="toast"></div>
-
   <script src="app.js"></script>
 </body>
 </html>
