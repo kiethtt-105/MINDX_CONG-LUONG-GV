@@ -9,7 +9,7 @@ function doPost(e) {
   try {
     const b = JSON.parse(e.postData.contents);
     if (b.token !== PropertiesService.getScriptProperties().getProperty('TOKEN')) throw new Error('unauthorized');
-    const fn = { list, upsert, remove, getConfig, saveConfig, getRanks, getBus }[b.action];
+    const fn = { list, upsert, remove, getConfig, saveConfig, getRanks, getBus, getShifts }[b.action];
     if (!fn) throw new Error('unknown action');
     out = { ok: true, data: fn(b) };
   } catch (err) {

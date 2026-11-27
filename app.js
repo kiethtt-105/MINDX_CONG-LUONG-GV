@@ -39,7 +39,7 @@ const CACHE_KEY = 'gv_cache_v1';
 
 function saveCache() {
   localStorage.setItem(CACHE_KEY, JSON.stringify({
-    rows, ranks, cfg, BUS, year, month, savedAt: Date.now()
+    rows, ranks, cfg, BUS, shifts, year, month, savedAt: Date.now()
   }));
 }
 
@@ -51,6 +51,7 @@ function loadCache() {
     ranks = data.ranks || [];
     cfg = data.cfg || {};
     BUS = data.BUS || [];
+    shifts = data.shifts || [];
     if (data.year) year = data.year;
     if (data.month) month = data.month;
     return true;
@@ -67,7 +68,7 @@ function clearCache() {
 }
 
 // ===== State =====
-let rows = [], ranks = [], cfg = {}, BUS = [], TYPES = [];
+let rows = [], ranks = [], cfg = {}, BUS = [], TYPES = [], shifts = [];
 let tab = 'month', filter = 'ALL', editId = null;
 let year = new Date().getFullYear();
 let month = year + '-' + String(new Date().getMonth() + 1).padStart(2, '0');
@@ -168,6 +169,7 @@ async function loadAll() {
       call('getRanks'),
       call('getConfig'),
       call('getBus')
+      call('getShifts')
     ]);
     saveCache();
     renderAll();
@@ -348,6 +350,7 @@ function renderAll() {
   renderHeader();
   syncTypes();
   syncBus();
+  syncShifts();
 
   if (tab === 'month') renderMonth();
   else if (tab === 'year') renderYear();
@@ -380,6 +383,7 @@ function toggleFixedFields() {
 function openForm(id = null) {
   syncTypes();
   syncBus();
+  syncShifts();
   editId = id || null;
 
   const r = rows.find(x => x.id === id) || {
@@ -576,3 +580,13 @@ window.addEventListener('load', () => {
     showLogin();
   }
 });
+
+function syncShifts() {
+  const cur = $('fShift').value;
+  let html = '<option value="">-- Chọn ca --</option>';
+  shifts.forEach(s => {
+    html += `<option value="${esc(s.shift)}">${esc(s.shift)}${s.time ? ' (' + esc(s.time) + ')' : ''}</option>`;
+  });
+  $('fShift').innerHTML = html;
+  if (cur) $('fShift').value = cur;
+}
