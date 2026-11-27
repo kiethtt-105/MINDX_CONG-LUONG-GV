@@ -1,6 +1,6 @@
 // Vercel serverless: /api  -> Apps Script Web App
 // Biến môi trường (Vercel > Settings > Environment Variables): GAS_URL, GAS_TOKEN, APP_PIN
-const ALLOWED = ['list', 'upsert', 'remove', 'getConfig', 'saveConfig', 'getRanks'];
+const ALLOWED = ['list', 'upsert', 'remove', 'getConfig', 'saveConfig', 'getRanks', 'getBus'];
 
 module.exports = async (req, res) => {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');

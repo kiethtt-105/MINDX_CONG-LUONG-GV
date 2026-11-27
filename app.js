@@ -1,6 +1,6 @@
 /* ===== Cấu hình ===== */
 let TYPES = [];   // đọc từ Sheet (RANK_LUONG + các ca đã có), không fix cứng
-const BUS = ['TT', 'TK', 'PVT'];
+let BUS = [];     // [{bu, name, lane}] đọc từ bảng BU trong RANK_LUONG, không fix cứng
 const DAYS = ['CN', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
 const FIELDS = [
   ['maLms', 'Mã giáo viên (LMS)'], ['hoTen', 'Họ và tên'], ['username', 'Tên người dùng (Username)'],
@@ -12,6 +12,11 @@ const FIELDS = [
 const DEMO_RANKS = [
   { rank: 'R1', type: 'ENVENT', rate: 70000, usePct: true }, { rank: 'R1', type: 'TA', rate: 70000, usePct: true },
   { rank: 'R1', type: 'FIXED', rate: 70000, usePct: false }, { rank: 'R1', type: 'MAKEUP', rate: 70000, usePct: true }];
+const DEMO_BUS = [
+  { bu: 'TK', name: 'Tô Ký', lane: 'HCM1' }, { bu: 'PVT', name: 'Phan Văn Trị', lane: 'HCM1' },
+  { bu: 'PXL', name: 'Phan Xích Long', lane: 'HCM1' }, { bu: 'TL', name: 'Tên Lửa', lane: 'HCM4' },
+  { bu: 'LBB', name: 'Lũy Bán Bích', lane: 'HCM4' }, { bu: 'TT', name: 'Tây Thạnh', lane: 'HCM4' },
+  { bu: 'TC', name: 'Trường Chinh', lane: 'HCM4' }];
 const LOCAL = {
   _g() { try { return JSON.parse(localStorage.getItem('gv_demo')) || { rows: [], config: {}, ranks: DEMO_RANKS }; } catch (e) { return { rows: [], config: {}, ranks: DEMO_RANKS }; } },
   _s(d) { localStorage.setItem('gv_demo', JSON.stringify(d)); },
@@ -24,7 +29,8 @@ const LOCAL = {
   remove(b) { const d = this._g(); d.rows = d.rows.filter(x => x.id !== b.id); this._s(d); return true; },
   getConfig() { return this._g().config; },
   saveConfig(b) { const d = this._g(); d.config = b.config; this._s(d); return true; },
-  getRanks() { return this._g().ranks; }
+  getRanks() { return this._g().ranks; },
+  getBus() { return DEMO_BUS; }
 };
 let demo = false;
 async function call(action, payload = {}) {
@@ -64,8 +70,9 @@ let year = now.getFullYear(), month = year + '-' + String(now.getMonth() + 1).pa
 
 /* ===== Tải dữ liệu ===== */
 async function loadRows() { rows = await call('list', { year }); }
+const loadBus = () => call('getBus').catch(e => { toast('Chưa tải được danh sách BU: ' + e.message); return []; });
 async function loadAll() {
-  try { [rows, ranks, cfg] = await Promise.all([call('list', { year }), call('getRanks'), call('getConfig')]); }
+  try { [rows, ranks, cfg, BUS] = await Promise.all([call('list', { year }), call('getRanks'), call('getConfig'), loadBus()]); }
   catch (e) { toast(e.message); }
   renderAll();
 }
@@ -96,7 +103,7 @@ function renderMonth() {
   const list = inM.filter(r => filter === 'ALL' || r.type === filter)
     .sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start));
   $('chips').innerHTML = ['ALL', ...TYPES].map(t =>
-    `<button class="chip" data-t="${t}" aria-pressed="${filter === t}">${t === 'ALL' ? 'Tất cả' : t} (${t === 'ALL' ? inM.length : inM.filter(r => r.type === t).length})</button>`).join('');
+    `<button class="chip" data-t="${esc(t)}" aria-pressed="${filter === t}">${t === 'ALL' ? 'Tất cả' : esc(t)} (${t === 'ALL' ? inM.length : inM.filter(r => r.type === t).length})</button>`).join('');
   $('mBody').innerHTML = list.map(r => `<tr class="row" data-id="${esc(r.id)}">
     <td>${fmtDate(r.date)}</td><td><span class="tag t-${esc(r.type)}">${esc(r.type)}</span></td><td>${esc(r.bu)}</td>
     <td>${esc(r.start)} - ${esc(r.end)}</td><td class="n">${fmtSt(stOf(r.start, r.end))}</td>
@@ -141,8 +148,19 @@ function syncTypes() {
   if (cur) $('fType').value = cur;
 }
 
+/* Dropdown BU: lấy từ bảng BU trong Sheet; thêm các BU cũ đã có trong ca nhưng không còn trong bảng để không mất dữ liệu khi sửa */
+function syncBus() {
+  const known = new Set(BUS.map(b => b.bu));
+  const extra = [...new Set(rows.map(r => r.bu).filter(b => b && !known.has(b)))];
+  const cur = $('fBu').value;
+  $('fBu').innerHTML =
+    BUS.map(b => `<option value="${esc(b.bu)}">${esc(b.bu)}${b.name ? ' · ' + esc(b.name) : ''}</option>`).join('') +
+    extra.map(b => `<option value="${esc(b)}">${esc(b)}</option>`).join('');
+  if (cur) $('fBu').value = cur;
+}
+
 function renderAll() {
-  syncTypes(); renderHeader(); renderMonth(); renderYear(); renderProfile();
+  syncTypes(); syncBus(); renderHeader(); renderMonth(); renderYear(); renderProfile();
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
   ['month', 'year', 'profile'].forEach(t => $('p-' + t).hidden = t !== tab);
   $('add').style.display = tab === 'month' ? '' : 'none';
@@ -159,7 +177,7 @@ function readForm() {
 }
 function openForm(id) {
   editId = id || null;
-  const r = rows.find(x => x.id === id) || { date: month + '-01', type: TYPES[0], bu: BUS[0], start: '', end: '', salary: '', pct: '', note: '' };
+  const r = rows.find(x => x.id === id) || { date: month + '-01', type: TYPES[0], bu: BUS.length ? BUS[0].bu : '', start: '', end: '', salary: '', pct: '', note: '' };
   $('dTitle').textContent = id ? 'Sửa ca' : 'Thêm ca';
   $('fDate').value = r.date; $('fType').value = r.type; $('fBu').value = r.bu; $('fStart').value = r.start; $('fEnd').value = r.end;
   $('fSal').value = r.salary; $('fPct').value = r.pct; $('fNote').value = r.note;
@@ -212,9 +230,8 @@ $('cfgSave').onclick = async () => {
   c.rank = $('cfgRank').value;
   try { await call('saveConfig', { config: c }); cfg = c; renderAll(); toast('Đã lưu thông tin'); } catch (e) { toast(e.message); }
 };
-$('rkReload').onclick = async () => { try { ranks = await call('getRanks'); renderProfile(); toast('Đã tải lại bảng rank'); } catch (e) { toast(e.message); } };
+$('rkReload').onclick = async () => { try { [ranks, BUS] = await Promise.all([call('getRanks'), loadBus()]); renderAll(); toast('Đã tải lại bảng rank & BU'); } catch (e) { toast(e.message); } };
 $('refresh').onclick = async () => { await loadAll(); toast('Đã làm mới từ Sheet'); };
 document.addEventListener('visibilitychange', () => { if (!document.hidden) reloadRows(); });
 
-$('fBu').innerHTML = BUS.map(t => `<option>${t}</option>`).join('');
 loadAll();
