@@ -130,54 +130,57 @@
           <label>Ngày
             <input type="date" id="fDate" required>
           </label>
+
           <label>Loại trực
             <div class="select-wrap">
               <select id="fType" required></select>
             </div>
           </label>
+
           <label>Cơ sở
             <div class="select-wrap">
               <select id="fBu" required></select>
             </div>
           </label>
+
           <label>Ca / Shift
             <div class="select-wrap">
-              <select id="fShift">
-                <option value="">-- Chọn ca --</option>
-                <option value="Ca 1">Ca 1</option>
-                <option value="Ca 2">Ca 2</option>
-                <option value="Ca 3">Ca 3</option>
-                <option value="Ca sáng">Ca sáng</option>
-                <option value="Ca chiều">Ca chiều</option>
-                <option value="Ca tối">Ca tối</option>
-                <option value="Full day">Full day</option>
-              </select>
+              <select id="fShift"></select>
             </div>
           </label>
+
           <label>Bắt đầu
             <input type="time" id="fStart" required>
           </label>
+
           <label>Kết thúc
             <input type="time" id="fEnd" required>
           </label>
 
-          <!-- Chỉ hiện khi loại = FIXED -->
-          <div id="fixedFields" class="full" hidden>
-            <label class="checkbox-label">
-              <input type="checkbox" id="fCancel"> Cancel (lương 50.000)
-            </label>
-            <label>Số học viên
-              <input type="number" id="fStudents" min="0" max="10" value="0">
-            </label>
+          <!-- Hiện khi FIXED hoặc MAKEUP -->
+          <div id="studentFields" class="full" hidden>
+            <div style="display:flex; gap:16px; align-items:flex-end; flex-wrap:wrap;">
+              <label style="flex:1; min-width:140px;">
+                Số học viên
+                <input type="number" id="fStudents" min="0" max="20" value="0">
+              </label>
+
+              <label id="cancelWrap" class="checkbox-label" style="margin-bottom:8px;">
+                <input type="checkbox" id="fCancel">
+                Cancel (50.000đ)
+              </label>
+            </div>
           </div>
 
           <label class="full">Link LMS
             <input type="url" id="fLink" placeholder="https://lms.mindx.edu.vn/...">
           </label>
+
           <label class="full">Ghi chú
             <textarea id="fNote" rows="2" placeholder="Ghi chú thêm..."></textarea>
           </label>
         </div>
+      </div>
       </div>
       <div class="modal-foot">
         <div class="st-info">

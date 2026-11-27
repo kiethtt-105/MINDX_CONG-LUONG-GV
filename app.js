@@ -223,14 +223,25 @@ async function reloadRows() {
 function calcSalary(r) {
   const type = r.type;
   const hours = stOf(r.start, r.end);
+  const students = Number(r.students) || 0;
 
+  // ===== FIXED =====
   if (type === 'FIXED') {
     if (r.cancel) return 50000;
-    const students = Number(r.students) || 0;
     if (students === 0) return 80000;
     return Math.min(80000 + students * 30000, 300000);
   }
 
+  // ===== MAKEUP =====
+  if (type === 'MAKEUP') {
+    const k = ranks.find(x => x.rank === cfg.rank && x.type === 'MAKEUP');
+    if (!k) return 0;
+    // Theo sheet: >= 3 HV = 100%, < 3 HV = 75%
+    const pct = students >= 3 ? 100 : 75;
+    return Math.round(k.rate * hours * (pct / 100));
+  }
+
+  // ===== Các loại còn lại =====
   const k = ranks.find(x => x.rank === cfg.rank && x.type === type);
   if (!k) return 0;
 
@@ -425,13 +436,24 @@ function readForm() {
   };
 }
 
-function toggleFixedFields() {
-  const isFixed = $('fType').value === 'FIXED';
-  if ($('fixedFields')) $('fixedFields').hidden = !isFixed;
+function toggleStudentFields() {
+  const type = $('fType').value;
+  const needStudents = type === 'FIXED' || type === 'MAKEUP';
+
+  if ($('studentFields')) {
+    $('studentFields').hidden = !needStudents;
+  }
+
+  // Chỉ hiện Cancel khi là FIXED
+  if ($('cancelWrap')) {
+    $('cancelWrap').style.display = type === 'FIXED' ? 'flex' : 'none';
+  }
+
   updateSalaryPreview();
 }
 
 function openForm(id = null) {
+  toggleStudentFields();
   syncTypes();
   syncBus();
   syncShifts();
@@ -526,6 +548,7 @@ async function shiftYear(n) {
   saveCache();
 }
 
+
 // ===== Events =====
 $('btnLogin').onclick = doLogin;
 $('pinInput').onkeydown = e => {
@@ -573,15 +596,21 @@ $('fCancel').onclick = () => $('dlg').close();
 $('fSave').onclick = saveForm;
 $('fDel').onclick = delRow;
 
-if ($('fType')) $('fType').onchange = toggleFixedFields;
+// Form events
+if ($('fType')) $('fType').onchange = toggleStudentFields;
+if ($('fShift')) $('fShift').onchange = onShiftChange;
 if ($('fStart')) $('fStart').oninput = updateSalaryPreview;
 if ($('fEnd')) $('fEnd').oninput = updateSalaryPreview;
+
 if ($('fCancel')) {
   $('fCancel').onchange = () => {
-    if ($('fCancel').checked && $('fStudents')) $('fStudents').value = 0;
+    if ($('fCancel').checked && $('fStudents')) {
+      $('fStudents').value = 0;
+    }
     updateSalaryPreview();
   };
 }
+
 if ($('fStudents')) $('fStudents').oninput = updateSalaryPreview;
 
 $('cfgSave').onclick = async () => {
@@ -619,7 +648,7 @@ $('logout').onclick = async () => {
     showLogin();
   }
 };
-if ($('fShift')) $('fShift').onchange = onShiftChange;
+
 // ===== Init =====
 window.addEventListener('load', () => {
   const now = new Date();
