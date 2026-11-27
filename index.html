@@ -1,138 +1,207 @@
 <!doctype html>
 <html lang="vi">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Công GV MindX</title>
-<link rel="icon" href="logo.svg" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css">
-<!-- Vercel Web Analytics (cần bật Analytics trong dashboard Vercel) -->
-<script>window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };</script>
-<script defer src="/_vercel/insights/script.js"></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Công GV MindX</title>
+  <link rel="icon" href="logo.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+
+  <!-- Vercel Web Analytics -->
+  <script>window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };</script>
+  <script defer src="/_vercel/insights/script.js"></script>
 </head>
 <body>
-<header class="top">
-  <button class="ico" id="burger" aria-label="Mở menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
-  <img src="logo.svg" alt="" width="30" height="30"><b>Công GV</b>
-</header>
-<div class="scrim" id="scrim"></div>
+  <!-- HEADER -->
+  <header class="top">
+    <button class="ico" id="burger" aria-label="Mở menu">
+      <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    </button>
+    <img src="logo.svg" alt="Logo" width="30" height="30">
+    <b>Công GV</b>
+  </header>
 
-<aside class="side" id="side">
-  <div class="brand">
-    <img src="logo.svg" alt="Logo Công GV" width="40" height="40">
-    <div><b>Công GV</b><small>Quản lý công &amp; lương</small></div>
-  </div>
+  <div class="scrim" id="scrim"></div>
 
-  <nav class="tabs" role="tablist" aria-label="Điều hướng">
-    <button class="tab on" data-tab="month" role="tab"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M8 3v4M16 3v4M3.5 10h17"/></svg>Theo tháng</button>
-    <button class="tab" data-tab="year" role="tab"><svg viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>Theo năm</button>
-    <button class="tab" data-tab="profile" role="tab"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg>Cá nhân &amp; Rank</button>
-  </nav>
+  <!-- SIDEBAR -->
+  <aside class="side" id="side">
+    <div class="brand">
+      <img src="logo.svg" alt="Logo Công GV" width="40" height="40">
+      <div>
+        <b>Công GV</b>
+        <small>Quản lý công &amp; lương giáo viên</small>
+      </div>
+    </div>
 
-  <div class="me">
-    <div class="me-row">
-      <div class="av" id="av">GV</div>
-      <div class="who"><b id="hName">Công &amp; lương giáo viên</b><span id="hSub"></span></div>
-    </div>
-    <button class="btn" id="refresh">Làm mới từ Sheet</button>
-  </div>
-</aside>
+    <nav class="tabs" role="tablist">
+      <button class="tab on" data-tab="month">📅 Theo tháng</button>
+      <button class="tab" data-tab="year">📊 Theo năm</button>
+      <button class="tab" data-tab="profile">👤 Cá nhân &amp; Rank</button>
+    </nav>
 
-<main class="main">
-<div class="wrap">
-  <section id="p-month">
-    <div class="bar-top">
-      <h2 id="mTitle"></h2>
-      <div class="nav"><button class="btn" id="mPrev" aria-label="Tháng trước">‹</button><input type="month" id="mPick" aria-label="Chọn tháng"><button class="btn" id="mNext" aria-label="Tháng sau">›</button></div>
+    <div class="me">
+      <div class="me-row">
+        <div class="av" id="av">GV</div>
+        <div class="who">
+          <b id="hName">Công &amp; lương giáo viên</b>
+          <span id="hSub"></span>
+        </div>
+      </div>
+      <button class="btn" id="refresh">🔄 Làm mới từ Sheet</button>
     </div>
-    <div class="stats">
-      <div class="stat"><span>Số ca</span><b id="mCa">0</b></div>
-      <div class="stat"><span>Tổng giờ (ST)</span><b id="mSt">0</b></div>
-      <div class="stat hi"><span>Tổng lương</span><b id="mSal">0</b></div>
-    </div>
-    <div class="chips" id="chips" role="group" aria-label="Lọc phân loại"></div>
-    <div class="card tw">
-      <table>
-        <thead><tr><th>DATE</th><th>PHÂN LOẠI</th><th>BU</th><th>TIME</th><th class="n">ST</th><th class="n">Salary</th><th class="n">%</th><th>Ghi chú</th></tr></thead>
-        <tbody id="mBody"></tbody>
-        <tfoot><tr id="mFoot"></tr></tfoot>
-      </table>
-      <div class="empty" id="mEmpty" hidden>Tháng này chưa có ca nào. Bấm “Thêm ca” để nhập.</div>
-    </div>
-  </section>
+  </aside>
 
-  <section id="p-year" hidden>
-    <div class="bar-top">
-      <h2 id="yTitle"></h2>
-      <div class="nav"><button class="btn" id="yPrev" aria-label="Năm trước">‹</button><button class="btn" id="yNext" aria-label="Năm sau">›</button></div>
-    </div>
-    <div class="stats">
-      <div class="stat"><span>Số ca cả năm</span><b id="yCa">0</b></div>
-      <div class="stat"><span>Tổng giờ (ST)</span><b id="ySt">0</b></div>
-      <div class="stat hi"><span>Tổng lương</span><b id="ySal">0</b></div>
-    </div>
-    <div class="card tw">
-      <table class="ytable">
-        <thead><tr><th>Tháng</th><th class="n">Số ca</th><th class="n">ST</th><th class="n">Lương</th><th class="grow"></th></tr></thead>
-        <tbody id="yBody"></tbody>
-      </table>
-    </div>
-    <p class="hint">Bấm vào một tháng để xem chi tiết các ca.</p>
-  </section>
+  <!-- MAIN -->
+  <main class="main">
+    <div class="wrap">
 
-  <section id="p-profile" hidden>
-    <div class="card pad">
-      <h2>Thông tin cá nhân</h2>
-      <form id="cfgForm" class="grid" autocomplete="off">
-        <div id="cfgFields" class="grid full"></div>
-        <label>Bậc lương (Rank)<select id="cfgRank"></select></label>
-        <div class="full acts"><button type="button" class="btn primary" id="cfgSave">Lưu thông tin</button></div>
-      </form>
-    </div>
-    <div class="card pad">
-      <div class="bar-top"><h2>Bảng rank lương</h2><button class="btn" id="rkReload">Tải lại từ Sheet</button></div>
-      <p class="hint">Đọc từ tab RANK_LUONG trong Google Sheet. Muốn đổi đơn giá, sửa trực tiếp trong Sheet.</p>
-      <div class="tw"><table id="rkTable"></table></div>
-    </div>
-  </section>
-</div>
-</main>
+      <!-- THÁNG -->
+      <section id="p-month">
+        <div class="bar-top">
+          <h2 id="mTitle"></h2>
+          <div class="nav">
+            <button class="btn" id="mPrev">‹</button>
+            <input type="month" id="mPick" aria-label="Chọn tháng">
+            <button class="btn" id="mNext">›</button>
+          </div>
+        </div>
 
-<button class="fab" id="add">+ Thêm ca</button>
-<div class="toast" id="toast" role="status"></div>
+        <div class="stats">
+          <div class="stat"><span>Số ca</span><b id="mCa">0</b></div>
+          <div class="stat"><span>Tổng giờ (ST)</span><b id="mSt">0</b></div>
+          <div class="stat hi"><span>Tổng lương</span><b id="mSal">0</b></div>
+        </div>
 
-<dialog id="dlg">
-  <form id="f" method="dialog" class="grid pad">
-    <h2 class="full" id="dTitle">Thêm ca</h2>
-    <label>DATE<input type="date" id="fDate" required></label>
-    <label>PHÂN LOẠI<select id="fType"></select></label>
-    <label>BU<select id="fBu"></select></label>
-    <label>%<input type="number" id="fPct" min="0" max="100" step="1"></label>
-    <label>Giờ bắt đầu<input type="time" id="fStart" required></label>
-    <label>Giờ kết thúc<input type="time" id="fEnd" required></label>
-    <p class="hint full" id="fSt"></p>
-    <label class="full">Salary (đ)
-      <span class="inline"><input type="number" id="fSal" min="0" step="500" inputmode="numeric"><button type="button" class="btn" id="fCalc">Tính theo rank</button></span>
-    </label>
-    <label class="full">Ghi chú<textarea id="fNote" rows="2"></textarea></label>
-    <div class="full acts">
-      <button type="button" class="btn danger" id="fDel">Xóa</button>
-      <button type="button" class="btn" id="fCancel">Hủy</button>
-      <button type="button" class="btn primary" id="fSave">Lưu ca</button>
+        <div class="chips" id="chips"></div>
+
+        <div class="card tw">
+          <table>
+            <thead>
+              <tr>
+                <th>DATE</th><th>PHÂN LOẠI</th><th>BU</th><th>SHIFT</th><th>TIME</th><th class="n">ST</th><th class="n">Salary</th><th class="n">%</th><th>Ghi chú</th>
+              </tr>
+            </thead>
+            <tbody id="mBody"></tbody>
+            <tfoot id="mFoot"></tfoot>
+          </table>
+          <div class="empty" id="mEmpty" hidden>Chưa có ca nào trong tháng này.<br>Bấm “+ Thêm ca” để bắt đầu!</div>
+        </div>
+      </section>
+
+      <!-- NĂM -->
+      <section id="p-year" hidden>
+        <div class="bar-top">
+          <h2 id="yTitle"></h2>
+          <div class="nav">
+            <button class="btn" id="yPrev">‹</button>
+            <button class="btn" id="yNext">›</button>
+          </div>
+        </div>
+
+        <div class="stats">
+          <div class="stat"><span>Số ca cả năm</span><b id="yCa">0</b></div>
+          <div class="stat"><span>Tổng giờ (ST)</span><b id="ySt">0</b></div>
+          <div class="stat hi"><span>Tổng lương</span><b id="ySal">0</b></div>
+        </div>
+
+        <div class="card tw">
+          <table class="ytable">
+            <thead>
+              <tr>
+                <th>Tháng</th>
+                <th class="n">Số ca</th>
+                <th class="n">ST</th>
+                <th class="n">Lương</th>
+                <th class="grow"></th>
+              </tr>
+            </thead>
+            <tbody id="yBody"></tbody>
+          </table>
+        </div>
+        <p class="hint">Bấm vào hàng để xem chi tiết tháng đó.</p>
+      </section>
+
+      <!-- PROFILE -->
+      <section id="p-profile" hidden>
+        <div class="card pad">
+          <h2>Thông tin cá nhân</h2>
+          <form id="cfgForm" class="grid" autocomplete="off">
+            <div id="cfgFields"></div>
+            <label>Bậc lương (Rank)<select id="cfgRank"></select></label>
+            <div class="full acts">
+              <button type="button" class="btn primary" id="cfgSave">💾 Lưu thông tin</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card pad">
+          <div class="bar-top">
+            <h2>Bảng rank lương</h2>
+            <button class="btn" id="rkReload">🔄 Tải lại từ Sheet</button>
+          </div>
+          <p class="hint">Đọc từ tab RANK_LUONG trong Google Sheet.</p>
+          <div class="tw"><table id="rkTable"></table></div>
+        </div>
+      </section>
     </div>
-  </form>
-</dialog>
+  </main>
 
-<script src="app.js"></script>
-<script>
-const sb = document.getElementById('side'), sc = document.getElementById('scrim');
-const menu = on => { sb.classList.toggle('open', on); sc.classList.toggle('on', on); };
-document.getElementById('burger').onclick = () => menu(!sb.classList.contains('open'));
-sc.onclick = () => menu(false);
-document.querySelector('.tabs').addEventListener('click', () => menu(false));
-</script>
+  <!-- FAB -->
+  <button class="fab" id="add">+ Thêm ca</button>
+
+  <!-- TOAST -->
+  <div class="toast" id="toast" role="status"></div>
+
+  <!-- DIALOG -->
+  <dialog id="dlg">
+    <form id="f" method="dialog" class="grid pad">
+      <h2 class="full" id="dTitle">Thêm ca</h2>
+
+      <label>DATE<input type="date" id="fDate" required></label>
+      <label>PHÂN LOẠI<select id="fType"></select></label>
+      <label>BU<select id="fBu"></select></label>
+
+      <label>SHIFT<select id="fShift"></select></label>
+      <label>TIME<select id="fTime"></select></label>
+
+      <label>% ca <input type="number" id="fPct" min="0" max="100" step="1"></label>
+      <label>Giờ bắt đầu<input type="time" id="fStart" required step="300"></label>
+      <label>Giờ kết thúc<input type="time" id="fEnd" required step="300"></label>
+
+      <p class="hint full" id="fSt"></p>
+
+      <label class="full">Salary (đ)
+        <span class="inline">
+          <input type="number" id="fSal" min="0" step="500" inputmode="numeric">
+          <button type="button" class="btn" id="fCalc">Tính theo rank</button>
+        </span>
+      </label>
+
+      <label class="full">Ghi chú<textarea id="fNote" rows="2"></textarea></label>
+
+      <div class="full acts">
+        <button type="button" class="btn danger" id="fDel">🗑️ Xóa</button>
+        <button type="button" class="btn" id="fCancel">Hủy</button>
+        <button type="button" class="btn primary" id="fSave">💾 Lưu ca</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="app.js"></script>
+
+  <!-- MENU MOBILE -->
+  <script>
+    const sb = document.getElementById('side');
+    const sc = document.getElementById('scrim');
+    const menu = (on) => {
+      sb.classList.toggle('open', on);
+      sc.classList.toggle('on', on);
+    };
+    document.getElementById('burger').onclick = () => menu(!sb.classList.contains('open'));
+    sc.onclick = () => menu(false);
+  </script>
 </body>
 </html>
