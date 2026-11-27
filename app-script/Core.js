@@ -9,7 +9,7 @@ function doPost(e) {
   try {
     const b = JSON.parse(e.postData.contents);
     if (b.token !== PropertiesService.getScriptProperties().getProperty('TOKEN')) throw new Error('unauthorized');
-    const fn = { list, upsert, remove, getConfig, saveConfig, getRanks, getBus, getShifts }[b.action];
+    const fn = { list, upsert, remove, getConfig, saveConfig, getRanks, getBus }[b.action];
     if (!fn) throw new Error('unknown action');
     out = { ok: true, data: fn(b) };
   } catch (err) {
@@ -93,6 +93,7 @@ function list(b) {
         start: t[0] || '',
         end: t[1] || '',
         salary: Number(r[6]) || 0,
+        link: String(r[7] || ''),
         pct: (r[8] === '' || r[8] == null) ? '' : Number(r[8]),
         note: String(r[9] || '')
       });
@@ -123,10 +124,10 @@ function upsert(b) {
       Utilities.parseDate(r.date, tz_(), 'yyyy-MM-dd'),
       r.type || '',
       r.bu || '',
-      prev[4] || r.shift || '',
+      r.shift || '',                     // lấy shift mới
       (r.start || '') + ' - ' + (r.end || ''),
       Number(r.salary) || 0,
-      prev[7] || '',
+      r.link || '',                      // ← lưu link mới
       (r.pct === '' || r.pct == null) ? '' : Number(r.pct),
       r.note || ''
     ];
@@ -241,6 +242,39 @@ function getBus() {
       name: String(r[1] || '').trim(),
       lane: String(r[2] || '').trim()
     }));
+}
+
+function getShifts() {
+  salary: Number(r[6]) || 0;
+  const s = ss_().getSheetByName(S_RANK); // hoặc sheet chứa bạn để bảng SHIFT
+  if (!s) return [];
+
+  // Tìm cột có header "SHIFT"
+  const headers = s.getRange(1, 1, 1, s.getLastColumn()).getValues()[0];
+  const shiftCol = headers.findIndex(h => String(h).trim().toUpperCase() === 'SHIFT');
+  const timeCol  = headers.findIndex(h => String(h).trim().toUpperCase() === 'TIME');
+
+  if (shiftCol < 0) return [];
+
+  const lastRow = s.getLastRow();
+  if (lastRow < 2) return [];
+
+  const data = s.getRange(2, shiftCol + 1, lastRow, timeCol >= 0 ? 2 : 1).getValues();
+
+  const seen = new Set();
+  const out = [];
+
+  data.forEach(r => {
+    const shift = String(r[0] || '').trim();
+    if (!shift || seen.has(shift)) return;
+    seen.add(shift);
+    out.push({
+      shift: shift,
+      time: timeCol >= 0 ? String(r[1] || '').trim() : ''
+    });
+  });
+
+  return out;
 }
 
 function doGet(e) {
