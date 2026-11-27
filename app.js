@@ -377,6 +377,23 @@ function syncShifts() {
   if (cur) $('fShift').value = cur;
 }
 
+function onShiftChange() {
+  const val = $('fShift').value;
+  if (!val) return;
+
+  // Tìm shift tương ứng
+  const found = (shifts || []).find(s => s.shift === val);
+  if (!found || !found.time) return;
+
+  // found.time dạng "10:00-12:00" hoặc "10:00 - 12:00"
+  const parts = found.time.split(/\s*[-–]\s*/);
+  if (parts.length >= 2) {
+    $('fStart').value = parts[0].trim();
+    $('fEnd').value = parts[1].trim();
+    updateSalaryPreview();
+  }
+}
+
 function renderAll() {
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === tab));
   document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + tab));
@@ -602,7 +619,7 @@ $('logout').onclick = async () => {
     showLogin();
   }
 };
-
+if ($('fShift')) $('fShift').onchange = onShiftChange;
 // ===== Init =====
 window.addEventListener('load', () => {
   const now = new Date();
