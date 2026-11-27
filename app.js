@@ -165,17 +165,19 @@ async function doLogin() {
   }
 
   localStorage.setItem('gv_pin', pin);
+  setSession();                       // ← thêm dòng này (quan trọng)
+
   $('btnLogin').disabled = true;
   $('btnLogin').textContent = 'Đang kiểm tra...';
   $('loginError').hidden = true;
 
   try {
     await call('getConfig');
-    setSession();
     hideLogin();
     await loadAll();
   } catch (err) {
     localStorage.removeItem('gv_pin');
+    localStorage.removeItem('gv_pin_expire');
     showLogin(err.message || 'Sai mã PIN');
   } finally {
     $('btnLogin').disabled = false;
