@@ -1,0 +1,17 @@
+{
+  "name": "mindx-gv",
+  "version": "1.0.0",
+  "description": "Công GV MindX - Teacher work and salary management",
+  "type": "module",
+  "scripts": {
+    "dev": "vercel dev",
+    "build": "echo 'No build step required for vanilla JS project'",
+    "lint": "echo 'No linting configured yet'"
+  },
+  "dependencies": {
+    "@vercel/speed-insights": "^1.0.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
