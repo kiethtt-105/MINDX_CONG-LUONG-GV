@@ -2,7 +2,9 @@ function setup() {
   const ss = SpreadsheetApp.getActive();
 
   let cf = ss.getSheetByName(S_CFG);
-  if (!cf) cf = ss.insertSheet(S_CFG);
+  if (!cf) {
+    cf = ss.insertSheet(S_CFG);
+  }
   if (cf.getLastRow() === 0) {
     cf.getRange(1, 1, 1, 2).setValues([['KEY', 'VALUE']]).setFontWeight('bold');
   }
@@ -11,7 +13,8 @@ function setup() {
   const dv = rk ? SpreadsheetApp.newDataValidation().requireValueInRange(rk.getRange('G2:G'), true).setAllowInvalid(true).build() : null;
   const bc = buCol_(rk);
   const dvBu = bc ? SpreadsheetApp.newDataValidation()
-    .requireValueInRange(rk.getRange(2, bc, rk.getMaxRows() - 1, 1), true).setAllowInvalid(true).build() : null;
+    .requireValueInRange(rk.getRange(2, bc, rk.getMaxRows() - 1, 1), true)
+    .setAllowInvalid(true).build() : null;
 
   ss.getSheets().filter(s => MONTH_RE.test(s.getName().trim())).forEach(s => {
     if (!s.getRange(1, 9).getValue()) s.getRange(1, 9).setValue('%').setFontWeight('bold');

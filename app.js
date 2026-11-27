@@ -34,6 +34,39 @@ const toast = (m) => {
   setTimeout(() => t.classList.remove('on'), 2300);
 };
 
+// ===== Cache helpers =====
+const CACHE_KEY = 'gv_cache_v1';
+
+function saveCache() {
+  const data = { rows, ranks, cfg, BUS, year, month, savedAt: Date.now() };
+  localStorage.setItem(CACHE_KEY, JSON.stringify(data));
+}
+
+function loadCache() {
+  try {
+    const raw = localStorage.getItem(CACHE_KEY);
+    if (!raw) return false;
+    const data = JSON.parse(raw);
+    rows = data.rows || [];
+    ranks = data.ranks || [];
+    cfg = data.cfg || {};
+    BUS = data.BUS || [];
+    if (data.year) year = data.year;
+    if (data.month) month = data.month;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function clearCache() {
+  localStorage.removeItem(CACHE_KEY);
+  localStorage.removeItem('gv_pin');
+  localStorage.removeItem('gv_year');
+  localStorage.removeItem('gv_month');
+}
+
+// ===== State =====
 let rows = [], ranks = [], cfg = {}, BUS = [], TYPES = [];
 let tab = 'month', filter = 'ALL', editId = null;
 let year = new Date().getFullYear();
@@ -63,7 +96,14 @@ async function call(action, payload = {}) {
   }
 }
 
-async function loadAll() {
+async function loadAll(force = false) {
+  // 1. Load cache trước → UI hiện ngay
+  const hasCache = loadCache();
+  if (hasCache) {
+    renderAll();
+  }
+
+  // 2. Sync nền
   try {
     [rows, ranks, cfg, BUS] = await Promise.all([
       call('list', { year }),
@@ -71,15 +111,18 @@ async function loadAll() {
       call('getConfig'),
       call('getBus')
     ]);
+    saveCache();
+    renderAll();
+    if (!hasCache) toast('Đã tải dữ liệu');
   } catch (e) {
-    toast('Lỗi tải dữ liệu: ' + e.message);
+    if (!hasCache) toast('Lỗi tải dữ liệu: ' + e.message);
   }
-  renderAll();
 }
 
 async function reloadRows() {
   try {
     rows = await call('list', { year });
+    saveCache();
   } catch (e) {
     toast('Lỗi tải ca: ' + e.message);
   }
@@ -96,7 +139,6 @@ function suggest(r) {
 function renderHeader() {
   const name = cfg.hoTen || 'Công & lương giáo viên';
   $('hName').textContent = name;
-  $('av').textContent = cfg.hoTen ? cfg.hoTen.trim().split(/\s+/).pop()[0].toUpperCase() : 'GV';
   $('hSub').textContent = [cfg.maLms, cfg.rank ? 'Rank ' + cfg.rank : ''].filter(Boolean).join(' · ') || '—';
 }
 
@@ -218,7 +260,10 @@ function syncBus() {
 
 function renderAll() {
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === tab));
-  document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + tab));
+  document.querySelectorAll('.panel').forEach(p => {
+    const isActive = p.id === 'tab-' + tab;
+    p.classList.toggle('active', isActive);
+  });
 
   renderHeader();
   syncTypes();
@@ -320,6 +365,7 @@ async function goMonth(ym) {
   }
   localStorage.setItem('gv_year', year);
   localStorage.setItem('gv_month', month);
+  saveCache();
 }
 
 function shiftMonth(n) {
@@ -332,8 +378,10 @@ async function shiftYear(n) {
   year += n;
   await reloadRows();
   localStorage.setItem('gv_year', year);
+  saveCache();
 }
 
+// ===== Events =====
 document.querySelector('.tabs').onclick = e => {
   const b = e.target.closest('.tab');
   if (b) {
@@ -391,6 +439,7 @@ $('cfgSave').onclick = async () => {
   try {
     await call('saveConfig', { config: c });
     cfg = c;
+    saveCache();
     renderAll();
     toast('Đã lưu thông tin');
   } catch (e) {
@@ -401,6 +450,7 @@ $('cfgSave').onclick = async () => {
 $('rkReload').onclick = async () => {
   try {
     [ranks, BUS] = await Promise.all([call('getRanks'), call('getBus')]);
+    saveCache();
     renderAll();
     toast('Đã tải lại Rank & Cơ sở');
   } catch (e) {
@@ -408,13 +458,27 @@ $('rkReload').onclick = async () => {
   }
 };
 
-$('refresh').onclick = () => loadAll().then(() => toast('Đã làm mới dữ liệu'));
+$('refresh').onclick = () => loadAll(true).then(() => toast('Đã làm mới dữ liệu'));
 
+$('logout').onclick = () => {
+  if (confirm('Bạn chắc chắn muốn đăng xuất?\nDữ liệu cache sẽ bị xóa.')) {
+    clearCache();
+    location.reload();
+  }
+};
+
+// ===== Init =====
 window.addEventListener('load', () => {
+  // Luôn ưu tiên tháng hiện tại nếu chưa có cache
+  const now = new Date();
+  const currentMonth = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
+  
   const savedYear = localStorage.getItem('gv_year');
   const savedMonth = localStorage.getItem('gv_month');
+  
   if (savedYear) year = Number(savedYear);
   if (savedMonth) month = savedMonth;
-  // Nếu không có gì lưu → dùng tháng hiện tại (đã set ở trên)
+  else month = currentMonth; // mặc định tháng hiện tại
+
   loadAll();
 });

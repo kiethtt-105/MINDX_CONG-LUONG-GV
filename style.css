@@ -41,16 +41,13 @@ body {
   gap: 14px;
 }
 
-.logo {
+.logo-img {
   width: 48px;
   height: 48px;
-  background: var(--primary);
-  color: white;
   border-radius: 12px;
-  display: grid;
-  place-items: center;
-  font-weight: 700;
-  font-size: 1.1rem;
+  object-fit: contain;
+  background: white;
+  box-shadow: var(--shadow);
 }
 
 .brand h1 {
@@ -61,6 +58,11 @@ body {
 .brand p {
   font-size: 0.875rem;
   color: var(--muted);
+}
+
+.header-actions {
+  display: flex;
+  gap: 8px;
 }
 
 /* Tabs */
@@ -83,12 +85,26 @@ body {
   font-weight: 500;
   color: var(--muted);
   cursor: pointer;
-  transition: 0.2s;
+  transition: all 0.25s ease;
 }
 
 .tab.active {
   background: var(--primary);
   color: white;
+}
+
+/* Panel transition */
+.panel {
+  display: none;
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 0.28s ease, transform 0.28s ease;
+}
+
+.panel.active {
+  display: block;
+  opacity: 1;
+  transform: translateY(0);
 }
 
 /* Toolbar */
@@ -151,6 +167,11 @@ body {
   font-size: 1.1rem;
   display: grid;
   place-items: center;
+  transition: 0.2s;
+}
+
+.btn-icon:hover {
+  background: #f1f5f9;
 }
 
 .btn-sm {

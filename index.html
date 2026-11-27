@@ -5,19 +5,23 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Công & Lương Giáo viên</title>
   <link rel="stylesheet" href="style.css" />
+  <link rel="icon" href="logo.svg" type="image/svg+xml">
 </head>
 <body>
   <div class="app">
     <!-- Header -->
     <header class="header">
       <div class="brand">
-        <div class="logo">GV</div>
+        <img src="logo.svg" alt="MindX" class="logo-img" />
         <div>
           <h1 id="hName">Công & Lương Giáo viên</h1>
           <p id="hSub">—</p>
         </div>
       </div>
-      <button class="btn-icon" id="refresh" title="Làm mới">↻</button>
+      <div class="header-actions">
+        <button class="btn-icon" id="refresh" title="Làm mới">↻</button>
+        <button class="btn-icon" id="logout" title="Đăng xuất">⏻</button>
+      </div>
     </header>
 
     <!-- Tabs -->
