@@ -9,7 +9,7 @@ function doPost(e) {
   try {
     const b = JSON.parse(e.postData.contents);
     if (b.token !== PropertiesService.getScriptProperties().getProperty('TOKEN')) throw new Error('unauthorized');
-    const fn = { list, upsert, remove, getConfig, saveConfig, getRanks, getBus }[b.action];
+    const fn = { list, upsert, remove, getConfig, saveConfig, getRanks, getBus, getShifts }[b.action];
     if (!fn) throw new Error('unknown action');
     out = { ok: true, data: fn(b) };
   } catch (err) {
@@ -245,11 +245,9 @@ function getBus() {
 }
 
 function getShifts() {
-  salary: Number(r[6]) || 0;
-  const s = ss_().getSheetByName(S_RANK); // hoặc sheet chứa bạn để bảng SHIFT
+  const s = ss_().getSheetByName(S_RANK);
   if (!s) return [];
 
-  // Tìm cột có header "SHIFT"
   const headers = s.getRange(1, 1, 1, s.getLastColumn()).getValues()[0];
   const shiftCol = headers.findIndex(h => String(h).trim().toUpperCase() === 'SHIFT');
   const timeCol  = headers.findIndex(h => String(h).trim().toUpperCase() === 'TIME');
@@ -259,7 +257,8 @@ function getShifts() {
   const lastRow = s.getLastRow();
   if (lastRow < 2) return [];
 
-  const data = s.getRange(2, shiftCol + 1, lastRow, timeCol >= 0 ? 2 : 1).getValues();
+  const numCols = timeCol >= 0 ? Math.max(shiftCol, timeCol) - shiftCol + 1 : 1;
+  const data = s.getRange(2, shiftCol + 1, lastRow, numCols).getValues();
 
   const seen = new Set();
   const out = [];
@@ -268,10 +267,14 @@ function getShifts() {
     const shift = String(r[0] || '').trim();
     if (!shift || seen.has(shift)) return;
     seen.add(shift);
-    out.push({
-      shift: shift,
-      time: timeCol >= 0 ? String(r[1] || '').trim() : ''
-    });
+
+    let time = '';
+    if (timeCol >= 0) {
+      const timeIndex = timeCol - shiftCol;
+      time = String(r[timeIndex] || '').trim();
+    }
+
+    out.push({ shift, time });
   });
 
   return out;
