@@ -8,8 +8,24 @@
   <link rel="icon" href="logo.svg" type="image/svg+xml">
 </head>
 <body>
-  <div class="app">
-    <!-- Header -->
+  <!-- LOGIN SCREEN -->
+  <div id="loginScreen" class="login-screen">
+    <div class="login-card">
+      <img src="logo.svg" alt="MindX" class="login-logo" />
+      <h1>Công & Lương Giáo viên</h1>
+      <p class="login-sub">Nhập mã PIN để tiếp tục</p>
+      
+      <div class="login-form">
+        <label>Mã PIN</label>
+        <input type="password" id="pinInput" placeholder="Nhập mã PIN..." autocomplete="current-password" />
+        <button class="btn primary full" id="btnLogin">Đăng nhập</button>
+        <p id="loginError" class="login-error" hidden></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- APP -->
+  <div class="app" id="app" hidden>
     <header class="header">
       <div class="brand">
         <img src="logo.svg" alt="MindX" class="logo-img" />
@@ -24,7 +40,6 @@
       </div>
     </header>
 
-    <!-- Tabs -->
     <nav class="tabs">
       <button class="tab active" data-tab="month">Theo tháng</button>
       <button class="tab" data-tab="year">Theo năm</button>
@@ -140,7 +155,7 @@
     </section>
   </div>
 
-  <!-- MODAL THÊM / SỬA CA -->
+  <!-- MODAL -->
   <dialog id="dlg">
     <form method="dialog" id="f" class="modal">
       <div class="modal-header">
@@ -153,43 +168,34 @@
           <label>Ngày
             <input type="date" id="fDate" required>
           </label>
-
           <label>Loại trực
             <div class="select-wrap">
               <select id="fType" required></select>
             </div>
           </label>
-
           <label>Cơ sở
             <div class="select-wrap">
               <select id="fBu" required></select>
             </div>
           </label>
-
           <label>Ca / Shift
             <input type="text" id="fShift" placeholder="Ca 1, Ca tối...">
           </label>
-
           <label>Giờ hiển thị
             <input type="text" id="fTime" placeholder="18:00 - 20:00">
           </label>
-
           <label>Bắt đầu
             <input type="time" id="fStart" required>
           </label>
-
           <label>Kết thúc
             <input type="time" id="fEnd" required>
           </label>
-
           <label>Lương (đồng)
             <input type="number" id="fSal" min="0" step="1000" placeholder="Để trống = tự tính">
           </label>
-
           <label>% hưởng
             <input type="number" id="fPct" min="0" max="100" step="1" value="100">
           </label>
-
           <label class="full">Ghi chú
             <textarea id="fNote" rows="2" placeholder="Ghi chú thêm..."></textarea>
           </label>

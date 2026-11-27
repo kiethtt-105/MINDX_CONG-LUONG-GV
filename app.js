@@ -34,7 +34,7 @@ const toast = (m) => {
   setTimeout(() => t.classList.remove('on'), 2300);
 };
 
-// ===== Cache helpers =====
+// ===== Cache =====
 const CACHE_KEY = 'gv_cache_v1';
 
 function saveCache() {
@@ -71,39 +71,76 @@ let rows = [], ranks = [], cfg = {}, BUS = [], TYPES = [];
 let tab = 'month', filter = 'ALL', editId = null;
 let year = new Date().getFullYear();
 let month = year + '-' + String(new Date().getMonth() + 1).padStart(2, '0');
+let isLoggedIn = false;
 
+// ===== API =====
 async function call(action, payload = {}) {
+  const res = await fetch('/api', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-pin': localStorage.getItem('gv_pin') || ''
+    },
+    body: JSON.stringify({ action, ...payload })
+  });
+
+  if (res.status === 401) {
+    throw new Error('Sai mã PIN');
+  }
+
+  const json = await res.json();
+  if (!json.ok) throw new Error(json.error || 'Lỗi không xác định');
+  return json.data;
+}
+
+// ===== Login =====
+function showLogin(errorMsg = '') {
+  isLoggedIn = false;
+  $('loginScreen').style.display = 'flex';
+  $('app').hidden = true;
+  $('pinInput').value = '';
+  $('loginError').hidden = !errorMsg;
+  $('loginError').textContent = errorMsg || '';
+  setTimeout(() => $('pinInput').focus(), 80);
+}
+
+function hideLogin() {
+  isLoggedIn = true;
+  $('loginScreen').style.display = 'none';
+  $('app').hidden = false;
+}
+
+async function doLogin() {
+  const pin = $('pinInput').value.trim();
+  if (!pin) {
+    $('loginError').hidden = false;
+    $('loginError').textContent = 'Vui lòng nhập mã PIN';
+    return;
+  }
+
+  localStorage.setItem('gv_pin', pin);
+  $('btnLogin').disabled = true;
+  $('btnLogin').textContent = 'Đang kiểm tra...';
+  $('loginError').hidden = true;
+
   try {
-    const res = await fetch('/api', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-pin': localStorage.getItem('gv_pin') || ''
-      },
-      body: JSON.stringify({ action, ...payload })
-    });
-    if (res.status === 401) {
-      const pin = prompt('Nhập mã PIN');
-      if (!pin) throw new Error('Cần mã PIN');
-      localStorage.setItem('gv_pin', pin);
-      return call(action, payload);
-    }
-    const json = await res.json();
-    if (!json.ok) throw new Error(json.error || 'Lỗi không xác định');
-    return json.data;
-  } catch (e) {
-    throw e;
+    await call('getConfig');
+    hideLogin();
+    await loadAll();
+  } catch (err) {
+    localStorage.removeItem('gv_pin');
+    showLogin(err.message || 'Sai mã PIN');
+  } finally {
+    $('btnLogin').disabled = false;
+    $('btnLogin').textContent = 'Đăng nhập';
   }
 }
 
-async function loadAll(force = false) {
-  // 1. Load cache trước → UI hiện ngay
+// ===== Data =====
+async function loadAll() {
   const hasCache = loadCache();
-  if (hasCache) {
-    renderAll();
-  }
+  if (hasCache) renderAll();
 
-  // 2. Sync nền
   try {
     [rows, ranks, cfg, BUS] = await Promise.all([
       call('list', { year }),
@@ -113,8 +150,11 @@ async function loadAll(force = false) {
     ]);
     saveCache();
     renderAll();
-    if (!hasCache) toast('Đã tải dữ liệu');
   } catch (e) {
+    if (e.message.includes('PIN')) {
+      showLogin(e.message);
+      return;
+    }
     if (!hasCache) toast('Lỗi tải dữ liệu: ' + e.message);
   }
 }
@@ -136,6 +176,7 @@ function suggest(r) {
   return Math.round(k.rate * stOf(r.start, r.end) * p);
 }
 
+// ===== Render =====
 function renderHeader() {
   const name = cfg.hoTen || 'Công & lương giáo viên';
   $('hName').textContent = name;
@@ -196,8 +237,7 @@ function renderYear() {
     const key = year + '-' + String(i + 1).padStart(2, '0');
     const l = rows.filter(r => r.date.startsWith(key));
     return {
-      key,
-      i: i + 1,
+      key, i: i + 1,
       ca: l.length,
       st: l.reduce((s, r) => s + stOf(r.start, r.end), 0),
       sal: l.reduce((s, r) => s + (r.salary || 0), 0)
@@ -261,8 +301,7 @@ function syncBus() {
 function renderAll() {
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === tab));
   document.querySelectorAll('.panel').forEach(p => {
-    const isActive = p.id === 'tab-' + tab;
-    p.classList.toggle('active', isActive);
+    p.classList.toggle('active', p.id === 'tab-' + tab);
   });
 
   renderHeader();
@@ -382,6 +421,11 @@ async function shiftYear(n) {
 }
 
 // ===== Events =====
+$('btnLogin').onclick = doLogin;
+$('pinInput').onkeydown = e => {
+  if (e.key === 'Enter') doLogin();
+};
+
 document.querySelector('.tabs').onclick = e => {
   const b = e.target.closest('.tab');
   if (b) {
@@ -458,27 +502,27 @@ $('rkReload').onclick = async () => {
   }
 };
 
-$('refresh').onclick = () => loadAll(true).then(() => toast('Đã làm mới dữ liệu'));
+$('refresh').onclick = () => loadAll().then(() => toast('Đã làm mới dữ liệu'));
 
 $('logout').onclick = () => {
   if (confirm('Bạn chắc chắn muốn đăng xuất?\nDữ liệu cache sẽ bị xóa.')) {
     clearCache();
-    location.reload();
+    showLogin();
   }
 };
 
 // ===== Init =====
 window.addEventListener('load', () => {
-  // Luôn ưu tiên tháng hiện tại nếu chưa có cache
+  // Mặc định tháng hiện tại
   const now = new Date();
-  const currentMonth = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
-  
-  const savedYear = localStorage.getItem('gv_year');
-  const savedMonth = localStorage.getItem('gv_month');
-  
-  if (savedYear) year = Number(savedYear);
-  if (savedMonth) month = savedMonth;
-  else month = currentMonth; // mặc định tháng hiện tại
+  month = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
+  year = now.getFullYear();
 
-  loadAll();
+  const savedPin = localStorage.getItem('gv_pin');
+  if (savedPin) {
+    hideLogin();
+    loadAll().catch(() => showLogin('Phiên đăng nhập hết hạn, vui lòng nhập lại PIN'));
+  } else {
+    showLogin();
+  }
 });
