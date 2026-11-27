@@ -1,5 +1,5 @@
 /* ===== Cấu hình ===== */
-const TYPES = ['ENVENT', 'TA', 'FIXED', 'MAKEUP'];
+let TYPES = [];   // đọc từ Sheet (RANK_LUONG + các ca đã có), không fix cứng
 const BUS = ['TT', 'TK', 'PVT'];
 const DAYS = ['CN', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
 const FIELDS = [
@@ -75,6 +75,7 @@ async function reloadRows() { try { await loadRows(); } catch (e) { toast(e.mess
 function suggest(r) {
   const k = ranks.find(x => x.rank === cfg.rank && x.type === r.type);
   if (!k) return null;
+  if (k.flat) return k.rate;
   const p = k.usePct && r.pct !== '' ? r.pct / 100 : 1;
   return Math.round(k.rate * stOf(r.start, r.end) * p);
 }
@@ -133,8 +134,15 @@ function renderProfile() {
     : '<tbody><tr><td class="empty">Chưa có dữ liệu trong tab RANK_LUONG.</td></tr></tbody>';
 }
 
+function syncTypes() {
+  TYPES = [...new Set([...ranks.map(r => r.type), ...rows.map(r => r.type)].filter(Boolean))];
+  const cur = $('fType').value;
+  $('fType').innerHTML = TYPES.map(t => `<option>${esc(t)}</option>`).join('');
+  if (cur) $('fType').value = cur;
+}
+
 function renderAll() {
-  renderHeader(); renderMonth(); renderYear(); renderProfile();
+  syncTypes(); renderHeader(); renderMonth(); renderYear(); renderProfile();
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
   ['month', 'year', 'profile'].forEach(t => $('p-' + t).hidden = t !== tab);
   $('add').style.display = tab === 'month' ? '' : 'none';
@@ -208,6 +216,5 @@ $('rkReload').onclick = async () => { try { ranks = await call('getRanks'); rend
 $('refresh').onclick = async () => { await loadAll(); toast('Đã làm mới từ Sheet'); };
 document.addEventListener('visibilitychange', () => { if (!document.hidden) reloadRows(); });
 
-$('fType').innerHTML = TYPES.map(t => `<option>${t}</option>`).join('');
 $('fBu').innerHTML = BUS.map(t => `<option>${t}</option>`).join('');
 loadAll();

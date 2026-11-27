@@ -4,24 +4,42 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Công GV MindX</title>
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div class="hero">
-  <div class="hero-in">
-    <div class="av" id="av">GV</div>
-    <div class="who"><h1 id="hName">Công &amp; lương giáo viên</h1><div id="hSub"></div></div>
-    <button class="btn light" id="refresh">Làm mới từ Sheet</button>
-  </div>
-</div>
+<header class="top">
+  <button class="ico" id="burger" aria-label="Mở menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <img src="logo.svg" alt="" width="30" height="30"><b>Công GV</b>
+</header>
+<div class="scrim" id="scrim"></div>
 
-<main class="wrap">
-  <nav class="tabs" role="tablist">
-    <button class="tab on" data-tab="month" role="tab">Theo tháng</button>
-    <button class="tab" data-tab="year" role="tab">Theo năm</button>
-    <button class="tab" data-tab="profile" role="tab">Cá nhân &amp; Rank</button>
+<aside class="side" id="side">
+  <div class="brand">
+    <img src="logo.svg" alt="Logo Công GV" width="40" height="40">
+    <div><b>Công GV</b><small>Quản lý công &amp; lương</small></div>
+  </div>
+
+  <nav class="tabs" role="tablist" aria-label="Điều hướng">
+    <button class="tab on" data-tab="month" role="tab"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M8 3v4M16 3v4M3.5 10h17"/></svg>Theo tháng</button>
+    <button class="tab" data-tab="year" role="tab"><svg viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>Theo năm</button>
+    <button class="tab" data-tab="profile" role="tab"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg>Cá nhân &amp; Rank</button>
   </nav>
 
+  <div class="me">
+    <div class="me-row">
+      <div class="av" id="av">GV</div>
+      <div class="who"><b id="hName">Công &amp; lương giáo viên</b><span id="hSub"></span></div>
+    </div>
+    <button class="btn" id="refresh">Làm mới từ Sheet</button>
+  </div>
+</aside>
+
+<main class="main">
+<div class="wrap">
   <section id="p-month">
     <div class="bar-top">
       <h2 id="mTitle"></h2>
@@ -30,7 +48,7 @@
     <div class="stats">
       <div class="stat"><span>Số ca</span><b id="mCa">0</b></div>
       <div class="stat"><span>Tổng giờ (ST)</span><b id="mSt">0</b></div>
-      <div class="stat"><span>Tổng lương</span><b id="mSal">0</b></div>
+      <div class="stat hi"><span>Tổng lương</span><b id="mSal">0</b></div>
     </div>
     <div class="chips" id="chips" role="group" aria-label="Lọc phân loại"></div>
     <div class="card tw">
@@ -51,7 +69,7 @@
     <div class="stats">
       <div class="stat"><span>Số ca cả năm</span><b id="yCa">0</b></div>
       <div class="stat"><span>Tổng giờ (ST)</span><b id="ySt">0</b></div>
-      <div class="stat"><span>Tổng lương</span><b id="ySal">0</b></div>
+      <div class="stat hi"><span>Tổng lương</span><b id="ySal">0</b></div>
     </div>
     <div class="card tw">
       <table class="ytable">
@@ -77,6 +95,7 @@
       <div class="tw"><table id="rkTable"></table></div>
     </div>
   </section>
+</div>
 </main>
 
 <button class="fab" id="add">+ Thêm ca</button>
@@ -105,5 +124,12 @@
 </dialog>
 
 <script src="app.js"></script>
+<script>
+const sb = document.getElementById('side'), sc = document.getElementById('scrim');
+const menu = on => { sb.classList.toggle('open', on); sc.classList.toggle('on', on); };
+document.getElementById('burger').onclick = () => menu(!sb.classList.contains('open'));
+sc.onclick = () => menu(false);
+document.querySelector('.tabs').addEventListener('click', () => menu(false));
+</script>
 </body>
 </html>
