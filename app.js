@@ -38,15 +38,15 @@ const toast = (m) => {
 const CACHE_KEY = 'gv_cache_v1';
 
 function saveCache() {
-  const data = { rows, ranks, cfg, BUS, year, month, savedAt: Date.now() };
-  localStorage.setItem(CACHE_KEY, JSON.stringify(data));
+  localStorage.setItem(CACHE_KEY, JSON.stringify({
+    rows, ranks, cfg, BUS, year, month, savedAt: Date.now()
+  }));
 }
 
 function loadCache() {
   try {
-    const raw = localStorage.getItem(CACHE_KEY);
-    if (!raw) return false;
-    const data = JSON.parse(raw);
+    const data = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
+    if (!data) return false;
     rows = data.rows || [];
     ranks = data.ranks || [];
     cfg = data.cfg || {};
@@ -71,7 +71,6 @@ let rows = [], ranks = [], cfg = {}, BUS = [], TYPES = [];
 let tab = 'month', filter = 'ALL', editId = null;
 let year = new Date().getFullYear();
 let month = year + '-' + String(new Date().getMonth() + 1).padStart(2, '0');
-let isLoggedIn = false;
 
 // ===== API =====
 async function call(action, payload = {}) {
@@ -84,18 +83,41 @@ async function call(action, payload = {}) {
     body: JSON.stringify({ action, ...payload })
   });
 
-  if (res.status === 401) {
-    throw new Error('Sai mã PIN');
-  }
-
+  if (res.status === 401) throw new Error('Sai mã PIN');
   const json = await res.json();
   if (!json.ok) throw new Error(json.error || 'Lỗi không xác định');
   return json.data;
 }
 
+// ===== Custom Confirm =====
+function showConfirm(msg, title = 'Xác nhận') {
+  return new Promise(resolve => {
+    $('confirmTitle').textContent = title;
+    $('confirmMsg').textContent = msg;
+    $('confirmDlg').showModal();
+
+    const onOk = () => {
+      $('confirmDlg').close();
+      cleanup();
+      resolve(true);
+    };
+    const onCancel = () => {
+      $('confirmDlg').close();
+      cleanup();
+      resolve(false);
+    };
+    function cleanup() {
+      $('confirmOk').onclick = null;
+      $('confirmCancel').onclick = null;
+    }
+
+    $('confirmOk').onclick = onOk;
+    $('confirmCancel').onclick = onCancel;
+  });
+}
+
 // ===== Login =====
 function showLogin(errorMsg = '') {
-  isLoggedIn = false;
   $('loginScreen').style.display = 'flex';
   $('app').hidden = true;
   $('pinInput').value = '';
@@ -105,7 +127,6 @@ function showLogin(errorMsg = '') {
 }
 
 function hideLogin() {
-  isLoggedIn = true;
   $('loginScreen').style.display = 'none';
   $('app').hidden = false;
 }
@@ -169,17 +190,40 @@ async function reloadRows() {
   renderAll();
 }
 
-function suggest(r) {
-  const k = ranks.find(x => x.rank === cfg.rank && x.type === r.type);
-  if (!k) return null;
-  const p = k.usePct && r.pct ? r.pct / 100 : 1;
-  return Math.round(k.rate * stOf(r.start, r.end) * p);
+// ===== Tính lương =====
+function calcSalary(r) {
+  const type = r.type;
+  const hours = stOf(r.start, r.end);
+
+  // FIXED có logic riêng theo sheet
+  if (type === 'FIXED') {
+    if (r.cancel) return 50000;               // Cancel → 50k
+    const students = Number(r.students) || 0;
+    if (students === 0) return 80000;         // Không cancel + 0 HV → 80k
+    // Mỗi HV +30k, tối đa 300k
+    return Math.min(80000 + students * 30000, 300000);
+  }
+
+  // Các loại còn lại lấy từ ranks
+  const k = ranks.find(x => x.rank === cfg.rank && x.type === type);
+  if (!k) return 0;
+
+  if (k.usePct) {
+    return Math.round(k.rate * hours * ((r.pct || 100) / 100));
+  }
+  return Math.round(k.rate * hours);
+}
+
+function updateSalaryPreview() {
+  const r = readForm();
+  const sal = calcSalary(r);
+  $('fSalaryPreview').textContent = sal ? '→ ' + money(sal) : '';
+  $('fSt').textContent = 'ST: ' + fmtSt(stOf(r.start, r.end)) + ' giờ';
 }
 
 // ===== Render =====
 function renderHeader() {
-  const name = cfg.hoTen || 'Công & lương giáo viên';
-  $('hName').textContent = name;
+  $('hName').textContent = cfg.hoTen || 'Công & lương giáo viên';
   $('hSub').textContent = [cfg.maLms, cfg.rank ? 'Rank ' + cfg.rank : ''].filter(Boolean).join(' · ') || '—';
 }
 
@@ -205,10 +249,9 @@ function renderMonth() {
       <td><span class="tag">${esc(r.type)}</span></td>
       <td>${esc(r.bu)}</td>
       <td>${esc(r.shift)}</td>
-      <td>${esc(r.time || (r.start + ' - ' + r.end))}</td>
+      <td>${esc(r.start)} - ${esc(r.end)}</td>
       <td class="n">${fmtSt(stOf(r.start, r.end))}</td>
       <td class="n">${money(r.salary)}</td>
-      <td class="n">${r.pct === '' || r.pct == null ? '' : r.pct}</td>
       <td>${esc(r.note)}</td>
     </tr>
   `).join('');
@@ -221,9 +264,8 @@ function renderMonth() {
       <td colspan="5"><strong>Tổng (${list.length} ca)</strong></td>
       <td class="n"><strong>${fmtSt(st)}</strong></td>
       <td class="n"><strong>${money(sal)}</strong></td>
-      <td colspan="2"></td>
-    </tr>
-  `;
+      <td></td>
+    </tr>`;
 
   $('mCa').textContent = list.length;
   $('mSt').textContent = fmtSt(st);
@@ -237,7 +279,8 @@ function renderYear() {
     const key = year + '-' + String(i + 1).padStart(2, '0');
     const l = rows.filter(r => r.date.startsWith(key));
     return {
-      key, i: i + 1,
+      key,
+      i: i + 1,
       ca: l.length,
       st: l.reduce((s, r) => s + stOf(r.start, r.end), 0),
       sal: l.reduce((s, r) => s + (r.salary || 0), 0)
@@ -270,7 +313,7 @@ function renderProfile() {
     names.map(n => `<option value="${esc(n)}" ${n === cfg.rank ? 'selected' : ''}>${esc(n)}</option>`).join('');
 
   $('rkTable').innerHTML = ranks.length
-    ? `<thead><tr><th>Rank</th><th>Phân loại</th><th class="n">Đơn giá/giờ</th><th>Dùng %</th></tr></thead>
+    ? `<thead><tr><th>Rank</th><th>Phân loại</th><th class="n">Đơn giá</th><th>Dùng %</th></tr></thead>
        <tbody>${ranks.map(r => `
          <tr class="${r.rank === cfg.rank ? 'cur' : ''}">
            <td>${esc(r.rank)}</td>
@@ -300,9 +343,7 @@ function syncBus() {
 
 function renderAll() {
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === tab));
-  document.querySelectorAll('.panel').forEach(p => {
-    p.classList.toggle('active', p.id === 'tab-' + tab);
-  });
+  document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + tab));
 
   renderHeader();
   syncTypes();
@@ -313,10 +354,6 @@ function renderAll() {
   else renderProfile();
 }
 
-function updSt() {
-  $('fSt').textContent = 'ST: ' + fmtSt(stOf($('fStart').value, $('fEnd').value)) + ' giờ';
-}
-
 function readForm() {
   return {
     id: editId || '',
@@ -324,24 +361,38 @@ function readForm() {
     type: $('fType').value,
     bu: $('fBu').value,
     shift: $('fShift').value,
-    time: $('fTime').value,
     start: $('fStart').value,
     end: $('fEnd').value,
-    salary: $('fSal').value === '' ? '' : Number($('fSal').value),
-    pct: $('fPct').value === '' ? '' : Number($('fPct').value),
-    note: $('fNote').value.trim()
+    cancel: $('fCancel').checked,
+    students: Number($('fStudents').value) || 0,
+    link: $('fLink').value.trim(),
+    note: $('fNote').value.trim(),
+    salary: 0
   };
+}
+
+function toggleFixedFields() {
+  const isFixed = $('fType').value === 'FIXED';
+  $('fixedFields').hidden = !isFixed;
+  updateSalaryPreview();
 }
 
 function openForm(id = null) {
   syncTypes();
   syncBus();
   editId = id || null;
+
   const r = rows.find(x => x.id === id) || {
     date: month + '-01',
     type: TYPES[0] || '',
     bu: BUS[0]?.bu || '',
-    shift: '', time: '', start: '', end: '', salary: '', pct: '', note: ''
+    shift: '',
+    start: '',
+    end: '',
+    cancel: false,
+    students: 0,
+    link: '',
+    note: ''
   };
 
   $('dTitle').textContent = id ? 'Sửa ca' : 'Thêm ca';
@@ -349,25 +400,23 @@ function openForm(id = null) {
   $('fType').value = r.type;
   $('fBu').value = r.bu;
   $('fShift').value = r.shift || '';
-  $('fTime').value = r.time || '';
   $('fStart').value = r.start || '';
   $('fEnd').value = r.end || '';
-  $('fSal').value = r.salary ?? '';
-  $('fPct').value = r.pct ?? '';
+  $('fCancel').checked = !!r.cancel;
+  $('fStudents').value = r.students || 0;
+  $('fLink').value = r.link || '';
   $('fNote').value = r.note || '';
-
   $('fDel').hidden = !id;
-  updSt();
+
+  toggleFixedFields();
+  updateSalaryPreview();
   $('dlg').showModal();
 }
 
 async function saveForm() {
   if (!$('f').reportValidity()) return;
   const r = readForm();
-  if (r.salary === '') {
-    const s = suggest(r);
-    r.salary = s === null ? 0 : s;
-  }
+  r.salary = calcSalary(r);
 
   try {
     await call('upsert', { row: r });
@@ -382,7 +431,9 @@ async function saveForm() {
 }
 
 async function delRow() {
-  if (!confirm('Bạn có chắc muốn xóa ca này?')) return;
+  const ok = await showConfirm('Bạn có chắc muốn xóa ca này?', 'Xóa ca');
+  if (!ok) return;
+
   try {
     await call('remove', { id: editId });
     $('dlg').close();
@@ -467,14 +518,14 @@ $('fCancel').onclick = () => $('dlg').close();
 $('fSave').onclick = saveForm;
 $('fDel').onclick = delRow;
 
-$('fStart').oninput = updSt;
-$('fEnd').oninput = updSt;
-
-$('fCalc').onclick = () => {
-  const s = suggest(readForm());
-  if (s === null) return toast('Chưa chọn Rank hoặc chưa có đơn giá cho loại này');
-  $('fSal').value = s;
+$('fType').onchange = toggleFixedFields;
+$('fStart').oninput = updateSalaryPreview;
+$('fEnd').oninput = updateSalaryPreview;
+$('fCancel').onchange = () => {
+  if ($('fCancel').checked) $('fStudents').value = 0;
+  updateSalaryPreview();
 };
+$('fStudents').oninput = updateSalaryPreview;
 
 $('cfgSave').onclick = async () => {
   const c = {};
@@ -504,8 +555,9 @@ $('rkReload').onclick = async () => {
 
 $('refresh').onclick = () => loadAll().then(() => toast('Đã làm mới dữ liệu'));
 
-$('logout').onclick = () => {
-  if (confirm('Bạn chắc chắn muốn đăng xuất?\nDữ liệu cache sẽ bị xóa.')) {
+$('logout').onclick = async () => {
+  const ok = await showConfirm('Bạn chắc chắn muốn đăng xuất?\nDữ liệu cache sẽ bị xóa.', 'Đăng xuất');
+  if (ok) {
     clearCache();
     showLogin();
   }
@@ -513,13 +565,11 @@ $('logout').onclick = () => {
 
 // ===== Init =====
 window.addEventListener('load', () => {
-  // Mặc định tháng hiện tại
   const now = new Date();
   month = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
   year = now.getFullYear();
 
-  const savedPin = localStorage.getItem('gv_pin');
-  if (savedPin) {
+  if (localStorage.getItem('gv_pin')) {
     hideLogin();
     loadAll().catch(() => showLogin('Phiên đăng nhập hết hạn, vui lòng nhập lại PIN'));
   } else {

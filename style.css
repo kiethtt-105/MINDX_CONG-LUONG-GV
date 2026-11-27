@@ -540,3 +540,31 @@ dialog::backdrop {
   .form-grid { grid-template-columns: 1fr; }
   .stats { grid-template-columns: 1fr; }
 }
+/* Checkbox */
+.checkbox-label {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+  cursor: pointer;
+  font-weight: 500;
+}
+.checkbox-label input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--primary);
+}
+
+/* Confirm modal */
+#confirmDlg {
+  border: none;
+  border-radius: 16px;
+  padding: 0;
+  box-shadow: var(--shadow-lg);
+  max-width: 400px;
+  width: 90%;
+}
+#confirmDlg::backdrop {
+  background: rgba(15, 23, 42, 0.5);
+}
