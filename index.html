@@ -35,6 +35,7 @@
         <div><h1 id="hName">Công Lương Giáo Viên</h1><p id="hSub"></p></div>
       </div>
       <div class="top-actions">
+        <span class="sync" id="sync" data-s="ok" title="Đã đồng bộ"></span>
         <button class="btn-icon" id="btnProfile" title="Hồ sơ" aria-label="Hồ sơ"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg></button>
         <button class="btn-icon" id="refresh" title="Làm mới" aria-label="Làm mới"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button>
         <button class="btn-icon" id="logout" title="Đăng xuất" aria-label="Đăng xuất"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H5v16h4M16 8l4 4-4 4M20 12H9"/></svg></button>
@@ -70,6 +71,7 @@
     </div>
     <div class="filter-panel" id="filter" hidden></div>
 
+    <div class="done-prog" id="doneProg" hidden></div>
     <div class="table-wrap" id="yearBox" hidden><table class="data"><thead><tr><th>Tháng</th><th class="n">Số ca</th><th class="n">Giờ</th><th class="n sal">Lương</th><th></th></tr></thead><tbody id="yBody"></tbody></table></div>
     <div class="table-wrap" id="tWrap"><table class="data"><thead><tr><th>Ngày</th><th>Code</th><th>Loại trực</th><th>Cơ sở</th><th>Shift</th><th>Time</th><th>Link LMS</th><th>Ghi chú</th><th class="n sal">Lương</th></tr></thead><tbody id="tBody"></tbody><tfoot id="tFoot"></tfoot></table></div>
     <div class="cards" id="tCards" hidden></div>
@@ -126,6 +128,7 @@
 
       <div class="modal-body">
         <div class="form-grid">
+          <div class="field full" id="quickBox" hidden><span class="flabel">Dùng lại ca gần đây</span><div class="chips" id="quickChips"></div></div>
           <div class="field full">
             <span class="flabel">Loại trực</span>
             <div class="pills" id="fTypePills"></div>

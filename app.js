@@ -44,6 +44,7 @@ const addDays = (iso, n) => {
   d.setDate(d.getDate() + n);
   return ymd(d);
 };
+const hue = t => [...String(t || '')].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7);   // mỗi loại trực 1 màu cố định
 const safeUrl = u => (/^https?:\/\//i.test(u || '') ? u : '');
 
 const toast = m => {
@@ -113,6 +114,7 @@ function ping() {
   Api.session().catch(() => {});
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) ping(); });
+window.addEventListener('offline', () => setSync('off'));
 window.addEventListener('online', () => { ping(); if (!$('app').hidden) loadAll(); });
 
 // ===== Confirm =====
@@ -352,6 +354,7 @@ async function loadAll() {
   const hasCache = loadCache();
   if (hasCache) renderAll();
 
+  setSync('busy');
   try {
     const d = await Api.bootstrap(year);   // 1 request thay vì 5
     store[year] = d.rows || [];
@@ -361,6 +364,7 @@ async function loadAll() {
     shifts = d.shifts || [];
     saveCache();
     renderAll();
+    setSync('ok');
     // làm mới các năm khác đã tải (tab Khoảng ngày có thể trải nhiều năm)
     const others = Object.keys(store).map(Number).filter(y => y !== year);
     if (others.length) {
@@ -370,16 +374,20 @@ async function loadAll() {
     }
   } catch (e) {
     if (e.code === 'SESSION_EXPIRED') return;
+    setSync(navigator.onLine ? 'err' : 'off');
     toast((hasCache ? 'Đang hiển thị dữ liệu cũ — ' : 'Lỗi tải dữ liệu: ') + e.message);
   }
 }
 
-async function reloadRows(years) {   // chỉ tải lại đúng các năm vừa đổi (không tải hết mọi năm như trước)
+async function reloadRows(years) {   // chỉ tải lại đúng các năm vừa đổi
+  setSync('busy');
   try {
     const res = await Promise.all([...new Set(years)].map(async y => [y, await Api.listShifts(y)]));
     res.forEach(([y, r]) => { store[y] = r; });
     saveCache();
+    setSync('ok');
   } catch (e) {
+    setSync(navigator.onLine ? 'err' : 'off');
     if (e.code !== 'SESSION_EXPIRED') toast('Chưa đồng bộ được: ' + e.message);
   }
   renderAll();
@@ -388,6 +396,11 @@ const yearOf = r => Number(r.date.slice(0, 4));
 // Cập nhật cục bộ ngay sau khi lưu/xóa → giao diện phản hồi tức thì, server đồng bộ ngầm
 function dropLocal(ids) { Object.keys(store).forEach(y => { store[y] = store[y].filter(r => !ids.includes(r.id)); }); }
 function putLocal(rows) { rows.forEach(r => { if (store[yearOf(r)]) store[yearOf(r)].push(r); }); }
+function setSync(st) {
+  const e = $('sync');
+  e.dataset.s = st;
+  e.title = { ok: 'Đã đồng bộ', busy: 'Đang đồng bộ...', off: 'Đang offline — dùng dữ liệu đã lưu trong máy', err: 'Chưa đồng bộ được' }[st];
+}
 function online() {
   if (navigator.onLine) return true;
   toast('Đang offline — chỉ xem được dữ liệu đã lưu');
@@ -450,7 +463,7 @@ function renderScope() {
   document.querySelectorAll('[data-scope]').forEach(b => b.classList.toggle('on', b.dataset.scope === scope));
   $('monthCtl').hidden = scope !== 'month';
   $('rangeCtl').hidden = $('rPresets').hidden = scope !== 'range';
-  $('yearCtl').hidden = $('yearBox').hidden = scope !== 'year';
+  $('yearCtl').hidden = $('yearBox').hidden = $('doneProg').hidden = scope !== 'year';
   $('mPick').value = month;
   $('yLbl').textContent = year;
   if (scope === 'range') {
@@ -476,10 +489,10 @@ function rowTr(r) {
   const warn = exp && exp !== r.salary
     ? `<span class="warn" title="Lương đã lưu ${esc(money(r.salary))} khác lương tính theo rank ${esc(rankAt(r.date))} tại ngày này: ${esc(money(exp))}">!</span>` : '';
   return `
-    <tr class="row" data-id="${esc(r.id)}">
+    <tr class="row${r.cancel ? ' is-cancel' : ''}" data-id="${esc(r.id)}" style="--th:${hue(r.type)}">
       <td class="nw">${fmtDate(r.date)}</td>
       <td><span class="code">${esc(r.id)}</span></td>
-      <td class="nw"><span class="tag">${esc(r.type)}</span>${r.cancel ? '<span class="tag cancel">CANCEL</span>' : ''}</td>
+      <td class="nw"><span class="tag" style="--th:${hue(r.type)}">${esc(r.type)}</span>${r.cancel ? '<span class="tag cancel">CANCEL</span>' : ''}</td>
       <td>${esc(r.bu)}</td>
       <td>${esc(r.shift) || '<span class="dash">—</span>'}</td>
       <td class="nw">${r.start || r.end ? esc(r.start) + ' - ' + esc(r.end) : '<span class="dash">—</span>'}</td>
@@ -491,18 +504,12 @@ function rowTr(r) {
 
 function rowCard(r) {
   const url = safeUrl(r.link);
+  const shiftTxt = r.shift && r.shift.replace(/\s/g, '') !== (r.start || '') + '-' + (r.end || '') ? r.shift : '';
   return `
-    <div class="rcard" data-id="${esc(r.id)}">
-      <div class="rcard-top">
-        <span class="rcard-date">${fmtDate(r.date)}</span>
-        <span class="rcard-sal sal">${money(r.salary)}</span>
-      </div>
-      <div class="rcard-mid">
-        <span class="tag">${esc(r.type)}</span>${r.cancel ? '<span class="tag cancel">CANCEL</span>' : ''}
-        <span>${esc(r.bu)}</span>${r.shift && r.shift.replace(/\s/g, '') !== (r.start || '') + '-' + (r.end || '') ? '<span>· ' + esc(r.shift) + '</span>' : ''}
-        ${r.start || r.end ? '<span>· ' + esc(r.start) + ' - ' + esc(r.end) + '</span>' : ''}
-      </div>
-      <div class="rcard-mid"><span class="code">${esc(r.id)}</span>${url ? `<a class="link-btn" href="${esc(url)}" target="_blank" rel="noopener">Mở LMS ↗</a>` : ''}</div>
+    <div class="rcard${r.cancel ? ' is-cancel' : ''}" data-id="${esc(r.id)}" style="--th:${hue(r.type)}">
+      <div class="rcard-top"><span>${r.start || r.end ? esc(r.start) + ' – ' + esc(r.end) : '—'}</span><span class="rcard-sal sal">${money(r.salary)}</span></div>
+      <div class="rcard-mid"><span class="tag" style="--th:${hue(r.type)}">${esc(r.type)}</span>${r.cancel ? '<span class="tag cancel">CANCEL</span>' : ''}<span>${esc(r.bu)}</span>${shiftTxt ? '<span>· ' + esc(shiftTxt) + '</span>' : ''}</div>
+      <div class="rcard-mid">${url ? `<a class="link-btn" href="${esc(url)}" target="_blank" rel="noopener">Mở LMS ↗</a>` : '<span class="nolms">● Chưa có link LMS</span>'}</div>
       ${r.note ? `<div class="rcard-note">${esc(r.note)}</div>` : ''}
     </div>`;
 }
@@ -513,7 +520,12 @@ function renderList() {
   const sal = list.reduce((s, r) => s + (r.salary || 0), 0);
 
   $('tBody').innerHTML = list.map(rowTr).join('');
-  $('tCards').innerHTML = list.map(rowCard).join('');
+  const byDay = {};
+  list.forEach(r => (byDay[r.date] = byDay[r.date] || []).push(r));
+  const today = ymd(new Date());
+  $('tCards').innerHTML = Object.keys(byDay).map(d => `
+    <div class="day-grp"><div class="day-head"><b>${fmtDate(d)}${d === today ? ' <span class="tag">Hôm nay</span>' : ''}</b><span>${byDay[d].length} ca</span></div>
+    <div class="day-items">${byDay[d].map(rowCard).join('')}</div></div>`).join('');
   $('tFoot').innerHTML = `<tr><td colspan="8"><strong>Tổng (${list.length} ca · ${fmtSt(st)} giờ)</strong></td><td class="n nw sal"><strong>${money(sal)}</strong></td></tr>`;
   $('tWrap').hidden = view !== 'table' || !list.length;
   $('tCards').hidden = view !== 'cards' || !list.length;
@@ -533,9 +545,11 @@ function renderYear() {
     return { key, i: i + 1, ca: l.length, st: l.reduce((s, r) => s + stOf(r.start, r.end), 0), sal, ok: !!doneMap()[key] };
   });
   const max = Math.max(1, ...ms.map(x => x.sal));
+  const need = ms.filter(x => x.ca > 0), okN = need.filter(x => x.ok).length, nowKey = ymd(new Date()).slice(0, 7);
+  $('doneProg').innerHTML = `<div class="prog"><i style="width:${need.length ? okN / need.length * 100 : 0}%"></i></div><span>Đã check ${okN}/${need.length} tháng có ca</span>`;
   $('yBody').innerHTML = ms.map(x => `
     <tr class="row ${x.key === month ? 'cur' : ''}" data-m="${x.key}">
-      <td>Tháng ${x.i}${x.ok ? ' <span class="tag">✓ đã check</span>' : ''}</td>
+      <td>Tháng ${x.i}${x.ok ? ' <span class="tag">✓ đã check</span>' : x.ca && x.key < nowKey ? ' <span class="tag todo">chưa check</span>' : ''}</td>
       <td class="n">${x.ca}</td><td class="n">${fmtSt(x.st)}</td><td class="n sal">${money(x.sal)}</td>
       <td style="width:28%"><div class="ybar" style="width:${(x.sal / max * 100).toFixed(1)}%"></div></td>
     </tr>`).join('');
@@ -688,6 +702,18 @@ function stepStudents(d) {
   updateSalaryPreview();
 }
 
+let quick = [];
+function renderQuick() {
+  const seen = new Set(), out = [];
+  [...allRows()].sort((a, b) => b.date.localeCompare(a.date)).forEach(r => {
+    const k = [r.type, r.bu, r.shift, r.start, r.end].join('|');
+    if (r.type && !r.cancel && !seen.has(k) && out.length < 5) { seen.add(k); out.push(r); }
+  });
+  quick = out;
+  $('quickBox').hidden = !!editId || !out.length;
+  $('quickChips').innerHTML = out.map((r, i) => `<button type="button" class="chip" data-qi="${i}">${esc(r.type)} · ${esc(r.bu)}${r.start ? ' · ' + esc(r.start) + '-' + esc(r.end) : ''}</button>`).join('');
+}
+
 function openForm(id = null, preset = null) {
   syncTypes();
   syncBus();
@@ -715,6 +741,7 @@ function openForm(id = null, preset = null) {
   $('fNote').value = r.note || '';
   $('fDel').hidden = !id;
   $('fDup').hidden = !id;
+  renderQuick();
 
   // Cố định theo tuần: chỉ khi thêm mới / nhân đôi; luôn bắt đầu ở trạng thái tắt
   $('repeatBox').hidden = !!id;
@@ -1127,6 +1154,18 @@ on('yBody', 'click', e => {
 });
 on('btnProfile', 'click', () => { renderProfile(); $('profileDlg').showModal(); });
 on('pClose', 'click', () => $('profileDlg').close());
+$('quickChips').onclick = e => {   // bấm chip → điền sẵn cả form
+  const b = e.target.closest('[data-qi]');
+  if (!b) return;
+  const r = quick[Number(b.dataset.qi)];
+  cmbBu.setValue(r.bu);
+  cmbShift.setValue(r.shift || '');
+  $('fStart').value = r.start || '';
+  $('fEnd').value = r.end || '';
+  $('fCancelled').checked = false;
+  $('fStudents').value = r.students || 0;
+  setType(r.type);
+};
 
 on('add', 'click', () => openForm());
 on('fClose', 'click', () => $('dlg').close());
@@ -1228,6 +1267,7 @@ window.addEventListener('load', async () => {
     if (e.code === 'NETWORK' && loadCache()) {   // mất mạng: vào thẳng bằng dữ liệu đã lưu
       hideLogin();
       renderAll();
+      setSync('off');
       toast('Đang offline — hiển thị dữ liệu đã lưu');
     } else showLogin(e.code === 'SESSION_EXPIRED' ? '' : e.message);
   }
