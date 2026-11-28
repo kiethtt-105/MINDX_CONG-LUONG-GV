@@ -34,13 +34,32 @@ function cleanRow(r) {
   };
 }
 
+const MAX_BATCH = 200;   // tối đa số ca / lần gửi
+
+const asList = (v, what) => {
+  if (!Array.isArray(v) || !v.length) throw bad('Thiếu ' + what);
+  if (v.length > MAX_BATCH) throw bad(`Tối đa ${MAX_BATCH} ca mỗi lần`);
+  return v;
+};
+
+const cleanRows = v => asList(v, 'dữ liệu ca').map(cleanRow);
+
+const cleanIds = v => {
+  const ids = [...new Set(asList(v, 'id ca').map(x => str(x, 40)).filter(Boolean))];
+  if (!ids.length) throw bad('Thiếu id ca');
+  return ids;
+};
+
+// rankHistory là JSON nên cho dài hơn các ô thông tin thường
+const CFG_MAX = { rankHistory: 4000 };
+
 function cleanConfig(c) {
   if (!c || typeof c !== 'object' || Array.isArray(c)) throw bad('Thiếu dữ liệu hồ sơ');
   const out = {};
   CFG_KEYS.forEach(k => {
-    if (k in c) out[k] = str(c[k], 200);
+    if (k in c) out[k] = str(c[k], CFG_MAX[k] || 200);
   });
   return out;
 }
 
-module.exports = { parseYear, cleanRow, cleanConfig, str };
+module.exports = { parseYear, cleanRows, cleanIds, cleanConfig };

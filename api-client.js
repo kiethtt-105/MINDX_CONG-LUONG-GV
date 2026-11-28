@@ -41,7 +41,8 @@ const Api = (() => {
     return json.data;
   }
 
-  const qs = o => '?' + new URLSearchParams(o).toString();
+  // Mọi dữ liệu đi qua 1 endpoint: POST /api/data { action, ... }
+  const call = (action, body = {}) => request('POST', '/api/data', { action, ...body });
 
   return {
     ApiError,
@@ -54,12 +55,12 @@ const Api = (() => {
     session: (silent = false) => request('GET', '/api/auth/session', undefined, { silent }),
 
     // --- dữ liệu ---
-    bootstrap: year => request('GET', '/api/bootstrap' + qs({ year })),
-    catalog: () => request('GET', '/api/catalog'),
-    listShifts: year => request('GET', '/api/shifts' + qs({ year })),
-    saveShift: row => request('POST', '/api/shifts', { row }),
-    deleteShift: id => request('DELETE', '/api/shifts' + qs({ id })),
-    getProfile: () => request('GET', '/api/profile'),
-    saveProfile: config => request('PUT', '/api/profile', { config })
+    bootstrap: year => call('bootstrap', { year }),
+    catalog: () => call('catalog'),
+    listShifts: year => call('list', { year }),
+    saveShifts: rows => call('save', { rows }),        // 1 hoặc nhiều ca
+    deleteShifts: ids => call('remove', { ids }),      // 1 hoặc nhiều ca
+    getProfile: () => call('getProfile'),
+    saveProfile: config => call('saveProfile', { config })
   };
 })();

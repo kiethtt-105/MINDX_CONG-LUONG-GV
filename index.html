@@ -238,6 +238,26 @@
             <input type="time" id="fEnd" required>
           </div>
 
+          <!-- Chỉ hiện khi THÊM / NHÂN ĐÔI: tạo hàng loạt ca lẻ từ ngày → đến ngày -->
+          <div class="field full repeat-box" id="repeatBox">
+            <label class="switch">
+              <input type="checkbox" id="fRepeat">
+              <span class="slider"></span>
+              <span>Cố định theo tuần (từ ngày → đến ngày)</span>
+            </label>
+            <div class="repeat-fields" id="repeatFields" hidden>
+              <div class="field">
+                <span class="flabel">Đến ngày</span>
+                <input type="date" id="fUntil">
+              </div>
+              <div class="field">
+                <span class="flabel">Lặp vào các thứ</span>
+                <div class="pills" id="fDows"></div>
+              </div>
+              <p class="hint" id="repeatInfo"></p>
+            </div>
+          </div>
+
           <!-- Hiện khi FIXED hoặc MAKEUP -->
           <div class="field full student-box" id="studentFields" hidden>
             <div class="student-row">
@@ -276,6 +296,7 @@
           <span id="fRankInfo" class="rank-info"></span>
         </div>
         <div class="actions">
+          <button type="button" class="btn" id="fDup" hidden>⧉ Nhân đôi</button>
           <button type="button" class="btn danger" id="fDel" hidden>Xóa</button>
           <button type="submit" class="btn primary" id="fSave">Lưu ca</button>
         </div>

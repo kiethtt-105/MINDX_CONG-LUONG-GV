@@ -297,3 +297,11 @@ dialog::backdrop { background: rgba(15,23,42,.5); backdrop-filter: blur(2px); }
   .f-group > span { width: 100%; padding-top: 0; }
   .modal-body, .modal-header, .modal-foot { padding-left: 16px; padding-right: 16px; }
 }
+/* ===== Cố định theo tuần (tạo hàng loạt ca lẻ) ===== */
+.repeat-box { background: #f8fafc; border: 1px dashed var(--border); border-radius: 12px; padding: 14px; }
+.repeat-box .switch { padding-bottom: 0; }
+.repeat-fields { display: grid; gap: 12px; margin-top: 14px; }
+.repeat-fields[hidden] { display: none; }
+.repeat-fields .pill { padding: 6px 12px; min-width: 44px; text-align: center; }
+.repeat-fields .hint { margin: 0; }
+.repeat-fields .hint.warn-text { color: #b45309; }

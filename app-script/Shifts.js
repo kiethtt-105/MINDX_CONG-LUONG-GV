@@ -25,14 +25,14 @@ function formatMonthSheet_(s) {
   s.getRange(2, COL.SALARY, rows, 1).setNumberFormat('#,##0');
 }
 
-function findRow_(id) {
-  const key = String(id).trim();
-  if (!key) return null;
-  for (const s of monthSheets_()) {
-    const i = dataRows_(s, COL.CODE, 1).findIndex(r => String(r[0]).trim() === key);
-    if (i >= 0) return { s, row: i + 2 };
-  }
-  return null;
+/** Đọc cột CODE của mọi sheet tháng MỘT lần → { [id]: { s, row } } (thay cho tìm từng id) */
+function indexIds_() {
+  const m = {};
+  monthSheets_().forEach(s => dataRows_(s, COL.CODE, 1).forEach((r, i) => {
+    const id = String(r[0]).trim();
+    if (id && !m[id]) m[id] = { s, row: i + 2 };
+  }));
+  return m;
 }
 
 /** Dòng trống đầu tiên sau dòng cuối có CODE hoặc DATE (getLastRow bị sai nếu có định dạng/validation) */
@@ -85,55 +85,101 @@ function listShifts(b) {
   return out;
 }
 
-function upsertShift(b) {
-  const r = b.row || {};
+function checkRow_(r) {
+  if (!r || typeof r !== 'object') throw new Error('Thiếu dữ liệu ca');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(r.date || ''))) throw new Error('Ngày không hợp lệ');
   if (!String(r.type || '').trim()) throw new Error('Thiếu loại trực');
+}
 
-  return locked_(() => {
-    const id = String(r.id || '').trim() || newId_();
-    const target = monthSheet_(r.date);
-    const found = findRow_(id);
-    const sameSheet = found && found.s.getSheetId() === target.getSheetId();
-    const at = sameSheet ? found.row : nextRow_(target);
+function rowVals_(r, id) {
+  const time = (r.start || r.end) ? (r.start || '') + ' - ' + (r.end || '') : '';
+  return [
+    id,
+    Utilities.parseDate(r.date, tz_(), 'yyyy-MM-dd'),
+    r.type || '',
+    r.bu || '',
+    r.shift || '',
+    time,
+    Number(r.salary) || 0,
+    r.link || '',
+    (r.pct === '' || r.pct == null) ? '' : Number(r.pct),
+    r.note || '',
+    Number(r.students) || 0,
+    r.cancel ? 'CANCEL' : ''
+  ];
+}
 
-    const time = (r.start || r.end) ? (r.start || '') + ' - ' + (r.end || '') : '';
-    const vals = [
-      id,
-      Utilities.parseDate(r.date, tz_(), 'yyyy-MM-dd'),
-      r.type || '',
-      r.bu || '',
-      r.shift || '',
-      time,
-      Number(r.salary) || 0,
-      r.link || '',
-      (r.pct === '' || r.pct == null) ? '' : Number(r.pct),
-      r.note || '',
-      Number(r.students) || 0,
-      r.cancel ? 'CANCEL' : ''
-    ];
-    const fmts = HEAD.map((_, i) => {
-      const c = i + 1;
-      if (TEXT_COLS.indexOf(c) >= 0) return '@';
-      if (c === COL.DATE) return 'dd/MM/yyyy';
-      if (c === COL.SALARY) return '#,##0';
-      return 'General';
-    });
-
-    const range = target.getRange(at, 1, 1, NCOL);
-    range.setNumberFormats([fmts]);   // đặt format TRƯỚC khi ghi để text không bị ép kiểu
-    range.setValues([vals]);
-
-    // Ghi xong mới xóa dòng cũ (đổi sang tháng khác) → lỗi giữa chừng không làm mất ca
-    if (found && !sameSheet) found.s.deleteRow(found.row);
-    return { id };
+function colFmts_() {
+  return HEAD.map((_, i) => {
+    const c = i + 1;
+    if (TEXT_COLS.indexOf(c) >= 0) return '@';
+    if (c === COL.DATE) return 'dd/MM/yyyy';
+    if (c === COL.SALARY) return '#,##0';
+    return 'General';
   });
 }
 
-function removeShift(b) {
+/** Ghi nhiều dòng liên tiếp từ dòng `at` bằng 1 lần setValues */
+function writeRows_(s, at, items) {
+  const need = at + items.length - 1 - s.getMaxRows();
+  if (need > 0) s.insertRowsAfter(s.getMaxRows(), need);
+  const range = s.getRange(at, 1, items.length, NCOL);
+  range.setNumberFormats(items.map(colFmts_));   // đặt format TRƯỚC khi ghi để text không bị ép kiểu
+  range.setValues(items);
+}
+
+/** Xóa các dòng { s, row } — từ dưới lên trong từng sheet để số dòng không bị lệch */
+function deleteRows_(list) {
+  list.slice().sort((a, b) => b.row - a.row).forEach(f => f.s.deleteRow(f.row));
+}
+
+/**
+ * Thêm / sửa 1 hoặc nhiều ca trong MỘT lần khóa:
+ *  - row có id đang tồn tại → sửa tại chỗ (đổi sang tháng khác → ghi dòng mới rồi mới xóa dòng cũ)
+ *  - row không id (hoặc id chưa có) → thêm mới; các ca cùng tháng được ghi liền nhau bằng 1 lần setValues
+ */
+function saveShifts(b) {
+  const rows = Array.isArray(b.rows) ? b.rows : [];
+  if (!rows.length) throw new Error('Thiếu dữ liệu ca');
+  if (rows.length > 200) throw new Error('Tối đa 200 ca mỗi lần');
+  rows.forEach(checkRow_);
+
   return locked_(() => {
-    const f = findRow_(b.id);
-    if (f) f.s.deleteRow(f.row);
-    return !!f;
+    const index = rows.some(r => String(r.id || '').trim()) ? indexIds_() : {};
+    const sheets = {};                                   // cache sheet theo tháng
+    const sheetOf = iso => sheets[iso.slice(5, 7)] || (sheets[iso.slice(5, 7)] = monthSheet_(iso));
+    const appends = {};                                  // sheetId → { s, items }
+    const stale = [];
+    const ids = [];
+
+    rows.forEach(r => {
+      const id = String(r.id || '').trim() || newId_();
+      ids.push(id);
+      const target = sheetOf(r.date);
+      const found = index[id];
+      const vals = rowVals_(r, id);
+      if (found && found.s.getSheetId() === target.getSheetId()) {
+        writeRows_(target, found.row, [vals]);
+      } else {
+        const k = target.getSheetId();
+        (appends[k] = appends[k] || { s: target, items: [] }).items.push(vals);
+        if (found) stale.push(found);
+      }
+    });
+
+    Object.keys(appends).forEach(k => writeRows_(appends[k].s, nextRow_(appends[k].s), appends[k].items));
+    deleteRows_(stale);   // ghi xong mới xóa dòng cũ → lỗi giữa chừng không làm mất ca
+    return { ids };
+  });
+}
+
+function removeShifts(b) {
+  const ids = (Array.isArray(b.ids) ? b.ids : []).map(x => String(x).trim()).filter(Boolean);
+  if (!ids.length) throw new Error('Thiếu id ca');
+  return locked_(() => {
+    const index = indexIds_();
+    const hit = ids.map(id => index[id]).filter(Boolean);
+    deleteRows_(hit);
+    return { removed: hit.length };
   });
 }

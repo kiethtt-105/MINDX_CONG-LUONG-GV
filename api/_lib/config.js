@@ -9,7 +9,7 @@ const SESSION_MAX_MS = maxDays > 0 ? maxDays * 24 * 60 * 60 * 1000 : Infinity;
 const COOKIE_NAME = 'gv_session';
 
 // Phải khớp CFG_KEYS bên Apps Script (apps-script/Config.js)
-const CFG_KEYS = ['maLms', 'hoTen', 'username', 'emailMindx', 'emailCaNhan', 'chiNhanh', 'khoi', 'viTri', 'ngayVao', 'maHr', 'rank'];
+const CFG_KEYS = ['maLms', 'hoTen', 'username', 'emailMindx', 'emailCaNhan', 'chiNhanh', 'khoi', 'viTri', 'ngayVao', 'maHr', 'rank', 'rankHistory'];
 
 function getEnv() {
   const { GAS_URL, GAS_TOKEN, APP_PIN } = process.env;

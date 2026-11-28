@@ -38,6 +38,11 @@ const fmtDate = iso => {
   return DAYS[d.getDay()] + ', ' + pad(d.getDate()) + '/' + pad(d.getMonth() + 1);
 };
 const fmtFull = iso => iso.split('-').reverse().join('/');
+const addDays = (iso, n) => {
+  const d = new Date(iso + 'T00:00');
+  d.setDate(d.getDate() + n);
+  return ymd(d);
+};
 const safeUrl = u => (/^https?:\/\//i.test(u || '') ? u : '');
 
 const toast = m => {
@@ -52,6 +57,10 @@ const toast = m => {
 let store = {};                       // { [năm]: rows[] } — mỗi năm tải 1 lần, dùng chung cho tab Tháng / Khoảng ngày / Năm
 let ranks = [], cfg = {}, BUS = [], TYPES = [], shifts = [];
 let tab = 'month', editId = null, formType = '';
+// Cố định theo tuần: tạo hàng loạt ca lẻ (không liên kết nhau)
+const DOW_PILLS = [[1, 'T2'], [2, 'T3'], [3, 'T4'], [4, 'T5'], [5, 'T6'], [6, 'T7'], [0, 'CN']];
+const MAX_REPEAT = 120;
+let repeatDows = new Set(), dowAuto = true;
 let view = localStorage.getItem('gv_view') === 'cards' ? 'cards' : 'table';   // mặc định: bảng
 const flt = { types: new Set(), bus: new Set(), q: '' };
 const fopen = { m: false, r: false };  // bộ lọc chỉ hiện khi bấm nút "Lọc"
@@ -318,6 +327,7 @@ function updateSalaryPreview() {
   $('fSt').textContent = 'ST: ' + fmtSt(stOf(r.start, r.end)) + ' giờ';
   const rk = r.date ? rankAt(r.date) : '';
   $('fRankInfo').textContent = rk ? 'Rank ' + rk + ' · ' + fmtFull(r.date) : 'Chưa có rank';
+  updateRepeatUI();
 }
 
 // ===== Tải dữ liệu =====
@@ -674,14 +684,14 @@ function stepStudents(d) {
   updateSalaryPreview();
 }
 
-function openForm(id = null) {
+function openForm(id = null, preset = null) {
   syncTypes();
   syncBus();
   syncShifts();
   editId = id || null;
 
   const today = ymd(new Date());
-  const r = findRow(id) || {
+  const r = preset || findRow(id) || {
     date: today.startsWith(month) ? today : month + '-01',
     type: TYPES[0] || '',
     bu: BUS[0]?.bu || '',
@@ -689,7 +699,7 @@ function openForm(id = null) {
     cancel: false, students: 0, link: '', note: ''
   };
 
-  $('dTitle').textContent = id ? 'Sửa ca' : 'Thêm ca';
+  $('dTitle').textContent = id ? 'Sửa ca' : preset ? 'Nhân đôi ca' : 'Thêm ca';
   $('fDate').value = r.date;
   cmbBu.setValue(r.bu);
   cmbShift.setValue(r.shift || '');
@@ -700,9 +710,97 @@ function openForm(id = null) {
   $('fLink').value = r.link || '';
   $('fNote').value = r.note || '';
   $('fDel').hidden = !id;
+  $('fDup').hidden = !id;
+
+  // Cố định theo tuần: chỉ khi thêm mới / nhân đôi; luôn bắt đầu ở trạng thái tắt
+  $('repeatBox').hidden = !!id;
+  $('fRepeat').checked = false;
+  $('fUntil').value = '';
+  repeatDows = new Set();
+  dowAuto = true;
+  renderDows();
 
   setType(r.type);   // sau khi đã gán students/cancel
-  $('dlg').showModal();
+  if (!$('dlg').open) $('dlg').showModal();
+}
+
+/** Nhân đôi: mở form THÊM MỚI với dữ liệu đang có trong form, ngày +7 (đổi tùy ý) */
+function dupForm() {
+  if (!editId) return;
+  const r = readForm();   // đúng những gì đang hiển thị (kể cả phần vừa sửa dở)
+  openForm(null, { ...r, date: r.date ? addDays(r.date, 7) : r.date, cancel: false });
+}
+
+// ===== Cố định theo tuần =====
+function renderDows() {
+  $('fDows').innerHTML = DOW_PILLS.map(([d, l]) =>
+    `<button type="button" class="pill ${repeatDows.has(d) ? 'on' : ''}" data-d="${d}">${l}</button>`
+  ).join('');
+}
+
+function repeatDates() {
+  const from = $('fDate').value, to = $('fUntil').value;
+  if (!from || !to || to < from || !repeatDows.size) return [];
+  const out = [];
+  for (let d = from; d <= to && out.length <= MAX_REPEAT; d = addDays(d, 1)) {
+    if (repeatDows.has(new Date(d + 'T00:00').getDay())) out.push(d);
+  }
+  return out;
+}
+
+const sameShift = (a, b) => ['date', 'type', 'bu', 'shift', 'start', 'end'].every(k => String(a[k] ?? '') === String(b[k] ?? ''));
+
+/** Danh sách ca sẽ tạo; ca trùng (cùng ngày/loại/cơ sở/ca/giờ) bị bỏ qua để bấm 2 lần không bị nhân đôi */
+function repeatPlan() {
+  const base = readForm();
+  const have = allRows();
+  const fresh = [], skipped = [];
+  const dates = repeatDates();
+  dates.forEach(date => {
+    const r = { ...base, date };
+    (have.some(x => sameShift(x, r)) ? skipped : fresh).push(r);
+  });
+  return { dates, fresh, skipped };
+}
+
+function updateRepeatUI() {
+  const on = $('fRepeat').checked && !editId;
+  $('repeatFields').hidden = !on;
+  const info = $('repeatInfo');
+  info.classList.remove('warn-text');
+  if (!on) {
+    $('fSave').textContent = 'Lưu ca';
+    return;
+  }
+  const { dates, fresh, skipped } = repeatPlan();
+  let msg = '';
+  if (!$('fUntil').value) msg = 'Chọn ngày kết thúc.';
+  else if (!repeatDows.size) msg = 'Chọn ít nhất 1 thứ trong tuần.';
+  else if (!dates.length) msg = 'Không có ngày nào khớp trong khoảng này.';
+  else if (dates.length > MAX_REPEAT) { msg = `Tối đa ${MAX_REPEAT} ca mỗi lần — rút ngắn khoảng ngày.`; info.classList.add('warn-text'); }
+  else {
+    const list = fresh.length ? fresh : dates.map(d => ({ date: d }));
+    msg = `Sẽ tạo ${fresh.length} ca (${fmtDate(list[0].date)} → ${fmtDate(list[list.length - 1].date)})`
+      + (skipped.length ? ` · bỏ qua ${skipped.length} ca đã có` : '')
+      + '. Mỗi ca là một dòng riêng, xóa/sửa từng ca được.';
+  }
+  info.textContent = msg;
+  $('fSave').textContent = fresh.length && dates.length <= MAX_REPEAT ? `Tạo ${fresh.length} ca` : 'Tạo ca';
+}
+
+function onRepeatToggle() {
+  if ($('fRepeat').checked) {
+    const from = $('fDate').value;
+    if (from) {
+      if (!repeatDows.size) repeatDows = new Set([new Date(from + 'T00:00').getDay()]);
+      if (!$('fUntil').value) {   // mặc định: hết tháng của ngày bắt đầu
+        const [y, m] = from.split('-').map(Number);
+        $('fUntil').value = ymd(new Date(y, m, 0));
+      }
+    }
+    renderDows();
+  }
+  updateRepeatUI();
 }
 
 async function saveForm() {
@@ -711,12 +809,30 @@ async function saveForm() {
   if (!cmbBu.getValue()) return toast('Chọn cơ sở');
 
   const old = editId ? findRow(editId) : null;
-  const r = readForm();
-  r.salary = salaryFor(r, old).value;
+  let rows;
 
-  if (!r.salary) {
+  if ($('fRepeat').checked && !editId) {
+    const from = $('fDate').value, to = $('fUntil').value;
+    if (!to || to < from) return toast('Chọn "Đến ngày" sau ngày bắt đầu');
+    if (to > addDays(from, 731)) return toast('Khoảng ngày tối đa 2 năm');
+    if (!repeatDows.size) return toast('Chọn ít nhất 1 thứ trong tuần');
+    await ensureYears(Number(from.slice(0, 4)), Number(to.slice(0, 4)));   // để nhận ra ca đã có
+    const plan = repeatPlan();
+    if (plan.dates.length > MAX_REPEAT) return toast(`Tối đa ${MAX_REPEAT} ca mỗi lần`);
+    if (!plan.fresh.length) return toast('Không có ca mới để tạo (các ca này đã có)');
+    rows = plan.fresh;
+  } else {
+    rows = [readForm()];
+  }
+
+  rows.forEach(r => { r.salary = salaryFor(r, old).value; });
+
+  const zero = rows.filter(r => !r.salary).length;
+  if (zero) {
     const ok = await showConfirm(
-      'Chưa tính được lương (chưa có Rank tại ngày ' + fmtFull(r.date) + ', hoặc loại trực này chưa có đơn giá). Vẫn lưu với lương 0 đ?',
+      rows.length === 1
+        ? 'Chưa tính được lương (chưa có Rank tại ngày ' + fmtFull(rows[0].date) + ', hoặc loại trực này chưa có đơn giá). Vẫn lưu với lương 0 đ?'
+        : `${zero}/${rows.length} ca chưa tính được lương (chưa có Rank tại ngày của ca, hoặc loại trực này chưa có đơn giá). Vẫn lưu với lương 0 đ?`,
       'Lương = 0'
     );
     if (!ok) return;
@@ -724,18 +840,19 @@ async function saveForm() {
 
   $('fSave').disabled = true;
   try {
-    await Api.saveShift(r);
+    await Api.saveShifts(rows);
     $('dlg').close();
     if (tab === 'month') {
-      month = r.date.slice(0, 7);
+      month = rows[0].date.slice(0, 7);
       year = Number(month.slice(0, 4));
     }
-    await reloadRows([Number(r.date.slice(0, 4))]);
-    toast('Đã lưu ca thành công');
+    await reloadRows([...new Set(rows.map(r => Number(r.date.slice(0, 4))))]);
+    toast(rows.length > 1 ? `Đã tạo ${rows.length} ca` : 'Đã lưu ca thành công');
   } catch (e) {
     if (e.code !== 'SESSION_EXPIRED') toast('Lỗi: ' + e.message);
   } finally {
     $('fSave').disabled = false;
+    updateRepeatUI();
   }
 }
 
@@ -743,7 +860,7 @@ async function delRow() {
   const ok = await showConfirm('Bạn có chắc muốn xóa ca này?', 'Xóa ca');
   if (!ok) return;
   try {
-    await Api.deleteShift(editId);
+    await Api.deleteShifts([editId]);
     $('dlg').close();
     await reloadRows();
     toast('Đã xóa ca');
@@ -952,6 +1069,24 @@ on('yBody', 'click', e => {
 on('add', 'click', () => openForm());
 on('fClose', 'click', () => $('dlg').close());
 on('fDel', 'click', delRow);
+on('fDup', 'click', dupForm);
+on('fRepeat', 'change', onRepeatToggle);
+on('fUntil', 'input', updateRepeatUI);
+$('fDate').addEventListener('input', () => {   // chưa tự chọn thứ → thứ mặc định đi theo ngày bắt đầu
+  if (dowAuto && $('fRepeat').checked && $('fDate').value) {
+    repeatDows = new Set([new Date($('fDate').value + 'T00:00').getDay()]);
+    renderDows();
+  }
+});
+$('fDows').onclick = e => {
+  const b = e.target.closest('.pill');
+  if (!b) return;
+  const d = Number(b.dataset.d);
+  dowAuto = false;
+  repeatDows.has(d) ? repeatDows.delete(d) : repeatDows.add(d);
+  renderDows();
+  updateRepeatUI();
+};
 $('f').onsubmit = e => { e.preventDefault(); saveForm(); };
 $('fTypePills').onclick = e => {
   const b = e.target.closest('.pill');

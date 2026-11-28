@@ -4,13 +4,10 @@ function actions_() {
     bootstrap: bootstrap_,
     catalog: catalog_,
     list: listShifts,
-    upsert: upsertShift,
-    remove: removeShift,
+    save: saveShifts,       // { rows: [...] }  thêm/sửa 1 hoặc nhiều ca
+    remove: removeShifts,   // { ids: [...] }   xóa 1 hoặc nhiều ca
     getConfig: getConfig,
-    saveConfig: saveConfig,
-    getRanks: getRanks,
-    getBus: getBus,
-    getShifts: getShifts
+    saveConfig: saveConfig
   };
 }
 
