@@ -1,0 +1,11 @@
+{
+  "name": "Công Lương GV",
+  "short_name": "Công Lương",
+  "description": "MindX · Công & lương giáo viên",
+  "lang": "vi",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#080c18",
+  "theme_color": "#080c18",
+  "icons": [{ "src": "logo.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

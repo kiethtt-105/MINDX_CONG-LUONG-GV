@@ -1,3 +1,4 @@
+const APP_NAME = 'Công Lương GV';   // tên web / app — đổi ở đây (và trong index.html, manifest.json)
 const DAYS = ['CN', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
 const FIELDS = [
   ['maLms', 'Mã giáo viên (LMS)'],
@@ -427,8 +428,9 @@ function renderFilter(p) {
 // ===== Render =====
 function renderHeader() {
   const rk = rankAt(ymd(new Date()));
-  $('hName').textContent = cfg.hoTen || 'GV04229';
-  $('hSub').textContent = [cfg.maLms, rk ? 'Rank ' + rk : ''].filter(Boolean).join(' · ') || '—';
+  $('hName').textContent = APP_NAME;
+  $('hSub').textContent = [cfg.hoTen, cfg.maLms, rk ? 'Rank ' + rk : ''].filter(Boolean).join(' · ') || '—';
+  document.title = (cfg.maLms ? cfg.maLms + ' · ' : '') + APP_NAME;
 }
 
 function rowTr(r) {
