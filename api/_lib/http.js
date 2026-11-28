@@ -14,11 +14,6 @@ function readBody(req) {
   return b;
 }
 
-/**
- * Bọc 1 endpoint: kiểm tra method, kiểm tra phiên (+ gia hạn 12h), bắt lỗi, trả JSON thống nhất
- *   thành công: { ok:true, data }
- *   lỗi:        { ok:false, code, error }
- */
 function route(methods, handler, opts = {}) {
   const needAuth = opts.auth !== false;
   return async (req, res) => {

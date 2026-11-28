@@ -30,11 +30,12 @@ function cleanRow(r) {
     pct: r.pct === '' || r.pct == null ? '' : num(r.pct),
     note: str(r.note, 1000),
     students: Math.min(50, Math.max(0, Math.floor(num(r.students)))),
-    cancel: !!r.cancel
+    confirmed: !!r.confirmed,
+    check: r.check === true
   };
 }
 
-const MAX_BATCH = 200;   // tối đa số ca / lần gửi
+const MAX_BATCH = 200;
 
 const asList = (v, what) => {
   if (!Array.isArray(v) || !v.length) throw bad('Thiếu ' + what);
@@ -50,7 +51,6 @@ const cleanIds = v => {
   return ids;
 };
 
-// rankHistory là JSON nên cho dài hơn các ô thông tin thường
 const CFG_MAX = { rankHistory: 4000 };
 
 function cleanConfig(c) {

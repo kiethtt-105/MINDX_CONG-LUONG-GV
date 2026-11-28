@@ -7,7 +7,6 @@ const limiter = require('../_lib/rateLimit');
 
 const sha = s => crypto.createHash('sha256').update(String(s)).digest();
 
-// POST /api/auth/login  { pin }
 module.exports = route(['POST'], async (req, res) => {
   limiter.check(req);
   const { APP_PIN } = getEnv();

@@ -1,7 +1,6 @@
 const { HttpError } = require('./errors');
 const { getEnv } = require('./config');
 
-/** Gọi 1 action bên Apps Script. Mọi lỗi được chuẩn hóa thành HttpError. */
 async function gas(action, payload = {}) {
   const { GAS_URL, GAS_TOKEN } = getEnv();
   const ctrl = new AbortController();

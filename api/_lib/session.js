@@ -51,10 +51,8 @@ function issue(req, res, iat) {
   return s;
 }
 
-/** Đăng nhập thành công → tạo phiên mới 12h */
 const start = (req, res) => issue(req, res, Date.now());
 
-/** Kiểm tra cookie; hợp lệ thì gia hạn thêm 12h (sliding). Sai/hết hạn → 401 */
 function require_(req, res) {
   const p = verify(readCookie(req));
   if (!p) {

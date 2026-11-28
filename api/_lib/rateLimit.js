@@ -1,6 +1,5 @@
 const { HttpError } = require('./errors');
 
-// Chống dò PIN (best-effort: bộ nhớ của từng serverless instance)
 const MAX_FAILS = 5;
 const WINDOW_MS = 15 * 60 * 1000;
 const hits = new Map();
