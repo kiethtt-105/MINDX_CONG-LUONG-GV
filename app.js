@@ -229,6 +229,7 @@ function Combo(el, { placeholder = 'Chọn...', searchable = false, onChange = (
   const api = {
     el,
     close,
+    reposition() { if (!pop.hidden) place(); },
     getValue: () => val,
     setOptions(o) {
       opts = o;
@@ -246,7 +247,8 @@ function Combo(el, { placeholder = 'Chọn...', searchable = false, onChange = (
   return api;
 }
 document.addEventListener('mousedown', e => combos.forEach(c => { if (!c.el.contains(e.target)) c.close(); }));
-window.addEventListener('resize', () => combos.forEach(c => c.close()));
+// Resize (vd: bàn phím điện thoại bật lên khi gõ tìm kiếm) → chỉ đặt lại vị trí, KHÔNG đóng danh sách
+window.addEventListener('resize', () => combos.forEach(c => c.reposition()));
 window.addEventListener('scroll', e => {
   if (e.target.nodeType === 1 && e.target.closest('.combo-pop')) return;
   combos.forEach(c => c.close());
@@ -526,9 +528,13 @@ function renderProfile() {
   const today = ymd(new Date());
   const now = rankAt(today);
 
-  $('cfgFields').innerHTML = FIELDS.map(([k, l, t]) =>
-    `<label>${l}<input data-k="${k}" type="${t || 'text'}" value="${esc(cfg[k] || '')}"></label>`
-  ).join('');
+  // Không vẽ lại ô thông tin khi đang gõ dở (dữ liệu tải nền về sẽ xóa chữ vừa nhập)
+  const typing = document.activeElement && document.activeElement.closest && document.activeElement.closest('#cfgFields');
+  if (!typing) {
+    $('cfgFields').innerHTML = FIELDS.map(([k, l, t]) =>
+      `<label>${l}<input data-k="${k}" type="${t || 'text'}" value="${esc(cfg[k] || '')}"></label>`
+    ).join('');
+  }
 
   cmbRank.setOptions([...new Set(ranks.map(r => r.rank))].map(n => ({ value: n, label: n })));
   if (!cmbRank.getValue() && now) cmbRank.setValue(now);
@@ -794,7 +800,13 @@ async function setRange(from, to) {
 async function saveHist(h, msg) {
   const payload = { rankHistory: JSON.stringify(h), rank: rankIn(h, ymd(new Date())) };
   try {
-    await Api.saveProfile(payload);
+    // Lưu lịch sử trước và đọc lại để chắc chắn server đã nhận; chỉ khi đó mới đổi rank hiện tại
+    await Api.saveProfile({ rankHistory: payload.rankHistory });
+    const p = await Api.getProfile();
+    if ((p.rankHistory || '') !== payload.rankHistory) {
+      throw new Error('Máy chủ chưa lưu được rankHistory — cần thêm "rankHistory" vào cleanConfig (_lib/validate.js)');
+    }
+    await Api.saveProfile({ rank: payload.rank });
     cfg = { ...cfg, ...payload };
     saveCache();
     renderAll();
