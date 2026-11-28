@@ -10,4 +10,4 @@ const NCOL = HEAD.length;
 // Cột lưu dạng TEXT (chống Sheets tự ép số/ngày/công thức, vd id "12345678" hoặc note "=IMPORTXML(...)")
 const TEXT_COLS = [COL.CODE, COL.TYPE, COL.BU, COL.SHIFT, COL.TIME, COL.LINK, COL.NOTE, COL.CANCEL];
 
-const CFG_KEYS = ['maLms', 'hoTen', 'username', 'emailMindx', 'emailCaNhan', 'chiNhanh', 'khoi', 'viTri', 'ngayVao', 'maHr', 'rank'];
+const CFG_KEYS = ['maLms', 'hoTen', 'username', 'emailMindx', 'emailCaNhan', 'chiNhanh', 'khoi', 'viTri', 'ngayVao', 'maHr', 'rank', 'rankHistory'];  // rankHistory: JSON [{from:'yyyy-MM-dd', rank:'B1'}, ...] — rank có hiệu lực từ ngày
