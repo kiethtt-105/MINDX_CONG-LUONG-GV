@@ -56,4 +56,5 @@ function cached_(key, fn, fresh) {
   return out;
 }
 
-const monthSheets_ = () => ss_().getSheets().filter(s => MONTH_RE.test(s.getName().trim()));
+/** "2026-11-28" → "Tháng 11/2026" (giá trị cột THÁNG) */
+const monthLabel_ = iso => 'Tháng ' + Number(iso.slice(5, 7)) + '/' + iso.slice(0, 4);

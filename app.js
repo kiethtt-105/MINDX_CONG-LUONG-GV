@@ -16,7 +16,7 @@ const FIELDS = [
 // Quy tắc tính lương không nằm trong sheet dạng số. Đơn giá FIXED lấy từ sheet (RANK_LUONG), còn lại sửa tại đây.
 const PAY = {
   FIXED: { base: 80000, perStudent: 30000, cap: 300000, cancel: 50000 },
-  MAKEUP: { minStudents: 3, fullPct: 100, partialPct: 75 }
+  MAKEUP: { moreThan: 3, fullPct: 100, partialPct: 75 }   // sheet RANK_LUONG: "> 3 HV" = 100%, "<= 3 HV" = 75%
 };
 // Mốc "trước đó": dùng khi hồ sơ cũ chỉ có 1 rank (chưa có lịch sử) → giữ rank đó cho mọi ca trước ngày nâng rank
 const SEED_FROM = '2000-01-01';
@@ -292,7 +292,7 @@ function rankAt(date) {
 }
 
 // ===== Tính lương =====
-const isMakeupFull = r => (Number(r.students) || 0) >= PAY.MAKEUP.minStudents;
+const isMakeupFull = r => (Number(r.students) || 0) > PAY.MAKEUP.moreThan;
 const pctOf = r => (r.type === 'MAKEUP' ? (isMakeupFull(r) ? PAY.MAKEUP.fullPct : PAY.MAKEUP.partialPct) : (r.pct === '' || r.pct == null ? '' : r.pct));
 
 function calcSalary(r) {
