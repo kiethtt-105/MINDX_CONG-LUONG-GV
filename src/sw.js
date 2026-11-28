@@ -1,5 +1,5 @@
 // Offline: lưu khung giao diện vào máy; ưu tiên mạng (có bản mới là cập nhật ngay), mất mạng thì dùng bản đã lưu. KHÔNG cache /api.
-const C = 'gv-shell-v1';
+const C = 'gv-shell-v2';
 const FILES = ['/', '/index.html', '/style.css', '/app.js', '/api-client.js', '/logo.svg', '/manifest.json'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', e => e.waitUntil(
