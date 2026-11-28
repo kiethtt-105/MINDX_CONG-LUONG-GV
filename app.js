@@ -12,8 +12,15 @@ const FIELDS = [
   ['maHr', 'Mã HR']
 ];
 
+// Quy tắc tính lương không nằm trong sheet dạng số. Đơn giá FIXED lấy từ sheet (RANK_LUONG), còn lại sửa tại đây.
+const PAY = {
+  FIXED: { base: 80000, perStudent: 30000, cap: 300000, cancel: 50000 },
+  MAKEUP: { minStudents: 3, fullPct: 100, partialPct: 75 }
+};
+
 const $ = id => document.getElementById(id);
-const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const on = (id, ev, fn) => { $(id)['on' + ev] = fn; };
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const stOf = (s, e) => {
   if (!s || !e) return 0;
   const [a, b] = s.split(':').map(Number);
@@ -27,21 +34,28 @@ const fmtDate = iso => {
   return DAYS[d.getDay()] + ', ' + String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0');
 };
 
-const toast = (m) => {
+const toast = m => {
   const t = $('toast');
   t.textContent = m;
   t.classList.add('on');
   setTimeout(() => t.classList.remove('on'), 2300);
 };
 
-// ===== Cache =====
-const CACHE_KEY = 'gv_cache_v1';
-const SESSION_HOURS = 24;
+// ===== State =====
+let rows = [], ranks = [], cfg = {}, BUS = [], TYPES = [], shifts = [];
+let tab = 'month', filter = 'ALL', editId = null;
+let year = new Date().getFullYear();
+let month = year + '-' + String(new Date().getMonth() + 1).padStart(2, '0');
+
+// ===== Cache (chỉ để hiện nhanh dữ liệu cũ trong lúc chờ tải; KHÔNG chứa PIN/phiên) =====
+const CACHE_KEY = 'gv_cache_v2';
+// dọn dấu vết bản cũ: PIN từng lưu dạng chữ thường trong localStorage
+['gv_pin', 'gv_pin_expire', 'gv_cache_v1', 'gv_year', 'gv_month'].forEach(k => localStorage.removeItem(k));
 
 function saveCache() {
-  localStorage.setItem(CACHE_KEY, JSON.stringify({
-    rows, ranks, cfg, BUS, shifts, year, month, savedAt: Date.now()
-  }));
+  try {
+    localStorage.setItem(CACHE_KEY, JSON.stringify({ rows, ranks, cfg, BUS, shifts, year, month, savedAt: Date.now() }));
+  } catch { /* đầy bộ nhớ → bỏ qua */ }
 }
 
 function loadCache() {
@@ -61,58 +75,23 @@ function loadCache() {
   }
 }
 
-function clearCache() {
-  localStorage.removeItem(CACHE_KEY);
-  localStorage.removeItem('gv_pin');
-  localStorage.removeItem('gv_pin_expire');
-  localStorage.removeItem('gv_year');
-  localStorage.removeItem('gv_month');
+const clearCache = () => localStorage.removeItem(CACHE_KEY);
+
+// ===== Phiên đăng nhập (cookie HttpOnly, trượt 12h — logic ở server) =====
+Api.onExpired(msg => {
+  clearCache();
+  showLogin(msg || 'Phiên đăng nhập đã hết hạn');
+});
+
+// Mỗi lần mở lại tab / có mạng lại → gọi 1 request để gia hạn thêm 12h
+let lastPing = 0;
+function ping() {
+  if ($('app').hidden || Date.now() - lastPing < 60000) return;
+  lastPing = Date.now();
+  Api.session().catch(() => {});
 }
-
-function setSession() {
-  const expire = Date.now() + SESSION_HOURS * 60 * 60 * 1000;
-  localStorage.setItem('gv_pin_expire', expire);
-}
-
-function isSessionValid() {
-  const expire = Number(localStorage.getItem('gv_pin_expire') || 0);
-  return Date.now() < expire;
-}
-
-// ===== State =====
-let rows = [], ranks = [], cfg = {}, BUS = [], TYPES = [], shifts = [];
-let tab = 'month', filter = 'ALL', editId = null;
-let year = new Date().getFullYear();
-let month = year + '-' + String(new Date().getMonth() + 1).padStart(2, '0');
-
-// ===== API =====
-async function call(action, payload = {}) {
-  if (!isSessionValid()) {
-    clearCache();
-    showLogin('Phiên đăng nhập đã hết hạn');
-    throw new Error('Phiên đăng nhập đã hết hạn');
-  }
-
-  setSession(); // gia hạn thêm 24h
-
-  const res = await fetch('/api', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-pin': localStorage.getItem('gv_pin') || ''
-    },
-    body: JSON.stringify({ action, ...payload })
-  });
-
-  if (res.status === 401) {
-    clearCache();
-    throw new Error('Sai mã PIN');
-  }
-
-  const json = await res.json();
-  if (!json.ok) throw new Error(json.error || 'Lỗi không xác định');
-  return json.data;
-}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) ping(); });
+window.addEventListener('online', ping);
 
 // ===== Custom Confirm =====
 function showConfirm(msg, title = 'Xác nhận') {
@@ -120,29 +99,20 @@ function showConfirm(msg, title = 'Xác nhận') {
     $('confirmTitle').textContent = title;
     $('confirmMsg').textContent = msg;
     $('confirmDlg').showModal();
-
-    const onOk = () => {
+    const done = v => {
       $('confirmDlg').close();
-      cleanup();
-      resolve(true);
-    };
-    const onCancel = () => {
-      $('confirmDlg').close();
-      cleanup();
-      resolve(false);
-    };
-    function cleanup() {
       $('confirmOk').onclick = null;
       $('confirmCancel').onclick = null;
-    }
-
-    $('confirmOk').onclick = onOk;
-    $('confirmCancel').onclick = onCancel;
+      resolve(v);
+    };
+    $('confirmOk').onclick = () => done(true);
+    $('confirmCancel').onclick = () => done(false);
   });
 }
 
 // ===== Login =====
 function showLogin(errorMsg = '') {
+  if ($('dlg').open) $('dlg').close();
   $('loginScreen').style.display = 'flex';
   $('app').hidden = true;
   $('pinInput').value = '';
@@ -154,6 +124,7 @@ function showLogin(errorMsg = '') {
 function hideLogin() {
   $('loginScreen').style.display = 'none';
   $('app').hidden = false;
+  lastPing = Date.now();
 }
 
 async function doLogin() {
@@ -164,20 +135,15 @@ async function doLogin() {
     return;
   }
 
-  localStorage.setItem('gv_pin', pin);
-  setSession();                       
-
   $('btnLogin').disabled = true;
   $('btnLogin').textContent = 'Đang kiểm tra...';
   $('loginError').hidden = true;
 
   try {
-    await call('getConfig');
+    await Api.login(pin);
     hideLogin();
     await loadAll();
   } catch (err) {
-    localStorage.removeItem('gv_pin');
-    localStorage.removeItem('gv_pin_expire');
     showLogin(err.message || 'Sai mã PIN');
   } finally {
     $('btnLogin').disabled = false;
@@ -191,63 +157,50 @@ async function loadAll() {
   if (hasCache) renderAll();
 
   try {
-    [rows, ranks, cfg, BUS, shifts] = await Promise.all([
-      call('list', { year }),
-      call('getRanks'),
-      call('getConfig'),
-      call('getBus'),
-      call('getShifts').catch(() => []) // nếu chưa có getShifts thì bỏ qua
-    ]);
+    const d = await Api.bootstrap(year);   // 1 request thay vì 5
+    rows = d.rows || [];
+    ranks = d.ranks || [];
+    cfg = d.cfg || {};
+    BUS = d.bus || [];
+    shifts = d.shifts || [];
     saveCache();
     renderAll();
   } catch (e) {
-    if (e.message.includes('PIN') || e.message.includes('hết hạn')) {
-      showLogin(e.message);
-      return;
-    }
-    if (!hasCache) toast('Lỗi tải dữ liệu: ' + e.message);
+    if (e.code === 'SESSION_EXPIRED') return;
+    toast((hasCache ? 'Đang hiển thị dữ liệu cũ — ' : 'Lỗi tải dữ liệu: ') + e.message);
   }
 }
 
 async function reloadRows() {
   try {
-    rows = await call('list', { year });
+    rows = await Api.listShifts(year);
     saveCache();
   } catch (e) {
-    toast('Lỗi tải ca: ' + e.message);
+    if (e.code !== 'SESSION_EXPIRED') toast('Lỗi tải ca: ' + e.message);
   }
   renderAll();
 }
 
 // ===== Tính lương =====
+const isMakeupFull = r => (Number(r.students) || 0) >= PAY.MAKEUP.minStudents;
+const pctOf = r => (r.type === 'MAKEUP' ? (isMakeupFull(r) ? PAY.MAKEUP.fullPct : PAY.MAKEUP.partialPct) : (r.pct === '' || r.pct == null ? '' : r.pct));
+
 function calcSalary(r) {
-  const type = r.type;
   const hours = stOf(r.start, r.end);
   const students = Number(r.students) || 0;
 
-  // ===== FIXED =====
-  if (type === 'FIXED') {
-    if (r.cancel) return 50000;
-    if (students === 0) return 80000;
-    return Math.min(80000 + students * 30000, 300000);
+  if (r.type === 'FIXED') {
+    if (r.cancel) return PAY.FIXED.cancel;
+    const fx = ranks.find(x => x.type === 'FIXED');
+    const base = (fx && fx.rate) || PAY.FIXED.base;
+    return Math.min(base + students * PAY.FIXED.perStudent, PAY.FIXED.cap);
   }
 
-  // ===== MAKEUP =====
-  if (type === 'MAKEUP') {
-    const k = ranks.find(x => x.rank === cfg.rank && x.type === 'MAKEUP');
-    if (!k) return 0;
-    // Theo sheet: >= 3 HV = 100%, < 3 HV = 75%
-    const pct = students >= 3 ? 100 : 75;
-    return Math.round(k.rate * hours * (pct / 100));
-  }
-
-  // ===== Các loại còn lại =====
-  const k = ranks.find(x => x.rank === cfg.rank && x.type === type);
+  const k = ranks.find(x => x.rank === cfg.rank && x.type === r.type);
   if (!k) return 0;
 
-  if (k.usePct) {
-    return Math.round(k.rate * hours * ((r.pct || 100) / 100));
-  }
+  if (r.type === 'MAKEUP') return Math.round(k.rate * hours * (pctOf(r) / 100));
+  if (k.usePct) return Math.round(k.rate * hours * ((r.pct || 100) / 100));
   return Math.round(k.rate * hours);
 }
 
@@ -274,9 +227,9 @@ function renderMonth() {
     .filter(r => filter === 'ALL' || r.type === filter)
     .sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start));
 
-  $('chips').innerHTML = ['ALL', ...new Set(ranks.map(r => r.type))].map(t =>
+  $('chips').innerHTML = ['ALL', ...TYPES].map(t =>
     `<button class="chip" data-t="${esc(t)}" aria-pressed="${filter === t}">
-      ${t === 'ALL' ? 'Tất cả' : esc(t)} (${inM.filter(r => r.type === t).length})
+      ${t === 'ALL' ? 'Tất cả' : esc(t)} (${t === 'ALL' ? inM.length : inM.filter(r => r.type === t).length})
     </button>`
   ).join('');
 
@@ -349,16 +302,17 @@ function renderProfile() {
   $('cfgRank').innerHTML = '<option value="">Chưa chọn</option>' +
     names.map(n => `<option value="${esc(n)}" ${n === cfg.rank ? 'selected' : ''}>${esc(n)}</option>`).join('');
 
-  $('rkTable').innerHTML = ranks.length
-    ? `<thead><tr><th>Rank</th><th>Phân loại</th><th class="n">Đơn giá</th><th>Dùng %</th></tr></thead>
-       <tbody>${ranks.map(r => `
-         <tr class="${r.rank === cfg.rank ? 'cur' : ''}">
-           <td>${esc(r.rank)}</td>
+  // Chỉ hiện đơn giá của rank đang chọn (147 dòng cho mọi rank là quá dài)
+  const mine = cfg.rank ? ranks.filter(r => r.rank === cfg.rank) : [];
+  $('rkTable').innerHTML = mine.length
+    ? `<thead><tr><th>Phân loại</th><th class="n">Đơn giá / giờ</th><th>Dùng %</th></tr></thead>
+       <tbody>${mine.map(r => `
+         <tr>
            <td>${esc(r.type)}</td>
-           <td class="n">${money(r.rate)}</td>
+           <td class="n">${money(r.rate)}${r.flat ? ' / ca' : ''}</td>
            <td>${r.usePct ? 'Có' : 'Không'}</td>
          </tr>`).join('')}</tbody>`
-    : `<tbody><tr><td class="empty">Chưa có dữ liệu Rank</td></tr></tbody>`;
+    : `<tbody><tr><td class="empty">${cfg.rank ? 'Rank này chưa có đơn giá' : 'Chọn rank rồi lưu để xem đơn giá'}</td></tr></tbody>`;
 }
 
 function syncTypes() {
@@ -382,21 +336,17 @@ function syncShifts() {
   const cur = $('fShift').value;
   let html = '<option value="">-- Chọn ca --</option>';
   (shifts || []).forEach(s => {
-    html += `<option value="${esc(s.shift)}">${esc(s.shift)}${s.time ? ' (' + esc(s.time) + ')' : ''}</option>`;
+    // shift đã là khoảng giờ thì không cần ghi lại lần nữa trong ngoặc
+    const extra = s.time && s.time !== s.shift ? ' (' + esc(s.time) + ')' : '';
+    html += `<option value="${esc(s.shift)}">${esc(s.shift)}${extra}</option>`;
   });
   $('fShift').innerHTML = html;
   if (cur) $('fShift').value = cur;
 }
 
 function onShiftChange() {
-  const val = $('fShift').value;
-  if (!val) return;
-
-  // Tìm shift tương ứng
-  const found = (shifts || []).find(s => s.shift === val);
+  const found = (shifts || []).find(s => s.shift === $('fShift').value);
   if (!found || !found.time) return;
-
-  // found.time dạng "10:00-12:00" hoặc "10:00 - 12:00"
   const parts = found.time.split(/\s*[-–]\s*/);
   if (parts.length >= 2) {
     $('fStart').value = parts[0].trim();
@@ -419,41 +369,39 @@ function renderAll() {
   else renderProfile();
 }
 
+// ===== Form ca =====
 function readForm() {
-  return {
+  const type = $('fType').value;
+  const needStudents = type === 'FIXED' || type === 'MAKEUP';
+  const cancel = type === 'FIXED' && $('fCancelled').checked;
+  const old = editId ? rows.find(x => x.id === editId) : null;
+  const r = {
     id: editId || '',
     date: $('fDate').value,
-    type: $('fType').value,
+    type,
     bu: $('fBu').value,
     shift: $('fShift').value,
     start: $('fStart').value,
     end: $('fEnd').value,
-    cancel: $('fCancel') ? $('fCancel').checked : false,
-    students: $('fStudents') ? Number($('fStudents').value) || 0 : 0,
-    link: $('fLink') ? $('fLink').value.trim() : '',
+    cancel,
+    students: needStudents && !cancel ? Number($('fStudents').value) || 0 : 0,
+    link: $('fLink').value.trim(),
     note: $('fNote').value.trim(),
+    pct: old ? old.pct : '',
     salary: 0
   };
+  r.pct = pctOf(r);
+  return r;
 }
 
 function toggleStudentFields() {
   const type = $('fType').value;
-  const needStudents = type === 'FIXED' || type === 'MAKEUP';
-
-  if ($('studentFields')) {
-    $('studentFields').hidden = !needStudents;
-  }
-
-  // Chỉ hiện Cancel khi là FIXED
-  if ($('cancelWrap')) {
-    $('cancelWrap').style.display = type === 'FIXED' ? 'flex' : 'none';
-  }
-
+  $('studentFields').hidden = !(type === 'FIXED' || type === 'MAKEUP');
+  $('cancelWrap').style.display = type === 'FIXED' ? 'flex' : 'none';
   updateSalaryPreview();
 }
 
 function openForm(id = null) {
-  toggleStudentFields();
   syncTypes();
   syncBus();
   syncShifts();
@@ -463,13 +411,8 @@ function openForm(id = null) {
     date: month + '-01',
     type: TYPES[0] || '',
     bu: BUS[0]?.bu || '',
-    shift: '',
-    start: '',
-    end: '',
-    cancel: false,
-    students: 0,
-    link: '',
-    note: ''
+    shift: '', start: '', end: '',
+    cancel: false, students: 0, link: '', note: ''
   };
 
   $('dTitle').textContent = id ? 'Sửa ca' : 'Thêm ca';
@@ -479,14 +422,13 @@ function openForm(id = null) {
   $('fShift').value = r.shift || '';
   $('fStart').value = r.start || '';
   $('fEnd').value = r.end || '';
-  if ($('fCancel')) $('fCancel').checked = !!r.cancel;
-  if ($('fStudents')) $('fStudents').value = r.students || 0;
-  if ($('fLink')) $('fLink').value = r.link || '';
+  $('fCancelled').checked = !!r.cancel;
+  $('fStudents').value = r.students || 0;
+  $('fLink').value = r.link || '';
   $('fNote').value = r.note || '';
   $('fDel').hidden = !id;
 
-  toggleFixedFields();
-  updateSalaryPreview();
+  toggleStudentFields();   // sau khi đã gán type/students/cancel
   $('dlg').showModal();
 }
 
@@ -495,29 +437,39 @@ async function saveForm() {
   const r = readForm();
   r.salary = calcSalary(r);
 
+  if (!r.salary) {
+    const ok = await showConfirm(
+      'Chưa tính được lương (chưa chọn Rank trong Hồ sơ, hoặc loại trực này chưa có đơn giá). Vẫn lưu với lương 0 đ?',
+      'Lương = 0'
+    );
+    if (!ok) return;
+  }
+
+  $('fSave').disabled = true;
   try {
-    await call('upsert', { row: r });
+    await Api.saveShift(r);
     $('dlg').close();
     month = r.date.slice(0, 7);
-    if (Number(month.slice(0, 4)) !== year) year = Number(month.slice(0, 4));
+    year = Number(month.slice(0, 4));
     await reloadRows();
     toast('Đã lưu ca thành công');
   } catch (e) {
-    toast('Lỗi: ' + e.message);
+    if (e.code !== 'SESSION_EXPIRED') toast('Lỗi: ' + e.message);
+  } finally {
+    $('fSave').disabled = false;
   }
 }
 
 async function delRow() {
   const ok = await showConfirm('Bạn có chắc muốn xóa ca này?', 'Xóa ca');
   if (!ok) return;
-
   try {
-    await call('remove', { id: editId });
+    await Api.deleteShift(editId);
     $('dlg').close();
     await reloadRows();
     toast('Đã xóa ca');
   } catch (e) {
-    toast('Lỗi: ' + e.message);
+    if (e.code !== 'SESSION_EXPIRED') toast('Lỗi: ' + e.message);
   }
 }
 
@@ -530,8 +482,6 @@ async function goMonth(ym) {
   } else {
     renderAll();
   }
-  localStorage.setItem('gv_year', year);
-  localStorage.setItem('gv_month', month);
   saveCache();
 }
 
@@ -544,16 +494,12 @@ function shiftMonth(n) {
 async function shiftYear(n) {
   year += n;
   await reloadRows();
-  localStorage.setItem('gv_year', year);
   saveCache();
 }
 
-
 // ===== Events =====
-$('btnLogin').onclick = doLogin;
-$('pinInput').onkeydown = e => {
-  if (e.key === 'Enter') doLogin();
-};
+on('btnLogin', 'click', doLogin);
+on('pinInput', 'keydown', e => { if (e.key === 'Enter') doLogin(); });
 
 document.querySelector('.tabs').onclick = e => {
   const b = e.target.closest('.tab');
@@ -563,107 +509,99 @@ document.querySelector('.tabs').onclick = e => {
   }
 };
 
-$('mPrev').onclick = () => shiftMonth(-1);
-$('mNext').onclick = () => shiftMonth(1);
-$('mPick').onchange = e => e.target.value && goMonth(e.target.value);
+on('mPrev', 'click', () => shiftMonth(-1));
+on('mNext', 'click', () => shiftMonth(1));
+on('mPick', 'change', e => e.target.value && goMonth(e.target.value));
+on('yPrev', 'click', () => shiftYear(-1));
+on('yNext', 'click', () => shiftYear(1));
 
-$('yPrev').onclick = () => shiftYear(-1);
-$('yNext').onclick = () => shiftYear(1);
-
-$('chips').onclick = e => {
+on('chips', 'click', e => {
   const b = e.target.closest('.chip');
   if (b) {
     filter = b.dataset.t;
     renderMonth();
   }
-};
+});
 
-$('mBody').onclick = e => {
+on('mBody', 'click', e => {
   const tr = e.target.closest('tr.row');
   if (tr) openForm(tr.dataset.id);
-};
+});
 
-$('yBody').onclick = e => {
+on('yBody', 'click', e => {
   const tr = e.target.closest('tr.row');
   if (tr) {
     tab = 'month';
     goMonth(tr.dataset.m);
   }
-};
+});
 
-$('add').onclick = () => openForm();
-$('fCancel').onclick = () => $('dlg').close();
-$('fSave').onclick = saveForm;
-$('fDel').onclick = delRow;
+on('add', 'click', () => openForm());
+on('fClose', 'click', () => $('dlg').close());
+on('fSave', 'click', saveForm);
+on('fDel', 'click', delRow);
+$('f').onsubmit = e => { e.preventDefault(); saveForm(); };   // Enter trong ô nhập không được đóng modal mà không lưu
 
-// Form events
-if ($('fType')) $('fType').onchange = toggleStudentFields;
-if ($('fShift')) $('fShift').onchange = onShiftChange;
-if ($('fStart')) $('fStart').oninput = updateSalaryPreview;
-if ($('fEnd')) $('fEnd').oninput = updateSalaryPreview;
+on('fType', 'change', toggleStudentFields);
+on('fShift', 'change', onShiftChange);
+on('fStart', 'input', updateSalaryPreview);
+on('fEnd', 'input', updateSalaryPreview);
+on('fCancelled', 'change', () => {
+  if ($('fCancelled').checked) $('fStudents').value = 0;
+  updateSalaryPreview();
+});
+on('fStudents', 'input', updateSalaryPreview);
 
-if ($('fCancel')) {
-  $('fCancel').onchange = () => {
-    if ($('fCancel').checked && $('fStudents')) {
-      $('fStudents').value = 0;
-    }
-    updateSalaryPreview();
-  };
-}
-
-if ($('fStudents')) $('fStudents').oninput = updateSalaryPreview;
-
-$('cfgSave').onclick = async () => {
+on('cfgSave', 'click', async () => {
   const c = {};
-  document.querySelectorAll('#cfgFields [data-k]').forEach(i => c[i.dataset.k] = i.value.trim());
+  document.querySelectorAll('#cfgFields [data-k]').forEach(i => { c[i.dataset.k] = i.value.trim(); });
   c.rank = $('cfgRank').value;
   try {
-    await call('saveConfig', { config: c });
-    cfg = c;
+    await Api.saveProfile(c);
+    cfg = { ...cfg, ...c };
     saveCache();
     renderAll();
     toast('Đã lưu thông tin');
   } catch (e) {
-    toast('Lỗi: ' + e.message);
+    if (e.code !== 'SESSION_EXPIRED') toast('Lỗi: ' + e.message);
   }
-};
+});
 
-$('rkReload').onclick = async () => {
+on('rkReload', 'click', async () => {
   try {
-    [ranks, BUS] = await Promise.all([call('getRanks'), call('getBus')]);
+    const d = await Api.catalog();
+    ranks = d.ranks || [];
+    BUS = d.bus || [];
+    shifts = d.shifts || [];
     saveCache();
     renderAll();
-    toast('Đã tải lại Rank & Cơ sở');
+    toast('Đã tải lại Rank, Cơ sở & Ca');
   } catch (e) {
-    toast('Lỗi: ' + e.message);
+    if (e.code !== 'SESSION_EXPIRED') toast('Lỗi: ' + e.message);
   }
-};
+});
 
-$('refresh').onclick = () => loadAll().then(() => toast('Đã làm mới dữ liệu'));
+on('refresh', 'click', () => loadAll().then(() => toast('Đã làm mới dữ liệu')));
 
-$('logout').onclick = async () => {
+on('logout', 'click', async () => {
   const ok = await showConfirm('Bạn chắc chắn muốn đăng xuất?\nDữ liệu cache sẽ bị xóa.', 'Đăng xuất');
-  if (ok) {
-    clearCache();
-    showLogin();
-  }
-};
+  if (!ok) return;
+  await Api.logout().catch(() => {});
+  clearCache();
+  showLogin();
+});
 
 // ===== Init =====
-window.addEventListener('load', () => {
+window.addEventListener('load', async () => {
   const now = new Date();
-  month = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
   year = now.getFullYear();
+  month = year + '-' + String(now.getMonth() + 1).padStart(2, '0');
 
-  const hasPin = localStorage.getItem('gv_pin');
-  const valid = isSessionValid();
-
-  if (hasPin && valid) {
-    setSession();
+  try {
+    await Api.session(true);   // cookie còn hạn → vào thẳng app & gia hạn thêm 12h
     hideLogin();
-    loadAll().catch(() => showLogin('Phiên đăng nhập hết hạn'));
-  } else {
-    clearCache();
-    showLogin();
+    loadAll();
+  } catch (e) {
+    showLogin(e.code === 'SESSION_EXPIRED' ? '' : e.message);
   }
 });

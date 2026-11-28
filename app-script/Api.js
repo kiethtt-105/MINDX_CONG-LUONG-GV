@@ -1,0 +1,53 @@
+// ===== Router duy nhất. Muốn thêm action: viết hàm ở file tương ứng rồi khai báo vào actions_() =====
+function actions_() {
+  return {
+    bootstrap: bootstrap_,
+    catalog: catalog_,
+    list: listShifts,
+    upsert: upsertShift,
+    remove: removeShift,
+    getConfig: getConfig,
+    saveConfig: saveConfig,
+    getRanks: getRanks,
+    getBus: getBus,
+    getShifts: getShifts
+  };
+}
+
+/** 1 lần đọc cho toàn bộ màn hình (thay 5 request) */
+function bootstrap_(b) {
+  return {
+    rows: listShifts(b),
+    ranks: getRanks(),
+    cfg: getConfig(),
+    bus: getBus(),
+    shifts: getShifts()
+  };
+}
+
+function catalog_() {
+  return { ranks: getRanks(), bus: getBus(), shifts: getShifts() };
+}
+
+function doPost(e) {
+  let out;
+  try {
+    const b = JSON.parse(e.postData.contents);
+    if (b.token !== PropertiesService.getScriptProperties().getProperty('TOKEN')) throw new Error('unauthorized');
+    const fn = actions_()[b.action];
+    if (!fn) throw new Error('unknown action');
+    out = { ok: true, data: fn(b) };
+  } catch (err) {
+    out = { ok: false, error: String(err.message || err) };
+  }
+  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function doGet() {
+  return HtmlService.createHtmlOutput(
+    '<div style="font-family:sans-serif;text-align:center;margin-top:100px">' +
+    '<h2>API Công & Lương Giáo viên</h2>' +
+    '<p>Endpoint này chỉ nhận request <strong>POST</strong>.</p>' +
+    '<p style="color:#666">Vui lòng sử dụng qua frontend hoặc Vercel API.</p></div>'
+  );
+}
