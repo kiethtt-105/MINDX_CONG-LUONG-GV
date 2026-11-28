@@ -499,7 +499,7 @@ function rowCard(r) {
       </div>
       <div class="rcard-mid">
         <span class="tag">${esc(r.type)}</span>${r.cancel ? '<span class="tag cancel">CANCEL</span>' : ''}
-        <span>${esc(r.bu)}</span>${r.shift ? '<span>· ' + esc(r.shift) + '</span>' : ''}
+        <span>${esc(r.bu)}</span>${r.shift && r.shift.replace(/\s/g, '') !== (r.start || '') + '-' + (r.end || '') ? '<span>· ' + esc(r.shift) + '</span>' : ''}
         ${r.start || r.end ? '<span>· ' + esc(r.start) + ' - ' + esc(r.end) + '</span>' : ''}
       </div>
       <div class="rcard-mid"><span class="code">${esc(r.id)}</span>${url ? `<a class="link-btn" href="${esc(url)}" target="_blank" rel="noopener">Mở LMS ↗</a>` : ''}</div>
@@ -969,6 +969,7 @@ on('btnLogin', 'click', async () => {
   $('loginError').hidden = true;
   try {
     await Api.login(pin);
+    sessionStorage.setItem('gv_sal_ok', '1');   // vừa nhập PIN ở màn đăng nhập → không hỏi lại khi xem lương
     hideLogin();
     await loadAll();
   } catch (err) {
@@ -981,6 +982,8 @@ on('btnLogin', 'click', async () => {
 on('pinInput', 'keydown', e => { if (e.key === 'Enter') $('btnLogin').click(); });
 
 function showLogin(errorMsg = '') {
+  showSal = false;
+  sessionStorage.removeItem('gv_sal_ok');
   if ($('dlg').open) $('dlg').close();
   if ($('profileDlg').open) $('profileDlg').close();
   $('loginScreen').style.display = 'flex';
@@ -1049,7 +1052,41 @@ document.querySelectorAll('.view-toggle').forEach(seg => {
     renderAll();
   };
 });
-on('salBtn', 'click', () => { showSal = !showSal; renderAll(); });
+// Xem lương: hỏi PIN 1 lần cho mỗi tab (sessionStorage tự xóa khi đóng tab; chỉ lưu cờ, KHÔNG lưu PIN)
+const SAL_OK = 'gv_sal_ok';
+function askPin() {
+  return new Promise(resolve => {
+    const dlg = $('pinDlg');
+    $('pinAsk').value = '';
+    $('pinErr').hidden = true;
+    dlg.showModal();
+    $('pinAsk').focus();
+    const done = v => { dlg.onclose = null; if (dlg.open) dlg.close(); resolve(v); };
+    dlg.onclose = () => done(false);
+    $('pinX').onclick = $('pinCancel').onclick = () => done(false);
+    $('pinForm').onsubmit = async e => {
+      e.preventDefault();
+      const pin = $('pinAsk').value.trim();
+      if (!pin) return;
+      $('pinOk').disabled = true;
+      try {
+        await Api.login(pin);   // kiểm tra PIN ở server (đồng thời gia hạn phiên)
+        sessionStorage.setItem(SAL_OK, '1');
+        done(true);
+      } catch (err) {
+        $('pinErr').textContent = err.code === 'NETWORK' ? 'Đang offline — chưa kiểm tra được PIN' : (err.message || 'Sai mã PIN');
+        $('pinErr').hidden = false;
+        $('pinAsk').select();
+      } finally {
+        $('pinOk').disabled = false;
+      }
+    };
+  });
+}
+on('salBtn', 'click', async () => {
+  if (showSal) { showSal = false; return renderAll(); }
+  if (sessionStorage.getItem(SAL_OK) || await askPin()) { showSal = true; renderAll(); }
+});
 on('fBtn', 'click', () => { fopen = !fopen; updateBadges(); renderFilter(); });
 $('filter').addEventListener('click', e => {
   const c = e.target.closest('.chip');
@@ -1170,6 +1207,7 @@ on('logout', 'click', async () => {
   const ok = await showConfirm('Bạn chắc chắn muốn đăng xuất?\nDữ liệu cache sẽ bị xóa.', 'Đăng xuất');
   if (!ok) return;
   await Api.logout().catch(() => {});
+  sessionStorage.removeItem('gv_sal_ok');
   clearCache();
   showLogin();
 });

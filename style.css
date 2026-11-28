@@ -104,6 +104,7 @@ dialog{border:0;padding:0;border-radius:20px;width:min(580px,94vw);max-height:92
 dialog[open]{animation:dlg .25s var(--ease)}
 @keyframes dlg{from{opacity:0;transform:translateY(14px) scale(.97)}}
 dialog::backdrop{background:rgba(27,33,64,.4);backdrop-filter:blur(3px)}
+#pinDlg{width:min(380px,94vw)}
 #profileDlg{width:min(720px,94vw)}
 .modal{display:flex;flex-direction:column;max-height:92vh}
 .modal-header{display:flex;justify-content:space-between;align-items:center;padding:16px 20px;border-bottom:1px solid var(--line)}

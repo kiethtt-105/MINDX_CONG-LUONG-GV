@@ -235,6 +235,17 @@
     </div>
   </dialog>
 
+  <dialog id="pinDlg">
+    <form id="pinForm" class="modal" novalidate>
+      <div class="modal-header"><h2>Nhập mã PIN để xem lương</h2><button type="button" class="btn-close" id="pinX" aria-label="Đóng">×</button></div>
+      <div class="modal-body">
+        <input type="password" id="pinAsk" placeholder="Mã PIN" autocomplete="current-password">
+        <p id="pinErr" class="login-error" hidden></p>
+      </div>
+      <div class="modal-foot end"><button type="button" class="btn" id="pinCancel">Hủy</button><button type="submit" class="btn primary" id="pinOk">Xem lương</button></div>
+    </form>
+  </dialog>
+
   <div id="toast"></div>
   <script src="api-client.js"></script>
   <script src="app.js"></script>
