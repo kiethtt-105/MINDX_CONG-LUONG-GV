@@ -47,4 +47,13 @@ function colByHeader_(s, name) {
   return i < 0 ? 0 : i + 1;
 }
 
+/** Cache danh mục (RANK_LUONG ít đổi) 30 phút → bootstrap không phải đọc lại 3 bảng mỗi lần. fresh=true: bỏ qua cache */
+function cached_(key, fn, fresh) {
+  const c = CacheService.getScriptCache();
+  if (!fresh) { const v = c.get(key); if (v) return JSON.parse(v); }
+  const out = fn();
+  try { c.put(key, JSON.stringify(out), 1800); } catch (e) { /* quá 100KB → bỏ qua */ }
+  return out;
+}
+
 const monthSheets_ = () => ss_().getSheets().filter(s => MONTH_RE.test(s.getName().trim()));

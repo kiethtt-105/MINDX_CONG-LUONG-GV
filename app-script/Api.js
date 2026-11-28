@@ -15,15 +15,19 @@ function actions_() {
 function bootstrap_(b) {
   return {
     rows: listShifts(b),
-    ranks: getRanks(),
+    ranks: cached_('ranks', getRanks),
     cfg: getConfig(),
-    bus: getBus(),
-    shifts: getShifts()
+    bus: cached_('bus', getBus),
+    shifts: cached_('shifts', getShifts)
   };
 }
 
 function catalog_() {
-  return { ranks: getRanks(), bus: getBus(), shifts: getShifts() };
+  return {   // nút "Tải lại Rank & Cơ sở" → luôn đọc mới và làm mới cache
+    ranks: cached_('ranks', getRanks, true),
+    bus: cached_('bus', getBus, true),
+    shifts: cached_('shifts', getShifts, true)
+  };
 }
 
 function doPost(e) {

@@ -1,4 +1,4 @@
-const APP_NAME = 'Công Lương GV';   // tên web / app — đổi ở đây (và trong index.html, manifest.json)
+const APP_NAME = 'Công Lương Giáo Viên';   // tên web / app — đổi ở đây (và trong index.html, manifest.json)
 const DAYS = ['CN', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
 const FIELDS = [
   ['maLms', 'Mã giáo viên (LMS)'],
@@ -57,14 +57,14 @@ const toast = m => {
 // ===== State =====
 let store = {};                       // { [năm]: rows[] } — mỗi năm tải 1 lần, dùng chung cho tab Tháng / Khoảng ngày / Năm
 let ranks = [], cfg = {}, BUS = [], TYPES = [], shifts = [];
-let tab = 'month', editId = null, formType = '';
+let scope = localStorage.getItem('gv_scope') || 'month', editId = null, formType = '', showSal = false;   // scope: month | range | year
 // Cố định theo tuần: tạo hàng loạt ca lẻ (không liên kết nhau)
 const DOW_PILLS = [[1, 'T2'], [2, 'T3'], [3, 'T4'], [4, 'T5'], [5, 'T6'], [6, 'T7'], [0, 'CN']];
 const MAX_REPEAT = 120;
 let repeatDows = new Set(), dowAuto = true;
 let view = ({ cards: 'cards', table: 'table' })[localStorage.getItem('gv_view')] || (innerWidth < 700 ? 'cards' : 'table');   // mặc định: bảng (điện thoại: thẻ)
 const flt = { types: new Set(), bus: new Set(), q: '' };
-const fopen = { m: false, r: false };  // bộ lọc chỉ hiện khi bấm nút "Lọc"
+let fopen = false;   // bộ lọc chỉ hiện khi bấm nút "Lọc"
 let year = new Date().getFullYear();
 let month = year + '-' + pad(new Date().getMonth() + 1);
 let range = { from: '', to: '' };
@@ -103,8 +103,7 @@ const clearCache = () => localStorage.removeItem(CACHE_KEY);
 
 // ===== Phiên đăng nhập (cookie HttpOnly, trượt 12h — logic ở server) =====
 Api.onExpired(msg => {
-  clearCache();
-  showLogin(msg || 'Phiên đăng nhập đã hết hạn');
+  showLogin(msg || 'Phiên đăng nhập đã hết hạn');   // giữ cache để vẫn xem được dữ liệu cũ
 });
 
 let lastPing = 0;
@@ -114,7 +113,7 @@ function ping() {
   Api.session().catch(() => {});
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) ping(); });
-window.addEventListener('online', ping);
+window.addEventListener('online', () => { ping(); if (!$('app').hidden) loadAll(); });
 
 // ===== Confirm =====
 function showConfirm(msg, title = 'Xác nhận') {
@@ -324,10 +323,12 @@ function salaryFor(r, old) {
 function updateSalaryPreview() {
   const r = readForm();
   const s = salaryFor(r, editId ? findRow(editId) : null);
-  $('fSalaryPreview').textContent = s.value ? '→ ' + money(s.value) + (s.kept ? ' (giữ nguyên)' : '') : '';
+  $('fSalaryPreview').textContent = s.value ? '→ ' + mny(s.value) + (s.kept ? ' (giữ nguyên)' : '') : '';
   $('fSt').textContent = 'ST: ' + fmtSt(stOf(r.start, r.end)) + ' giờ';
   const rk = r.date ? rankAt(r.date) : '';
   $('fRankInfo').textContent = rk ? 'Rank ' + rk + ' · ' + fmtFull(r.date) : 'Chưa có rank';
+  const clash = r.date && r.start && r.end ? allRows().find(x => x.id !== editId && x.date === r.date && !x.cancel && x.start && x.end && x.start < r.end && r.start < x.end) : null;
+  $('fClash').textContent = clash ? '⚠ Trùng giờ với ca ' + clash.start + '-' + clash.end + (clash.bu ? ' (' + clash.bu + ')' : '') : '';
   updateRepeatUI();
 }
 
@@ -373,21 +374,33 @@ async function loadAll() {
   }
 }
 
-async function reloadRows(extraYears = []) {
-  const ys = new Set([...Object.keys(store).map(Number), year, Number(month.slice(0, 4)), ...extraYears]);
+async function reloadRows(years) {   // chỉ tải lại đúng các năm vừa đổi (không tải hết mọi năm như trước)
   try {
-    const res = await Promise.all([...ys].map(async y => [y, await Api.listShifts(y)]));
+    const res = await Promise.all([...new Set(years)].map(async y => [y, await Api.listShifts(y)]));
     res.forEach(([y, r]) => { store[y] = r; });
     saveCache();
   } catch (e) {
-    if (e.code !== 'SESSION_EXPIRED') toast('Lỗi tải ca: ' + e.message);
+    if (e.code !== 'SESSION_EXPIRED') toast('Chưa đồng bộ được: ' + e.message);
   }
   renderAll();
 }
+const yearOf = r => Number(r.date.slice(0, 4));
+// Cập nhật cục bộ ngay sau khi lưu/xóa → giao diện phản hồi tức thì, server đồng bộ ngầm
+function dropLocal(ids) { Object.keys(store).forEach(y => { store[y] = store[y].filter(r => !ids.includes(r.id)); }); }
+function putLocal(rows) { rows.forEach(r => { if (store[yearOf(r)]) store[yearOf(r)].push(r); }); }
+function online() {
+  if (navigator.onLine) return true;
+  toast('Đang offline — chỉ xem được dữ liệu đã lưu');
+  return false;
+}
 
-// ===== Bộ lọc (ẩn mặc định, mở bằng nút "Lọc") =====
-const rangeRows = () => allRows().filter(r => r.date >= range.from && r.date <= range.to);
-const baseRows = p => (p === 'm' ? allRows().filter(r => r.date.startsWith(month)) : rangeRows());
+// ===== Phạm vi xem (tháng / khoảng ngày / năm) + bộ lọc =====
+const baseRows = () => {
+  const all = allRows();
+  if (scope === 'month') return all.filter(r => r.date.startsWith(month));
+  if (scope === 'year') return all.filter(r => r.date.startsWith(String(year)));
+  return all.filter(r => r.date >= range.from && r.date <= range.to);
+};
 const filterCount = () => flt.types.size + flt.bus.size + (flt.q.trim() ? 1 : 0);
 
 function applyFilter(list) {
@@ -400,21 +413,17 @@ function applyFilter(list) {
 }
 
 function updateBadges() {
-  const n = filterCount();
-  ['m', 'r'].forEach(p => {
-    const b = $(p + 'FBtn');
-    b.setAttribute('aria-pressed', fopen[p]);
-    const bd = b.querySelector('.badge');
-    bd.hidden = !n;
-    bd.textContent = n;
-  });
+  const n = filterCount(), b = $('fBtn'), bd = b.querySelector('.badge');
+  b.setAttribute('aria-pressed', fopen);
+  bd.hidden = !n;
+  bd.textContent = n;
 }
 
-function renderFilter(p) {
-  const box = $(p + 'Filter');
-  box.hidden = !fopen[p];
-  if (!fopen[p]) return;
-  const base = baseRows(p);
+function renderFilter() {
+  const box = $('filter');
+  box.hidden = !fopen;
+  if (!fopen) return;
+  const base = baseRows();
   const types = [...new Set(base.map(r => r.type).filter(Boolean))];
   const bus = [...new Set(base.map(r => r.bu).filter(Boolean))];
   const chip = (k, v, set) => `<button type="button" class="chip" data-k="${k}" data-v="${esc(v)}" aria-pressed="${set.has(v)}">${esc(v)} (${base.filter(r => (k === 't' ? r.type : r.bu) === v).length})</button>`;
@@ -426,11 +435,39 @@ function renderFilter(p) {
 }
 
 // ===== Render =====
+const mny = n => (showSal ? money(n) : '••••••');   // lương mặc định ẩn
+const doneMap = () => { try { return JSON.parse(cfg.checkDone || '{}') || {}; } catch { return {}; } };
+
 function renderHeader() {
   const rk = rankAt(ymd(new Date()));
   $('hName').textContent = APP_NAME;
-  $('hSub').textContent = [cfg.hoTen, cfg.maLms, rk ? 'Rank ' + rk : ''].filter(Boolean).join(' · ') || '—';
-  document.title = (cfg.maLms ? cfg.maLms + ' · ' : '') + APP_NAME;
+  $('hSub').textContent = [cfg.hoTen, rk ? 'Rank ' + rk : ''].filter(Boolean).join(' · ');
+  document.title = APP_NAME;
+}
+
+function renderScope() {
+  document.body.classList.toggle('no-sal', !showSal);
+  document.querySelectorAll('[data-scope]').forEach(b => b.classList.toggle('on', b.dataset.scope === scope));
+  $('monthCtl').hidden = scope !== 'month';
+  $('rangeCtl').hidden = $('rPresets').hidden = scope !== 'range';
+  $('yearCtl').hidden = $('yearBox').hidden = scope !== 'year';
+  $('mPick').value = month;
+  $('yLbl').textContent = year;
+  if (scope === 'range') {
+    if ($('rFrom').value !== range.from) $('rFrom').value = range.from;
+    if ($('rTo').value !== range.to) $('rTo').value = range.to;
+    document.querySelectorAll('#rPresets .chip').forEach(c => {
+      const [f, t] = presetRange(c.dataset.preset);
+      c.setAttribute('aria-pressed', f === range.from && t === range.to);
+    });
+  }
+  $('tTitle').textContent = scope === 'month' ? 'RECHECK CÔNG GV THÁNG ' + Number(month.slice(5))
+    : scope === 'year' ? 'Tổng hợp năm ' + year : 'Công từ ' + fmtFull(range.from) + ' đến ' + fmtFull(range.to);
+  const done = !!doneMap()[month];
+  $('doneWrap').hidden = scope !== 'month';
+  $('doneWrap').classList.toggle('ok', done);
+  $('doneChk').checked = done;
+  $('salBtn').textContent = showSal ? 'Ẩn lương' : 'Xem lương';
 }
 
 function rowTr(r) {
@@ -448,7 +485,7 @@ function rowTr(r) {
       <td class="nw">${r.start || r.end ? esc(r.start) + ' - ' + esc(r.end) : '<span class="dash">—</span>'}</td>
       <td>${url ? `<a class="link-btn" href="${esc(url)}" target="_blank" rel="noopener">Mở LMS ↗</a>` : '<span class="dash">—</span>'}</td>
       <td class="note" title="${esc(r.note)}">${esc(r.note)}</td>
-      <td class="n nw">${money(r.salary)}${warn}</td>
+      <td class="n nw sal">${money(r.salary)}${warn}</td>
     </tr>`;
 }
 
@@ -458,7 +495,7 @@ function rowCard(r) {
     <div class="rcard" data-id="${esc(r.id)}">
       <div class="rcard-top">
         <span class="rcard-date">${fmtDate(r.date)}</span>
-        <span class="rcard-sal">${money(r.salary)}</span>
+        <span class="rcard-sal sal">${money(r.salary)}</span>
       </div>
       <div class="rcard-mid">
         <span class="tag">${esc(r.type)}</span>${r.cancel ? '<span class="tag cancel">CANCEL</span>' : ''}
@@ -470,70 +507,38 @@ function rowCard(r) {
     </div>`;
 }
 
-function renderList(p) {
-  const list = applyFilter(baseRows(p)).sort((a, b) => a.date.localeCompare(b.date) || (a.start || '').localeCompare(b.start || ''));
+function renderList() {
+  const list = applyFilter(baseRows()).sort((a, b) => a.date.localeCompare(b.date) || (a.start || '').localeCompare(b.start || ''));
   const st = list.reduce((s, r) => s + stOf(r.start, r.end), 0);
   const sal = list.reduce((s, r) => s + (r.salary || 0), 0);
 
-  $(p + 'Body').innerHTML = list.map(rowTr).join('');
-  $(p + 'Cards').innerHTML = list.map(rowCard).join('');
-  $(p + 'Foot').innerHTML = `<tr><td colspan="8"><strong>Tổng (${list.length} ca · ${fmtSt(st)} giờ)</strong></td><td class="n nw"><strong>${money(sal)}</strong></td></tr>`;
-  $(p + 'TableWrap').hidden = view !== 'table' || !list.length;
-  $(p + 'Cards').hidden = view !== 'cards' || !list.length;
-  $(p + 'Empty').hidden = list.length > 0;
-  $(p + 'Empty').textContent = filterCount() ? 'Không có ca nào khớp bộ lọc' : (p === 'm' ? 'Chưa có ca nào trong tháng này' : 'Không có ca nào trong khoảng này');
-
-  $(p + 'Ca').textContent = list.length;
-  $(p + 'St').textContent = fmtSt(st);
-  $(p + 'Sal').textContent = money(sal);
-}
-
-function renderMonth() {
-  const [, m] = month.split('-');
-  $('mTitle').textContent = 'RECHECK CÔNG GV THÁNG ' + Number(m);
-  $('mPick').value = month;
-  renderFilter('m');
-  renderList('m');
-}
-
-function renderRange() {
-  if ($('rFrom').value !== range.from) $('rFrom').value = range.from;
-  if ($('rTo').value !== range.to) $('rTo').value = range.to;
-  document.querySelectorAll('#rPresets .chip').forEach(c => {
-    const [f, t] = presetRange(c.dataset.preset);
-    c.setAttribute('aria-pressed', f === range.from && t === range.to);
-  });
-  renderFilter('r');
-  renderList('r');
+  $('tBody').innerHTML = list.map(rowTr).join('');
+  $('tCards').innerHTML = list.map(rowCard).join('');
+  $('tFoot').innerHTML = `<tr><td colspan="8"><strong>Tổng (${list.length} ca · ${fmtSt(st)} giờ)</strong></td><td class="n nw sal"><strong>${money(sal)}</strong></td></tr>`;
+  $('tWrap').hidden = view !== 'table' || !list.length;
+  $('tCards').hidden = view !== 'cards' || !list.length;
+  $('tEmpty').hidden = list.length > 0;
+  $('tEmpty').textContent = filterCount() ? 'Không có ca nào khớp bộ lọc' : 'Chưa có ca nào trong phạm vi này';
+  $('sCa').textContent = list.length;
+  $('sSt').textContent = fmtSt(st);
+  $('sSal').textContent = mny(sal);
 }
 
 function renderYear() {
-  $('yTitle').textContent = 'Tổng hợp năm ' + year;
   const yr = store[year] || [];
   const ms = Array.from({ length: 12 }, (_, i) => {
     const key = year + '-' + pad(i + 1);
     const l = yr.filter(r => r.date.startsWith(key));
-    return {
-      key, i: i + 1, ca: l.length,
-      st: l.reduce((s, r) => s + stOf(r.start, r.end), 0),
-      sal: l.reduce((s, r) => s + (r.salary || 0), 0)
-    };
+    const sal = l.reduce((s, r) => s + (r.salary || 0), 0);
+    return { key, i: i + 1, ca: l.length, st: l.reduce((s, r) => s + stOf(r.start, r.end), 0), sal, ok: !!doneMap()[key] };
   });
   const max = Math.max(1, ...ms.map(x => x.sal));
-
   $('yBody').innerHTML = ms.map(x => `
     <tr class="row ${x.key === month ? 'cur' : ''}" data-m="${x.key}">
-      <td>Tháng ${x.i}</td>
-      <td class="n">${x.ca}</td>
-      <td class="n">${fmtSt(x.st)}</td>
-      <td class="n">${money(x.sal)}</td>
+      <td>Tháng ${x.i}${x.ok ? ' <span class="tag">✓ đã check</span>' : ''}</td>
+      <td class="n">${x.ca}</td><td class="n">${fmtSt(x.st)}</td><td class="n sal">${money(x.sal)}</td>
       <td style="width:28%"><div class="ybar" style="width:${(x.sal / max * 100).toFixed(1)}%"></div></td>
-    </tr>
-  `).join('');
-
-  $('yCa').textContent = ms.reduce((s, x) => s + x.ca, 0);
-  $('ySt').textContent = fmtSt(ms.reduce((s, x) => s + x.st, 0));
-  $('ySal').textContent = money(ms.reduce((s, x) => s + x.sal, 0));
+    </tr>`).join('');
 }
 
 function renderProfile() {
@@ -625,20 +630,17 @@ function onShiftChange() {
 }
 
 function renderAll() {
-  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === tab));
-  document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + tab));
   document.querySelectorAll('.view-toggle [data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === view));
-
   renderHeader();
   syncTypes();
   syncBus();
   syncShifts();
   updateBadges();
-
-  if (tab === 'month') renderMonth();
-  else if (tab === 'range') renderRange();
-  else if (tab === 'year') renderYear();
-  else renderProfile();
+  renderScope();
+  renderFilter();
+  renderList();
+  if (scope === 'year') renderYear();
+  if ($('profileDlg').open) renderProfile();
 }
 
 // ===== Form ca =====
@@ -806,7 +808,7 @@ function onRepeatToggle() {
 }
 
 async function saveForm() {
-  if (!$('f').reportValidity()) return;
+  if (!online() || !$('f').reportValidity()) return;
   if (!formType) return toast('Chọn loại trực');
   if (!cmbBu.getValue()) return toast('Chọn cơ sở');
 
@@ -842,14 +844,18 @@ async function saveForm() {
 
   $('fSave').disabled = true;
   try {
-    await Api.saveShifts(rows);
+    const res = await Api.saveShifts(rows);
+    rows.forEach((r, i) => { r.id = (res.ids || [])[i] || r.id; });
+    if (old) dropLocal([old.id]);
+    putLocal(rows);
     $('dlg').close();
-    if (tab === 'month') {
+    if (scope === 'month') {
       month = rows[0].date.slice(0, 7);
       year = Number(month.slice(0, 4));
     }
-    await reloadRows([...new Set(rows.map(r => Number(r.date.slice(0, 4))))]);
+    renderAll();
     toast(rows.length > 1 ? `Đã tạo ${rows.length} ca` : 'Đã lưu ca thành công');
+    reloadRows([...rows.map(yearOf), ...(old ? [yearOf(old)] : [])]);   // đồng bộ ngầm
   } catch (e) {
     if (e.code !== 'SESSION_EXPIRED') toast('Lỗi: ' + e.message);
   } finally {
@@ -859,13 +865,17 @@ async function saveForm() {
 }
 
 async function delRow() {
+  if (!online()) return;
   const ok = await showConfirm('Bạn có chắc muốn xóa ca này?', 'Xóa ca');
   if (!ok) return;
   try {
+    const old = findRow(editId);
     await Api.deleteShifts([editId]);
+    dropLocal([editId]);
     $('dlg').close();
-    await reloadRows();
+    renderAll();
     toast('Đã xóa ca');
+    if (old) reloadRows([yearOf(old)]);
   } catch (e) {
     if (e.code !== 'SESSION_EXPIRED') toast('Lỗi: ' + e.message);
   }
@@ -917,6 +927,7 @@ async function setRange(from, to) {
 
 // ===== Rank: áp dụng / xóa mốc =====
 async function saveHist(h, msg) {
+  if (!online()) return;
   const payload = { rankHistory: JSON.stringify(h), rank: rankIn(h, ymd(new Date())) };
   try {
     // Lưu lịch sử trước và đọc lại để chắc chắn server đã nhận; chỉ khi đó mới đổi rank hiện tại
@@ -971,6 +982,7 @@ on('pinInput', 'keydown', e => { if (e.key === 'Enter') $('btnLogin').click(); }
 
 function showLogin(errorMsg = '') {
   if ($('dlg').open) $('dlg').close();
+  if ($('profileDlg').open) $('profileDlg').close();
   $('loginScreen').style.display = 'flex';
   $('app').hidden = true;
   $('pinInput').value = '';
@@ -985,17 +997,49 @@ function hideLogin() {
   lastPing = Date.now();
 }
 
-document.querySelector('.tabs').onclick = async e => {
-  const b = e.target.closest('.tab');
-  if (!b) return;
-  tab = b.dataset.tab;
+async function setScope(s) {
+  scope = s;
+  localStorage.setItem('gv_scope', s);
   renderAll();
-  if (tab === 'range') {
-    const fy = Number(range.from.slice(0, 4)), ty = Number(range.to.slice(0, 4));
-    if (await ensureYears(fy, ty)) renderAll();
-  }
-};
+  const [a, b] = s === 'range' ? [range.from, range.to] : s === 'year' ? [year + '', year + ''] : [month, month];
+  if (await ensureYears(Number(a.slice(0, 4)), Number(b.slice(0, 4)))) renderAll();
+}
 
+async function toggleDone(on) {
+  if (!online()) return renderScope();
+  const m = doneMap(), prev = cfg.checkDone;
+  on ? (m[month] = true) : delete m[month];
+  cfg.checkDone = JSON.stringify(m);
+  saveCache();
+  renderAll();
+  try {
+    await Api.saveProfile({ checkDone: cfg.checkDone });
+    toast(on ? 'Đã xác nhận check xong tháng ' + Number(month.slice(5)) : 'Đã bỏ xác nhận');
+  } catch (e) {
+    cfg.checkDone = prev;
+    renderAll();
+    if (e.code !== 'SESSION_EXPIRED') toast('Lỗi: ' + e.message);
+  }
+}
+
+// Ripple cho mọi nút
+document.addEventListener('pointerdown', e => {
+  const b = e.target.closest('button');
+  if (!b || b.disabled) return;
+  const r = b.getBoundingClientRect(), d = Math.max(r.width, r.height) * 2;
+  const s = document.createElement('span');
+  s.className = 'ripple';
+  s.style.cssText = `width:${d}px;height:${d}px;left:${e.clientX - r.left - d / 2}px;top:${e.clientY - r.top - d / 2}px`;
+  b.appendChild(s);
+  s.onanimationend = () => s.remove();
+});
+// Ô ngày / giờ / tháng: bấm vào đâu cũng mở bộ chọn (đồng nhất với combo)
+document.addEventListener('click', e => {
+  if (e.target.matches && e.target.matches('input[type=date],input[type=time],input[type=month]')) { try { e.target.showPicker(); } catch { /* trình duyệt cũ */ } }
+});
+['dlg', 'profileDlg'].forEach(id => { $(id).addEventListener('mousedown', e => { if (e.target === $(id)) $(id).close(); }); });
+
+$('scopeSeg').onclick = e => { const b = e.target.closest('[data-scope]'); if (b) setScope(b.dataset.scope); };
 document.querySelectorAll('.view-toggle').forEach(seg => {
   seg.onclick = e => {
     const b = e.target.closest('[data-view]');
@@ -1005,36 +1049,22 @@ document.querySelectorAll('.view-toggle').forEach(seg => {
     renderAll();
   };
 });
-
-// Lọc: nút mở/đóng + ủy quyền sự kiện trong panel
-document.querySelectorAll('.filter-btn').forEach(btn => {
-  btn.onclick = () => {
-    const p = btn.dataset.p;
-    fopen[p] = !fopen[p];
-    updateBadges();
-    renderFilter(p);
-  };
+on('salBtn', 'click', () => { showSal = !showSal; renderAll(); });
+on('fBtn', 'click', () => { fopen = !fopen; updateBadges(); renderFilter(); });
+$('filter').addEventListener('click', e => {
+  const c = e.target.closest('.chip');
+  if (c) {
+    const set = c.dataset.k === 't' ? flt.types : flt.bus;
+    set.has(c.dataset.v) ? set.delete(c.dataset.v) : set.add(c.dataset.v);
+  } else if (e.target.closest('[data-clear]')) {
+    flt.types.clear(); flt.bus.clear(); flt.q = '';
+  } else return;
+  updateBadges(); renderFilter(); renderList();
 });
-document.querySelectorAll('.filter-panel').forEach(box => {
-  const p = box.dataset.p;
-  box.addEventListener('click', e => {
-    const c = e.target.closest('.chip');
-    if (c) {
-      const set = c.dataset.k === 't' ? flt.types : flt.bus;
-      set.has(c.dataset.v) ? set.delete(c.dataset.v) : set.add(c.dataset.v);
-    } else if (e.target.closest('[data-clear]')) {
-      flt.types.clear(); flt.bus.clear(); flt.q = '';
-    } else return;
-    updateBadges();
-    renderFilter(p);
-    renderList(p);
-  });
-  box.addEventListener('input', e => {
-    if (!e.target.matches('[data-q]')) return;
-    flt.q = e.target.value;
-    updateBadges();
-    renderList(p);
-  });
+$('filter').addEventListener('input', e => {
+  if (!e.target.matches('[data-q]')) return;
+  flt.q = e.target.value;
+  updateBadges(); renderList();
 });
 
 on('mPrev', 'click', () => shiftMonth(-1));
@@ -1042,31 +1072,24 @@ on('mNext', 'click', () => shiftMonth(1));
 on('mPick', 'change', e => e.target.value && goMonth(e.target.value));
 on('yPrev', 'click', () => shiftYear(-1));
 on('yNext', 'click', () => shiftYear(1));
-
 on('rFrom', 'change', e => setRange(e.target.value, range.to));
 on('rTo', 'change', e => setRange(range.from, e.target.value));
-on('rPresets', 'click', e => {
-  const c = e.target.closest('[data-preset]');
-  if (c) setRange(...presetRange(c.dataset.preset));
-});
+on('rPresets', 'click', e => { const c = e.target.closest('[data-preset]'); if (c) setRange(...presetRange(c.dataset.preset)); });
+on('doneChk', 'change', e => toggleDone(e.target.checked));
 
-['m', 'r'].forEach(p => {
-  const open = e => {
-    if (e.target.closest('a')) return;   // bấm "Mở LMS" không mở form sửa
-    const t = e.target.closest('[data-id]');
-    if (t) openForm(t.dataset.id);
-  };
-  $(p + 'Body').onclick = open;
-  $(p + 'Cards').onclick = open;
-});
-
+const openRow = e => {
+  if (e.target.closest('a')) return;   // bấm "Mở LMS" không mở form sửa
+  const t = e.target.closest('[data-id]');
+  if (t) openForm(t.dataset.id);
+};
+$('tBody').onclick = openRow;
+$('tCards').onclick = openRow;
 on('yBody', 'click', e => {
   const tr = e.target.closest('tr.row');
-  if (tr) {
-    tab = 'month';
-    goMonth(tr.dataset.m);
-  }
+  if (tr) { scope = 'month'; localStorage.setItem('gv_scope', scope); goMonth(tr.dataset.m); }
 });
+on('btnProfile', 'click', () => { renderProfile(); $('profileDlg').showModal(); });
+on('pClose', 'click', () => $('profileDlg').close());
 
 on('add', 'click', () => openForm());
 on('fClose', 'click', () => $('dlg').close());
@@ -1104,6 +1127,7 @@ on('fCancelled', 'change', () => {
 ['fDate', 'fStart', 'fEnd', 'fStudents'].forEach(id => { $(id).oninput = updateSalaryPreview; });
 
 on('cfgSave', 'click', async () => {
+  if (!online()) return;
   const c = {};
   document.querySelectorAll('#cfgFields [data-k]').forEach(i => { c[i.dataset.k] = i.value.trim(); });
   try {
@@ -1163,6 +1187,11 @@ window.addEventListener('load', async () => {
     hideLogin();
     loadAll();
   } catch (e) {
-    showLogin(e.code === 'SESSION_EXPIRED' ? '' : e.message);
+    if (e.code === 'NETWORK' && loadCache()) {   // mất mạng: vào thẳng bằng dữ liệu đã lưu
+      hideLogin();
+      renderAll();
+      toast('Đang offline — hiển thị dữ liệu đã lưu');
+    } else showLogin(e.code === 'SESSION_EXPIRED' ? '' : e.message);
   }
 });
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
