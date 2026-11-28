@@ -62,7 +62,7 @@ let tab = 'month', editId = null, formType = '';
 const DOW_PILLS = [[1, 'T2'], [2, 'T3'], [3, 'T4'], [4, 'T5'], [5, 'T6'], [6, 'T7'], [0, 'CN']];
 const MAX_REPEAT = 120;
 let repeatDows = new Set(), dowAuto = true;
-let view = localStorage.getItem('gv_view') === 'cards' ? 'cards' : 'table';   // mặc định: bảng
+let view = ({ cards: 'cards', table: 'table' })[localStorage.getItem('gv_view')] || (innerWidth < 700 ? 'cards' : 'table');   // mặc định: bảng (điện thoại: thẻ)
 const flt = { types: new Set(), bus: new Set(), q: '' };
 const fopen = { m: false, r: false };  // bộ lọc chỉ hiện khi bấm nút "Lọc"
 let year = new Date().getFullYear();
