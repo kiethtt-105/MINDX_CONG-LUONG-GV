@@ -17,10 +17,14 @@ const PAY = {
   FIXED: { base: 80000, perStudent: 30000, cap: 300000, cancel: 50000 },
   MAKEUP: { minStudents: 3, fullPct: 100, partialPct: 75 }
 };
+// Mốc "trước đó": dùng khi hồ sơ cũ chỉ có 1 rank (chưa có lịch sử) → giữ rank đó cho mọi ca trước ngày nâng rank
+const SEED_FROM = '2000-01-01';
 
 const $ = id => document.getElementById(id);
 const on = (id, ev, fn) => { $(id)['on' + ev] = fn; };
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const pad = n => String(n).padStart(2, '0');
+const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
 const stOf = (s, e) => {
   if (!s || !e) return 0;
   const [a, b] = s.split(':').map(Number);
@@ -31,44 +35,54 @@ const fmtSt = n => n.toFixed(2).replace('.', ',');
 const money = n => (n || 0).toLocaleString('vi-VN') + ' đ';
 const fmtDate = iso => {
   const d = new Date(iso + 'T00:00');
-  return DAYS[d.getDay()] + ', ' + String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0');
+  return DAYS[d.getDay()] + ', ' + pad(d.getDate()) + '/' + pad(d.getMonth() + 1);
 };
+const fmtFull = iso => iso.split('-').reverse().join('/');
+const safeUrl = u => (/^https?:\/\//i.test(u || '') ? u : '');
 
 const toast = m => {
   const t = $('toast');
   t.textContent = m;
   t.classList.add('on');
-  setTimeout(() => t.classList.remove('on'), 2300);
+  clearTimeout(toast.h);
+  toast.h = setTimeout(() => t.classList.remove('on'), 2600);
 };
 
 // ===== State =====
-let rows = [], ranks = [], cfg = {}, BUS = [], TYPES = [], shifts = [];
-let tab = 'month', filter = 'ALL', editId = null;
+let store = {};                       // { [năm]: rows[] } — mỗi năm tải 1 lần, dùng chung cho tab Tháng / Khoảng ngày / Năm
+let ranks = [], cfg = {}, BUS = [], TYPES = [], shifts = [];
+let tab = 'month', editId = null, formType = '';
+let view = localStorage.getItem('gv_view') === 'cards' ? 'cards' : 'table';   // mặc định: bảng
+const flt = { types: new Set(), bus: new Set(), q: '' };
+const fopen = { m: false, r: false };  // bộ lọc chỉ hiện khi bấm nút "Lọc"
 let year = new Date().getFullYear();
-let month = year + '-' + String(new Date().getMonth() + 1).padStart(2, '0');
+let month = year + '-' + pad(new Date().getMonth() + 1);
+let range = { from: '', to: '' };
+
+const allRows = () => Object.values(store).flat();
+const findRow = id => allRows().find(r => r.id === id);
 
 // ===== Cache (chỉ để hiện nhanh dữ liệu cũ trong lúc chờ tải; KHÔNG chứa PIN/phiên) =====
-const CACHE_KEY = 'gv_cache_v2';
-// dọn dấu vết bản cũ: PIN từng lưu dạng chữ thường trong localStorage
-['gv_pin', 'gv_pin_expire', 'gv_cache_v1', 'gv_year', 'gv_month'].forEach(k => localStorage.removeItem(k));
+const CACHE_KEY = 'gv_cache_v3';
+['gv_pin', 'gv_pin_expire', 'gv_cache_v1', 'gv_cache_v2', 'gv_year', 'gv_month'].forEach(k => localStorage.removeItem(k));
 
 function saveCache() {
   try {
-    localStorage.setItem(CACHE_KEY, JSON.stringify({ rows, ranks, cfg, BUS, shifts, year, month, savedAt: Date.now() }));
+    localStorage.setItem(CACHE_KEY, JSON.stringify({ store, ranks, cfg, BUS, shifts, year, month, savedAt: Date.now() }));
   } catch { /* đầy bộ nhớ → bỏ qua */ }
 }
 
 function loadCache() {
   try {
-    const data = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
-    if (!data) return false;
-    rows = data.rows || [];
-    ranks = data.ranks || [];
-    cfg = data.cfg || {};
-    BUS = data.BUS || [];
-    shifts = data.shifts || [];
-    if (data.year) year = data.year;
-    if (data.month) month = data.month;
+    const d = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
+    if (!d) return false;
+    store = d.store || {};
+    ranks = d.ranks || [];
+    cfg = d.cfg || {};
+    BUS = d.BUS || [];
+    shifts = d.shifts || [];
+    if (d.year) year = d.year;
+    if (d.month) month = d.month;
     return true;
   } catch {
     return false;
@@ -83,7 +97,6 @@ Api.onExpired(msg => {
   showLogin(msg || 'Phiên đăng nhập đã hết hạn');
 });
 
-// Mỗi lần mở lại tab / có mạng lại → gọi 1 request để gia hạn thêm 12h
 let lastPing = 0;
 function ping() {
   if ($('app').hidden || Date.now() - lastPing < 60000) return;
@@ -93,7 +106,7 @@ function ping() {
 document.addEventListener('visibilitychange', () => { if (!document.hidden) ping(); });
 window.addEventListener('online', ping);
 
-// ===== Custom Confirm =====
+// ===== Confirm =====
 function showConfirm(msg, title = 'Xác nhận') {
   return new Promise(resolve => {
     $('confirmTitle').textContent = title;
@@ -110,75 +123,159 @@ function showConfirm(msg, title = 'Xác nhận') {
   });
 }
 
-// ===== Login =====
-function showLogin(errorMsg = '') {
-  if ($('dlg').open) $('dlg').close();
-  $('loginScreen').style.display = 'flex';
-  $('app').hidden = true;
-  $('pinInput').value = '';
-  $('loginError').hidden = !errorMsg;
-  $('loginError').textContent = errorMsg || '';
-  setTimeout(() => $('pinInput').focus(), 80);
-}
+// ===== Combo: dropdown tự dựng (thay <select> mặc định) =====
+const combos = new Set();
+function Combo(el, { placeholder = 'Chọn...', searchable = false, onChange = () => {} } = {}) {
+  let opts = [], val = '', hl = -1, shown = [];
+  el.innerHTML = '<button type="button" class="combo-btn"><span class="combo-label"></span><span class="combo-caret">▾</span></button>';
+  const btn = el.firstElementChild;
+  const label = btn.querySelector('.combo-label');
+  const pop = document.createElement('div');
+  pop.className = 'combo-pop';
+  pop.hidden = true;
+  pop.innerHTML = (searchable ? '<input class="combo-search" placeholder="Tìm..." autocomplete="off">' : '') + '<ul class="combo-list"></ul>';
+  el.appendChild(pop);
+  const list = pop.querySelector('.combo-list');
+  const search = pop.querySelector('.combo-search');
 
-function hideLogin() {
-  $('loginScreen').style.display = 'none';
-  $('app').hidden = false;
-  lastPing = Date.now();
-}
-
-async function doLogin() {
-  const pin = $('pinInput').value.trim();
-  if (!pin) {
-    $('loginError').hidden = false;
-    $('loginError').textContent = 'Vui lòng nhập mã PIN';
-    return;
+  function paintLabel() {
+    const o = opts.find(x => x.value === val);
+    if (o && val !== '') {
+      label.classList.remove('ph');
+      label.innerHTML = esc(o.label) + (o.sub ? `<small>${esc(o.sub)}</small>` : '');
+    } else {
+      label.classList.add('ph');
+      label.textContent = placeholder;
+    }
   }
 
-  $('btnLogin').disabled = true;
-  $('btnLogin').textContent = 'Đang kiểm tra...';
-  $('loginError').hidden = true;
+  function paint() {
+    const q = search ? search.value.trim().toLowerCase() : '';
+    shown = opts.filter(o => !q || (o.label + ' ' + (o.sub || '')).toLowerCase().includes(q));
+    list.innerHTML = shown.length
+      ? shown.map((o, i) => `<li data-i="${i}" class="${o.value === val ? 'sel' : ''}${i === hl ? ' hl' : ''}">${esc(o.label)}${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</li>`).join('')
+      : '<li class="none">Không có kết quả</li>';
+  }
 
+  function place() {
+    const r = btn.getBoundingClientRect();
+    const below = innerHeight - r.bottom - 12;
+    const above = r.top - 12;
+    pop.style.left = r.left + 'px';
+    pop.style.width = r.width + 'px';
+    if (below >= 200 || below >= above) {
+      pop.style.top = r.bottom + 4 + 'px';
+      pop.style.bottom = 'auto';
+      pop.style.maxHeight = Math.min(300, below) + 'px';
+    } else {
+      pop.style.bottom = innerHeight - r.top + 4 + 'px';
+      pop.style.top = 'auto';
+      pop.style.maxHeight = Math.min(300, above) + 'px';
+    }
+  }
+
+  function close() {
+    pop.hidden = true;
+    el.classList.remove('open');
+  }
+
+  function open() {
+    combos.forEach(c => c.close());
+    if (search) search.value = '';
+    shown = opts;
+    hl = Math.max(0, opts.findIndex(o => o.value === val));
+    paint();
+    pop.hidden = false;
+    el.classList.add('open');
+    place();
+    const s = list.querySelector('.sel');
+    if (s) s.scrollIntoView({ block: 'nearest' });
+    if (search) search.focus();
+  }
+
+  function pick(i) {
+    const o = shown[i];
+    if (!o) return;
+    val = o.value;
+    paintLabel();
+    close();
+    btn.focus();
+    onChange(val);
+  }
+
+  function move(d) {
+    if (!shown.length) return;
+    hl = (hl + d + shown.length) % shown.length;
+    paint();
+    const h = list.querySelector('.hl');
+    if (h) h.scrollIntoView({ block: 'nearest' });
+  }
+
+  btn.onclick = () => (pop.hidden ? open() : close());
+  list.onclick = e => {
+    const li = e.target.closest('li[data-i]');
+    if (li) pick(Number(li.dataset.i));
+  };
+  const keys = e => {
+    if (e.key === 'Escape' && !pop.hidden) { e.preventDefault(); e.stopPropagation(); close(); btn.focus(); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); pop.hidden ? open() : move(1); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); if (!pop.hidden) move(-1); }
+    else if (e.key === 'Enter' && !pop.hidden) { e.preventDefault(); pick(hl); }
+  };
+  btn.onkeydown = keys;
+  pop.onkeydown = keys;
+  if (search) search.oninput = () => { hl = 0; paint(); };
+
+  const api = {
+    el,
+    close,
+    getValue: () => val,
+    setOptions(o) {
+      opts = o;
+      if (val && !opts.some(x => x.value === val)) opts = [...opts, { value: val, label: val }];
+      paintLabel();
+    },
+    setValue(v) {
+      val = v || '';
+      if (val && !opts.some(x => x.value === val)) opts = [...opts, { value: val, label: val }];
+      paintLabel();
+    }
+  };
+  combos.add(api);
+  paintLabel();
+  return api;
+}
+document.addEventListener('mousedown', e => combos.forEach(c => { if (!c.el.contains(e.target)) c.close(); }));
+window.addEventListener('resize', () => combos.forEach(c => c.close()));
+window.addEventListener('scroll', e => {
+  if (e.target.nodeType === 1 && e.target.closest('.combo-pop')) return;
+  combos.forEach(c => c.close());
+}, true);
+
+const cmbBu = Combo($('fBu'), { placeholder: 'Chọn cơ sở', searchable: true });
+const cmbShift = Combo($('fShift'), { placeholder: 'Chọn ca', onChange: () => onShiftChange() });
+const cmbRank = Combo($('cfgRank'), { placeholder: 'Chọn rank', searchable: true });
+
+// ===== Rank theo thời điểm =====
+// cfg.rankHistory = JSON [{from:'yyyy-MM-dd', rank}] — rank có hiệu lực từ ngày `from`.
+// Lương của ca đã lưu KHÔNG bị tính lại khi đổi rank; ca mới/sửa dùng rank tại ngày của ca.
+function parseHist() {
   try {
-    await Api.login(pin);
-    hideLogin();
-    await loadAll();
-  } catch (err) {
-    showLogin(err.message || 'Sai mã PIN');
-  } finally {
-    $('btnLogin').disabled = false;
-    $('btnLogin').textContent = 'Đăng nhập';
+    const a = JSON.parse(cfg.rankHistory || '[]');
+    return Array.isArray(a) ? a.filter(x => x && x.from && x.rank).sort((p, q) => p.from.localeCompare(q.from)) : [];
+  } catch {
+    return [];
   }
 }
-
-// ===== Data =====
-async function loadAll() {
-  const hasCache = loadCache();
-  if (hasCache) renderAll();
-
-  try {
-    const d = await Api.bootstrap(year);   // 1 request thay vì 5
-    rows = d.rows || [];
-    ranks = d.ranks || [];
-    cfg = d.cfg || {};
-    BUS = d.bus || [];
-    shifts = d.shifts || [];
-    saveCache();
-    renderAll();
-  } catch (e) {
-    if (e.code === 'SESSION_EXPIRED') return;
-    toast((hasCache ? 'Đang hiển thị dữ liệu cũ — ' : 'Lỗi tải dữ liệu: ') + e.message);
-  }
+function rankIn(h, date) {
+  if (!h.length) return '';
+  let r = h[0].rank;                    // ca trước mốc đầu tiên → dùng rank đầu tiên
+  for (const x of h) { if (x.from <= date) r = x.rank; else break; }
+  return r;
 }
-
-async function reloadRows() {
-  try {
-    rows = await Api.listShifts(year);
-    saveCache();
-  } catch (e) {
-    if (e.code !== 'SESSION_EXPIRED') toast('Lỗi tải ca: ' + e.message);
-  }
-  renderAll();
+function rankAt(date) {
+  const h = parseHist();
+  return h.length ? rankIn(h, date) : (cfg.rank || '');   // chưa có lịch sử → dùng rank hiện tại như cũ
 }
 
 // ===== Tính lương =====
@@ -196,7 +293,7 @@ function calcSalary(r) {
     return Math.min(base + students * PAY.FIXED.perStudent, PAY.FIXED.cap);
   }
 
-  const k = ranks.find(x => x.rank === cfg.rank && x.type === r.type);
+  const k = ranks.find(x => x.rank === rankAt(r.date) && x.type === r.type);
   if (!k) return 0;
 
   if (r.type === 'MAKEUP') return Math.round(k.rate * hours * (pctOf(r) / 100));
@@ -204,74 +301,206 @@ function calcSalary(r) {
   return Math.round(k.rate * hours);
 }
 
+/** Sửa ca cũ mà không đổi yếu tố ảnh hưởng lương → giữ nguyên lương đã lưu (không bị rank mới ghi đè) */
+function salaryFor(r, old) {
+  const same = old && old.salary > 0 &&
+    ['date', 'type', 'start', 'end'].every(k => String(old[k] ?? '') === String(r[k] ?? '')) &&
+    (Number(old.students) || 0) === (Number(r.students) || 0) && !!old.cancel === !!r.cancel;
+  return same ? { value: old.salary, kept: true } : { value: calcSalary(r), kept: false };
+}
+
 function updateSalaryPreview() {
   const r = readForm();
-  const sal = calcSalary(r);
-  $('fSalaryPreview').textContent = sal ? '→ ' + money(sal) : '';
+  const s = salaryFor(r, editId ? findRow(editId) : null);
+  $('fSalaryPreview').textContent = s.value ? '→ ' + money(s.value) + (s.kept ? ' (giữ nguyên)' : '') : '';
   $('fSt').textContent = 'ST: ' + fmtSt(stOf(r.start, r.end)) + ' giờ';
+  const rk = r.date ? rankAt(r.date) : '';
+  $('fRankInfo').textContent = rk ? 'Rank ' + rk + ' · ' + fmtFull(r.date) : 'Chưa có rank';
+}
+
+// ===== Tải dữ liệu =====
+async function ensureYears(a, b) {
+  const need = [];
+  for (let y = a; y <= b; y++) if (!store[y]) need.push(y);
+  if (!need.length) return false;
+  try {
+    const res = await Promise.all(need.map(async y => [y, await Api.listShifts(y)]));
+    res.forEach(([y, r]) => { store[y] = r; });
+    saveCache();
+    return true;
+  } catch (e) {
+    if (e.code !== 'SESSION_EXPIRED') toast('Lỗi tải ca: ' + e.message);
+    return false;
+  }
+}
+
+async function loadAll() {
+  const hasCache = loadCache();
+  if (hasCache) renderAll();
+
+  try {
+    const d = await Api.bootstrap(year);   // 1 request thay vì 5
+    store[year] = d.rows || [];
+    ranks = d.ranks || [];
+    cfg = d.cfg || {};
+    BUS = d.bus || [];
+    shifts = d.shifts || [];
+    saveCache();
+    renderAll();
+    // làm mới các năm khác đã tải (tab Khoảng ngày có thể trải nhiều năm)
+    const others = Object.keys(store).map(Number).filter(y => y !== year);
+    if (others.length) {
+      await Promise.all(others.map(y => Api.listShifts(y).then(r => { store[y] = r; }).catch(() => {})));
+      saveCache();
+      renderAll();
+    }
+  } catch (e) {
+    if (e.code === 'SESSION_EXPIRED') return;
+    toast((hasCache ? 'Đang hiển thị dữ liệu cũ — ' : 'Lỗi tải dữ liệu: ') + e.message);
+  }
+}
+
+async function reloadRows(extraYears = []) {
+  const ys = new Set([...Object.keys(store).map(Number), year, Number(month.slice(0, 4)), ...extraYears]);
+  try {
+    const res = await Promise.all([...ys].map(async y => [y, await Api.listShifts(y)]));
+    res.forEach(([y, r]) => { store[y] = r; });
+    saveCache();
+  } catch (e) {
+    if (e.code !== 'SESSION_EXPIRED') toast('Lỗi tải ca: ' + e.message);
+  }
+  renderAll();
+}
+
+// ===== Bộ lọc (ẩn mặc định, mở bằng nút "Lọc") =====
+const rangeRows = () => allRows().filter(r => r.date >= range.from && r.date <= range.to);
+const baseRows = p => (p === 'm' ? allRows().filter(r => r.date.startsWith(month)) : rangeRows());
+const filterCount = () => flt.types.size + flt.bus.size + (flt.q.trim() ? 1 : 0);
+
+function applyFilter(list) {
+  const q = flt.q.trim().toLowerCase();
+  return list.filter(r =>
+    (!flt.types.size || flt.types.has(r.type)) &&
+    (!flt.bus.size || flt.bus.has(r.bu)) &&
+    (!q || [r.id, r.note, r.link, r.shift, r.bu, r.type].some(v => String(v || '').toLowerCase().includes(q)))
+  );
+}
+
+function updateBadges() {
+  const n = filterCount();
+  ['m', 'r'].forEach(p => {
+    const b = $(p + 'FBtn');
+    b.setAttribute('aria-pressed', fopen[p]);
+    const bd = b.querySelector('.badge');
+    bd.hidden = !n;
+    bd.textContent = n;
+  });
+}
+
+function renderFilter(p) {
+  const box = $(p + 'Filter');
+  box.hidden = !fopen[p];
+  if (!fopen[p]) return;
+  const base = baseRows(p);
+  const types = [...new Set(base.map(r => r.type).filter(Boolean))];
+  const bus = [...new Set(base.map(r => r.bu).filter(Boolean))];
+  const chip = (k, v, set) => `<button type="button" class="chip" data-k="${k}" data-v="${esc(v)}" aria-pressed="${set.has(v)}">${esc(v)} (${base.filter(r => (k === 't' ? r.type : r.bu) === v).length})</button>`;
+  box.innerHTML = `
+    <input data-q type="search" placeholder="Tìm theo code, ghi chú, link, shift..." value="${esc(flt.q)}">
+    <div class="f-group"><span>Loại trực</span><div class="chips">${types.map(t => chip('t', t, flt.types)).join('') || '<em class="dash">—</em>'}</div></div>
+    <div class="f-group"><span>Cơ sở</span><div class="chips">${bus.map(b => chip('b', b, flt.bus)).join('') || '<em class="dash">—</em>'}</div></div>
+    <div class="f-foot"><button type="button" class="btn-sm" data-clear>Xóa lọc</button></div>`;
 }
 
 // ===== Render =====
 function renderHeader() {
+  const rk = rankAt(ymd(new Date()));
   $('hName').textContent = cfg.hoTen || 'GV04229';
-  $('hSub').textContent = [cfg.maLms, cfg.rank ? 'Rank ' + cfg.rank : ''].filter(Boolean).join(' · ') || '—';
+  $('hSub').textContent = [cfg.maLms, rk ? 'Rank ' + rk : ''].filter(Boolean).join(' · ') || '—';
+}
+
+function rowTr(r) {
+  const url = safeUrl(r.link);
+  const exp = calcSalary(r);
+  const warn = exp && exp !== r.salary
+    ? `<span class="warn" title="Lương đã lưu ${esc(money(r.salary))} khác lương tính theo rank ${esc(rankAt(r.date))} tại ngày này: ${esc(money(exp))}">!</span>` : '';
+  return `
+    <tr class="row" data-id="${esc(r.id)}">
+      <td class="nw">${fmtDate(r.date)}</td>
+      <td><span class="code">${esc(r.id)}</span></td>
+      <td class="nw"><span class="tag">${esc(r.type)}</span>${r.cancel ? '<span class="tag cancel">CANCEL</span>' : ''}</td>
+      <td>${esc(r.bu)}</td>
+      <td>${esc(r.shift) || '<span class="dash">—</span>'}</td>
+      <td class="nw">${r.start || r.end ? esc(r.start) + ' - ' + esc(r.end) : '<span class="dash">—</span>'}</td>
+      <td>${url ? `<a class="link-btn" href="${esc(url)}" target="_blank" rel="noopener">Mở LMS ↗</a>` : '<span class="dash">—</span>'}</td>
+      <td class="note" title="${esc(r.note)}">${esc(r.note)}</td>
+      <td class="n nw">${money(r.salary)}${warn}</td>
+    </tr>`;
+}
+
+function rowCard(r) {
+  const url = safeUrl(r.link);
+  return `
+    <div class="rcard" data-id="${esc(r.id)}">
+      <div class="rcard-top">
+        <span class="rcard-date">${fmtDate(r.date)}</span>
+        <span class="rcard-sal">${money(r.salary)}</span>
+      </div>
+      <div class="rcard-mid">
+        <span class="tag">${esc(r.type)}</span>${r.cancel ? '<span class="tag cancel">CANCEL</span>' : ''}
+        <span>${esc(r.bu)}</span>${r.shift ? '<span>· ' + esc(r.shift) + '</span>' : ''}
+        ${r.start || r.end ? '<span>· ' + esc(r.start) + ' - ' + esc(r.end) + '</span>' : ''}
+      </div>
+      <div class="rcard-mid"><span class="code">${esc(r.id)}</span>${url ? `<a class="link-btn" href="${esc(url)}" target="_blank" rel="noopener">Mở LMS ↗</a>` : ''}</div>
+      ${r.note ? `<div class="rcard-note">${esc(r.note)}</div>` : ''}
+    </div>`;
+}
+
+function renderList(p) {
+  const list = applyFilter(baseRows(p)).sort((a, b) => a.date.localeCompare(b.date) || (a.start || '').localeCompare(b.start || ''));
+  const st = list.reduce((s, r) => s + stOf(r.start, r.end), 0);
+  const sal = list.reduce((s, r) => s + (r.salary || 0), 0);
+
+  $(p + 'Body').innerHTML = list.map(rowTr).join('');
+  $(p + 'Cards').innerHTML = list.map(rowCard).join('');
+  $(p + 'Foot').innerHTML = `<tr><td colspan="8"><strong>Tổng (${list.length} ca · ${fmtSt(st)} giờ)</strong></td><td class="n nw"><strong>${money(sal)}</strong></td></tr>`;
+  $(p + 'TableWrap').hidden = view !== 'table' || !list.length;
+  $(p + 'Cards').hidden = view !== 'cards' || !list.length;
+  $(p + 'Empty').hidden = list.length > 0;
+  $(p + 'Empty').textContent = filterCount() ? 'Không có ca nào khớp bộ lọc' : (p === 'm' ? 'Chưa có ca nào trong tháng này' : 'Không có ca nào trong khoảng này');
+
+  $(p + 'Ca').textContent = list.length;
+  $(p + 'St').textContent = fmtSt(st);
+  $(p + 'Sal').textContent = money(sal);
 }
 
 function renderMonth() {
   const [, m] = month.split('-');
   $('mTitle').textContent = 'RECHECK CÔNG GV THÁNG ' + Number(m);
   $('mPick').value = month;
+  renderFilter('m');
+  renderList('m');
+}
 
-  const inM = rows.filter(r => r.date.startsWith(month));
-  const list = inM
-    .filter(r => filter === 'ALL' || r.type === filter)
-    .sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start));
-
-  $('chips').innerHTML = ['ALL', ...TYPES].map(t =>
-    `<button class="chip" data-t="${esc(t)}" aria-pressed="${filter === t}">
-      ${t === 'ALL' ? 'Tất cả' : esc(t)} (${t === 'ALL' ? inM.length : inM.filter(r => r.type === t).length})
-    </button>`
-  ).join('');
-
-  $('mBody').innerHTML = list.map(r => `
-    <tr class="row" data-id="${esc(r.id)}">
-      <td>${fmtDate(r.date)}</td>
-      <td><span class="tag">${esc(r.type)}</span></td>
-      <td>${esc(r.bu)}</td>
-      <td>${esc(r.shift)}</td>
-      <td>${esc(r.start)} - ${esc(r.end)}</td>
-      <td class="n">${fmtSt(stOf(r.start, r.end))}</td>
-      <td class="n">${money(r.salary)}</td>
-      <td>${esc(r.note)}</td>
-    </tr>
-  `).join('');
-
-  const st = list.reduce((s, r) => s + stOf(r.start, r.end), 0);
-  const sal = list.reduce((s, r) => s + (r.salary || 0), 0);
-
-  $('mFoot').innerHTML = `
-    <tr>
-      <td colspan="5"><strong>Tổng (${list.length} ca)</strong></td>
-      <td class="n"><strong>${fmtSt(st)}</strong></td>
-      <td class="n"><strong>${money(sal)}</strong></td>
-      <td></td>
-    </tr>`;
-
-  $('mCa').textContent = list.length;
-  $('mSt').textContent = fmtSt(st);
-  $('mSal').textContent = money(sal);
-  $('mEmpty').hidden = list.length > 0;
+function renderRange() {
+  if ($('rFrom').value !== range.from) $('rFrom').value = range.from;
+  if ($('rTo').value !== range.to) $('rTo').value = range.to;
+  document.querySelectorAll('#rPresets .chip').forEach(c => {
+    const [f, t] = presetRange(c.dataset.preset);
+    c.setAttribute('aria-pressed', f === range.from && t === range.to);
+  });
+  renderFilter('r');
+  renderList('r');
 }
 
 function renderYear() {
   $('yTitle').textContent = 'Tổng hợp năm ' + year;
+  const yr = store[year] || [];
   const ms = Array.from({ length: 12 }, (_, i) => {
-    const key = year + '-' + String(i + 1).padStart(2, '0');
-    const l = rows.filter(r => r.date.startsWith(key));
+    const key = year + '-' + pad(i + 1);
+    const l = yr.filter(r => r.date.startsWith(key));
     return {
-      key,
-      i: i + 1,
-      ca: l.length,
+      key, i: i + 1, ca: l.length,
       st: l.reduce((s, r) => s + stOf(r.start, r.end), 0),
       sal: l.reduce((s, r) => s + (r.salary || 0), 0)
     };
@@ -284,7 +513,7 @@ function renderYear() {
       <td class="n">${x.ca}</td>
       <td class="n">${fmtSt(x.st)}</td>
       <td class="n">${money(x.sal)}</td>
-      <td><div class="ybar" style="width:${(x.sal / max * 100).toFixed(1)}%"></div></td>
+      <td style="width:28%"><div class="ybar" style="width:${(x.sal / max * 100).toFixed(1)}%"></div></td>
     </tr>
   `).join('');
 
@@ -294,16 +523,34 @@ function renderYear() {
 }
 
 function renderProfile() {
+  const today = ymd(new Date());
+  const now = rankAt(today);
+
   $('cfgFields').innerHTML = FIELDS.map(([k, l, t]) =>
     `<label>${l}<input data-k="${k}" type="${t || 'text'}" value="${esc(cfg[k] || '')}"></label>`
   ).join('');
 
-  const names = [...new Set(ranks.map(r => r.rank))];
-  $('cfgRank').innerHTML = '<option value="">Chưa chọn</option>' +
-    names.map(n => `<option value="${esc(n)}" ${n === cfg.rank ? 'selected' : ''}>${esc(n)}</option>`).join('');
+  cmbRank.setOptions([...new Set(ranks.map(r => r.rank))].map(n => ({ value: n, label: n })));
+  if (!cmbRank.getValue() && now) cmbRank.setValue(now);
+  if (!$('rkFrom').value) $('rkFrom').value = today;
+  $('rkNow').textContent = now || 'Chưa chọn';
 
-  // Chỉ hiện đơn giá của rank đang chọn (147 dòng cho mọi rank là quá dài)
-  const mine = cfg.rank ? ranks.filter(r => r.rank === cfg.rank) : [];
+  // Lịch sử rank
+  const h = parseHist();
+  $('rkHist').innerHTML = h.length
+    ? `<thead><tr><th>Hiệu lực từ</th><th>Rank</th><th></th><th></th></tr></thead>
+       <tbody>${[...h].reverse().map(x => `
+         <tr>
+           <td>${x.from <= SEED_FROM ? 'Trước đó' : fmtFull(x.from)}</td>
+           <td><span class="tag">${esc(x.rank)}</span></td>
+           <td>${x.from === (h.filter(y => y.from <= today).pop() || h[0]).from ? '<span class="tag cancel">Hiện tại</span>' : ''}</td>
+           <td class="n"><button class="btn-sm" type="button" data-del="${esc(x.from)}">Xóa</button></td>
+         </tr>`).join('')}</tbody>`
+    : '<tbody><tr><td class="empty" style="box-shadow:none">Chưa có lịch sử rank</td></tr></tbody>';
+
+  // Đơn giá của rank đang áp dụng
+  const mine = now ? ranks.filter(r => r.rank === now) : [];
+  $('rkPriceTitle').textContent = now ? 'Đơn giá — Rank ' + now : 'Đơn giá theo rank';
   $('rkTable').innerHTML = mine.length
     ? `<thead><tr><th>Phân loại</th><th class="n">Đơn giá / giờ</th><th>Dùng %</th></tr></thead>
        <tbody>${mine.map(r => `
@@ -312,75 +559,82 @@ function renderProfile() {
            <td class="n">${money(r.rate)}${r.flat ? ' / ca' : ''}</td>
            <td>${r.usePct ? 'Có' : 'Không'}</td>
          </tr>`).join('')}</tbody>`
-    : `<tbody><tr><td class="empty">${cfg.rank ? 'Rank này chưa có đơn giá' : 'Chọn rank rồi lưu để xem đơn giá'}</td></tr></tbody>`;
+    : `<tbody><tr><td class="empty" style="box-shadow:none">${now ? 'Rank này chưa có đơn giá' : 'Chọn rank rồi áp dụng để xem đơn giá'}</td></tr></tbody>`;
 }
 
 function syncTypes() {
-  TYPES = [...new Set([...ranks.map(r => r.type), ...rows.map(r => r.type)].filter(Boolean))];
-  const cur = $('fType').value;
-  $('fType').innerHTML = TYPES.map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join('');
-  if (cur) $('fType').value = cur;
+  TYPES = [...new Set([...ranks.map(r => r.type), ...allRows().map(r => r.type)].filter(Boolean))];
+  renderPills();
+}
+
+function renderPills() {
+  $('fTypePills').innerHTML = TYPES.map(t =>
+    `<button type="button" class="pill ${t === formType ? 'on' : ''}" data-t="${esc(t)}">${esc(t)}</button>`
+  ).join('');
+}
+
+function setType(t) {
+  formType = t;
+  renderPills();
+  toggleStudentFields();
 }
 
 function syncBus() {
   const known = new Set(BUS.map(b => b.bu));
-  const extra = [...new Set(rows.map(r => r.bu).filter(Boolean))].filter(b => !known.has(b));
-  const cur = $('fBu').value;
-  $('fBu').innerHTML = BUS.map(b =>
-    `<option value="${esc(b.bu)}">${esc(b.bu)}${b.name ? ' · ' + esc(b.name) : ''}</option>`
-  ).join('') + extra.map(b => `<option value="${esc(b)}">${esc(b)}</option>`).join('');
-  if (cur) $('fBu').value = cur;
+  const extra = [...new Set(allRows().map(r => r.bu).filter(Boolean))].filter(b => !known.has(b));
+  cmbBu.setOptions([
+    ...BUS.map(b => ({ value: b.bu, label: b.bu, sub: b.name })),
+    ...extra.map(b => ({ value: b, label: b }))
+  ]);
 }
 
 function syncShifts() {
-  const cur = $('fShift').value;
-  let html = '<option value="">-- Chọn ca --</option>';
-  (shifts || []).forEach(s => {
-    // shift đã là khoảng giờ thì không cần ghi lại lần nữa trong ngoặc
-    const extra = s.time && s.time !== s.shift ? ' (' + esc(s.time) + ')' : '';
-    html += `<option value="${esc(s.shift)}">${esc(s.shift)}${extra}</option>`;
-  });
-  $('fShift').innerHTML = html;
-  if (cur) $('fShift').value = cur;
+  cmbShift.setOptions([
+    { value: '', label: '— Không chọn —' },
+    ...(shifts || []).map(s => ({ value: s.shift, label: s.shift, sub: s.time && s.time !== s.shift ? s.time : '' }))
+  ]);
 }
 
 function onShiftChange() {
-  const found = (shifts || []).find(s => s.shift === $('fShift').value);
-  if (!found || !found.time) return;
+  const found = (shifts || []).find(s => s.shift === cmbShift.getValue());
+  if (!found || !found.time) return updateSalaryPreview();
   const parts = found.time.split(/\s*[-–]\s*/);
   if (parts.length >= 2) {
     $('fStart').value = parts[0].trim();
     $('fEnd').value = parts[1].trim();
-    updateSalaryPreview();
   }
+  updateSalaryPreview();
 }
 
 function renderAll() {
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === tab));
   document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + tab));
+  document.querySelectorAll('.view-toggle [data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === view));
 
   renderHeader();
   syncTypes();
   syncBus();
   syncShifts();
+  updateBadges();
 
   if (tab === 'month') renderMonth();
+  else if (tab === 'range') renderRange();
   else if (tab === 'year') renderYear();
   else renderProfile();
 }
 
 // ===== Form ca =====
 function readForm() {
-  const type = $('fType').value;
+  const type = formType;
   const needStudents = type === 'FIXED' || type === 'MAKEUP';
   const cancel = type === 'FIXED' && $('fCancelled').checked;
-  const old = editId ? rows.find(x => x.id === editId) : null;
+  const old = editId ? findRow(editId) : null;
   const r = {
     id: editId || '',
     date: $('fDate').value,
     type,
-    bu: $('fBu').value,
-    shift: $('fShift').value,
+    bu: cmbBu.getValue(),
+    shift: cmbShift.getValue(),
     start: $('fStart').value,
     end: $('fEnd').value,
     cancel,
@@ -395,9 +649,22 @@ function readForm() {
 }
 
 function toggleStudentFields() {
-  const type = $('fType').value;
+  const type = formType;
   $('studentFields').hidden = !(type === 'FIXED' || type === 'MAKEUP');
-  $('cancelWrap').style.display = type === 'FIXED' ? 'flex' : 'none';
+  $('cancelWrap').style.display = type === 'FIXED' ? 'inline-flex' : 'none';
+  $('cancelText').textContent = 'Cancel (' + PAY.FIXED.cancel.toLocaleString('vi-VN') + 'đ)';
+  syncStepper();
+  updateSalaryPreview();
+}
+
+function syncStepper() {
+  const off = $('fCancelled').checked && formType === 'FIXED';
+  ['fStudents', 'fMinus', 'fPlus'].forEach(id => { $(id).disabled = off; });
+}
+
+function stepStudents(d) {
+  const v = Math.min(20, Math.max(0, (Number($('fStudents').value) || 0) + d));
+  $('fStudents').value = v;
   updateSalaryPreview();
 }
 
@@ -407,8 +674,9 @@ function openForm(id = null) {
   syncShifts();
   editId = id || null;
 
-  const r = rows.find(x => x.id === id) || {
-    date: month + '-01',
+  const today = ymd(new Date());
+  const r = findRow(id) || {
+    date: today.startsWith(month) ? today : month + '-01',
     type: TYPES[0] || '',
     bu: BUS[0]?.bu || '',
     shift: '', start: '', end: '',
@@ -417,9 +685,8 @@ function openForm(id = null) {
 
   $('dTitle').textContent = id ? 'Sửa ca' : 'Thêm ca';
   $('fDate').value = r.date;
-  $('fType').value = r.type;
-  $('fBu').value = r.bu;
-  $('fShift').value = r.shift || '';
+  cmbBu.setValue(r.bu);
+  cmbShift.setValue(r.shift || '');
   $('fStart').value = r.start || '';
   $('fEnd').value = r.end || '';
   $('fCancelled').checked = !!r.cancel;
@@ -428,18 +695,22 @@ function openForm(id = null) {
   $('fNote').value = r.note || '';
   $('fDel').hidden = !id;
 
-  toggleStudentFields();   // sau khi đã gán type/students/cancel
+  setType(r.type);   // sau khi đã gán students/cancel
   $('dlg').showModal();
 }
 
 async function saveForm() {
   if (!$('f').reportValidity()) return;
+  if (!formType) return toast('Chọn loại trực');
+  if (!cmbBu.getValue()) return toast('Chọn cơ sở');
+
+  const old = editId ? findRow(editId) : null;
   const r = readForm();
-  r.salary = calcSalary(r);
+  r.salary = salaryFor(r, old).value;
 
   if (!r.salary) {
     const ok = await showConfirm(
-      'Chưa tính được lương (chưa chọn Rank trong Hồ sơ, hoặc loại trực này chưa có đơn giá). Vẫn lưu với lương 0 đ?',
+      'Chưa tính được lương (chưa có Rank tại ngày ' + fmtFull(r.date) + ', hoặc loại trực này chưa có đơn giá). Vẫn lưu với lương 0 đ?',
       'Lương = 0'
     );
     if (!ok) return;
@@ -449,9 +720,11 @@ async function saveForm() {
   try {
     await Api.saveShift(r);
     $('dlg').close();
-    month = r.date.slice(0, 7);
-    year = Number(month.slice(0, 4));
-    await reloadRows();
+    if (tab === 'month') {
+      month = r.date.slice(0, 7);
+      year = Number(month.slice(0, 4));
+    }
+    await reloadRows([Number(r.date.slice(0, 4))]);
     toast('Đã lưu ca thành công');
   } catch (e) {
     if (e.code !== 'SESSION_EXPIRED') toast('Lỗi: ' + e.message);
@@ -473,41 +746,165 @@ async function delRow() {
   }
 }
 
+// ===== Điều hướng tháng / năm / khoảng =====
 async function goMonth(ym) {
   const y = Number(ym.slice(0, 4));
   month = ym;
-  if (y !== year) {
-    year = y;
-    await reloadRows();
-  } else {
-    renderAll();
-  }
+  year = y;
+  renderAll();
+  if (await ensureYears(y, y)) renderAll();
   saveCache();
 }
 
 function shiftMonth(n) {
   const [y, m] = month.split('-').map(Number);
   const d = new Date(y, m - 1 + n, 1);
-  goMonth(d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'));
+  goMonth(d.getFullYear() + '-' + pad(d.getMonth() + 1));
 }
 
 async function shiftYear(n) {
   year += n;
-  await reloadRows();
+  renderAll();
+  if (await ensureYears(year, year)) renderAll();
   saveCache();
 }
 
-// ===== Events =====
-on('btnLogin', 'click', doLogin);
-on('pinInput', 'keydown', e => { if (e.key === 'Enter') doLogin(); });
+function presetRange(k) {
+  const now = new Date(), y = now.getFullYear(), m = now.getMonth(), d = now.getDate();
+  switch (k) {
+    case 'lastMonth': return [ymd(new Date(y, m - 1, 1)), ymd(new Date(y, m, 0))];
+    case '7d': return [ymd(new Date(y, m, d - 6)), ymd(now)];
+    case '30d': return [ymd(new Date(y, m, d - 29)), ymd(now)];
+    case 'thisYear': return [y + '-01-01', y + '-12-31'];
+    default: return [ymd(new Date(y, m, 1)), ymd(new Date(y, m + 1, 0))];
+  }
+}
 
-document.querySelector('.tabs').onclick = e => {
-  const b = e.target.closest('.tab');
-  if (b) {
-    tab = b.dataset.tab;
+async function setRange(from, to) {
+  if (!from || !to) return;
+  if (from > to) [from, to] = [to, from];
+  const fy = Number(from.slice(0, 4)), ty = Number(to.slice(0, 4));
+  if (ty - fy > 5) return toast('Khoảng ngày tối đa 5 năm');
+  range = { from, to };
+  renderAll();
+  if (await ensureYears(fy, ty)) renderAll();
+}
+
+// ===== Rank: áp dụng / xóa mốc =====
+async function saveHist(h, msg) {
+  const payload = { rankHistory: JSON.stringify(h), rank: rankIn(h, ymd(new Date())) };
+  try {
+    await Api.saveProfile(payload);
+    cfg = { ...cfg, ...payload };
+    saveCache();
     renderAll();
+    toast(msg);
+  } catch (e) {
+    if (e.code !== 'SESSION_EXPIRED') toast('Lỗi: ' + e.message);
+  }
+}
+
+async function applyRank() {
+  const rank = cmbRank.getValue(), from = $('rkFrom').value;
+  if (!rank || !from) return toast('Chọn rank và ngày hiệu lực');
+  let h = parseHist();
+  // hồ sơ cũ chỉ có 1 rank: giữ rank đó cho các ca trước ngày nâng → không làm đổi giá trị trước đây
+  if (!h.length && cfg.rank && from > SEED_FROM) h = [{ from: SEED_FROM, rank: cfg.rank }];
+  h = h.filter(x => x.from !== from).concat({ from, rank }).sort((a, b) => a.from.localeCompare(b.from));
+  await saveHist(h, 'Rank ' + rank + ' có hiệu lực từ ' + fmtFull(from));
+}
+
+// ===== Events =====
+on('btnLogin', 'click', async () => {
+  const pin = $('pinInput').value.trim();
+  if (!pin) {
+    $('loginError').hidden = false;
+    $('loginError').textContent = 'Vui lòng nhập mã PIN';
+    return;
+  }
+  $('btnLogin').disabled = true;
+  $('btnLogin').textContent = 'Đang kiểm tra...';
+  $('loginError').hidden = true;
+  try {
+    await Api.login(pin);
+    hideLogin();
+    await loadAll();
+  } catch (err) {
+    showLogin(err.message || 'Sai mã PIN');
+  } finally {
+    $('btnLogin').disabled = false;
+    $('btnLogin').textContent = 'Đăng nhập';
+  }
+});
+on('pinInput', 'keydown', e => { if (e.key === 'Enter') $('btnLogin').click(); });
+
+function showLogin(errorMsg = '') {
+  if ($('dlg').open) $('dlg').close();
+  $('loginScreen').style.display = 'flex';
+  $('app').hidden = true;
+  $('pinInput').value = '';
+  $('loginError').hidden = !errorMsg;
+  $('loginError').textContent = errorMsg || '';
+  setTimeout(() => $('pinInput').focus(), 80);
+}
+
+function hideLogin() {
+  $('loginScreen').style.display = 'none';
+  $('app').hidden = false;
+  lastPing = Date.now();
+}
+
+document.querySelector('.tabs').onclick = async e => {
+  const b = e.target.closest('.tab');
+  if (!b) return;
+  tab = b.dataset.tab;
+  renderAll();
+  if (tab === 'range') {
+    const fy = Number(range.from.slice(0, 4)), ty = Number(range.to.slice(0, 4));
+    if (await ensureYears(fy, ty)) renderAll();
   }
 };
+
+document.querySelectorAll('.view-toggle').forEach(seg => {
+  seg.onclick = e => {
+    const b = e.target.closest('[data-view]');
+    if (!b) return;
+    view = b.dataset.view;
+    localStorage.setItem('gv_view', view);
+    renderAll();
+  };
+});
+
+// Lọc: nút mở/đóng + ủy quyền sự kiện trong panel
+document.querySelectorAll('.filter-btn').forEach(btn => {
+  btn.onclick = () => {
+    const p = btn.dataset.p;
+    fopen[p] = !fopen[p];
+    updateBadges();
+    renderFilter(p);
+  };
+});
+document.querySelectorAll('.filter-panel').forEach(box => {
+  const p = box.dataset.p;
+  box.addEventListener('click', e => {
+    const c = e.target.closest('.chip');
+    if (c) {
+      const set = c.dataset.k === 't' ? flt.types : flt.bus;
+      set.has(c.dataset.v) ? set.delete(c.dataset.v) : set.add(c.dataset.v);
+    } else if (e.target.closest('[data-clear]')) {
+      flt.types.clear(); flt.bus.clear(); flt.q = '';
+    } else return;
+    updateBadges();
+    renderFilter(p);
+    renderList(p);
+  });
+  box.addEventListener('input', e => {
+    if (!e.target.matches('[data-q]')) return;
+    flt.q = e.target.value;
+    updateBadges();
+    renderList(p);
+  });
+});
 
 on('mPrev', 'click', () => shiftMonth(-1));
 on('mNext', 'click', () => shiftMonth(1));
@@ -515,17 +912,21 @@ on('mPick', 'change', e => e.target.value && goMonth(e.target.value));
 on('yPrev', 'click', () => shiftYear(-1));
 on('yNext', 'click', () => shiftYear(1));
 
-on('chips', 'click', e => {
-  const b = e.target.closest('.chip');
-  if (b) {
-    filter = b.dataset.t;
-    renderMonth();
-  }
+on('rFrom', 'change', e => setRange(e.target.value, range.to));
+on('rTo', 'change', e => setRange(range.from, e.target.value));
+on('rPresets', 'click', e => {
+  const c = e.target.closest('[data-preset]');
+  if (c) setRange(...presetRange(c.dataset.preset));
 });
 
-on('mBody', 'click', e => {
-  const tr = e.target.closest('tr.row');
-  if (tr) openForm(tr.dataset.id);
+['m', 'r'].forEach(p => {
+  const open = e => {
+    if (e.target.closest('a')) return;   // bấm "Mở LMS" không mở form sửa
+    const t = e.target.closest('[data-id]');
+    if (t) openForm(t.dataset.id);
+  };
+  $(p + 'Body').onclick = open;
+  $(p + 'Cards').onclick = open;
 });
 
 on('yBody', 'click', e => {
@@ -538,26 +939,26 @@ on('yBody', 'click', e => {
 
 on('add', 'click', () => openForm());
 on('fClose', 'click', () => $('dlg').close());
-on('fSave', 'click', saveForm);
 on('fDel', 'click', delRow);
-$('f').onsubmit = e => { e.preventDefault(); saveForm(); };   // Enter trong ô nhập không được đóng modal mà không lưu
-
-on('fType', 'change', toggleStudentFields);
-on('fShift', 'change', onShiftChange);
-on('fStart', 'input', updateSalaryPreview);
-on('fEnd', 'input', updateSalaryPreview);
+$('f').onsubmit = e => { e.preventDefault(); saveForm(); };
+$('fTypePills').onclick = e => {
+  const b = e.target.closest('.pill');
+  if (b) setType(b.dataset.t);
+};
+on('fMinus', 'click', () => stepStudents(-1));
+on('fPlus', 'click', () => stepStudents(1));
 on('fCancelled', 'change', () => {
   if ($('fCancelled').checked) $('fStudents').value = 0;
+  syncStepper();
   updateSalaryPreview();
 });
-on('fStudents', 'input', updateSalaryPreview);
+['fDate', 'fStart', 'fEnd', 'fStudents'].forEach(id => { $(id).oninput = updateSalaryPreview; });
 
 on('cfgSave', 'click', async () => {
   const c = {};
   document.querySelectorAll('#cfgFields [data-k]').forEach(i => { c[i.dataset.k] = i.value.trim(); });
-  c.rank = $('cfgRank').value;
   try {
-    await Api.saveProfile(c);
+    await Api.saveProfile(c);   // chỉ gửi thông tin cá nhân; rank/lịch sử rank lưu riêng ở mục Rank lương
     cfg = { ...cfg, ...c };
     saveCache();
     renderAll();
@@ -565,6 +966,15 @@ on('cfgSave', 'click', async () => {
   } catch (e) {
     if (e.code !== 'SESSION_EXPIRED') toast('Lỗi: ' + e.message);
   }
+});
+
+on('rkApply', 'click', applyRank);
+on('rkHist', 'click', async e => {
+  const b = e.target.closest('[data-del]');
+  if (!b) return;
+  const ok = await showConfirm('Xóa mốc rank này? Lương các ca đã lưu không đổi, nhưng ca sửa/thêm sau này sẽ tính theo rank còn lại.', 'Xóa mốc rank');
+  if (!ok) return;
+  await saveHist(parseHist().filter(x => x.from !== b.dataset.del), 'Đã xóa mốc rank');
 });
 
 on('rkReload', 'click', async () => {
@@ -595,7 +1005,9 @@ on('logout', 'click', async () => {
 window.addEventListener('load', async () => {
   const now = new Date();
   year = now.getFullYear();
-  month = year + '-' + String(now.getMonth() + 1).padStart(2, '0');
+  month = year + '-' + pad(now.getMonth() + 1);
+  const [f, t] = presetRange('thisMonth');
+  range = { from: f, to: t };
 
   try {
     await Api.session(true);   // cookie còn hạn → vào thẳng app & gia hạn thêm 12h
