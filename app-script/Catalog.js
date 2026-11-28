@@ -1,7 +1,3 @@
-// ===== Danh mục đọc từ sheet RANK_LUONG: rank/đơn giá, cơ sở (BU), ca (SHIFT) =====
-// Mỗi bảng tìm cột theo TIÊU ĐỀ dòng 1 → chèn/dời cột không làm vỡ code.
-
-/** Bảng LOẠI TRỰC | Mô tả | Mức hưởng | Note → quy tắc tính cho từng loại */
 function typeRules_(s) {
   const c = colByHeader_(s, 'LOẠI TRỰC') || 7;
   const m = {};
@@ -9,14 +5,14 @@ function typeRules_(s) {
   dataRows_(s, c, 4).forEach(r => {
     const t = String(r[0] || '').trim();
     const v = Number(r[2]);
-    if (!t || !(v > 0) || /cancel/i.test(String(r[3] || ''))) return;
+    if (!t || !(v > 0) || /cancel|confirmed/i.test(String(r[3] || ''))) return;
     if (!m[t]) {
       m[t] = { flat: 0, pct: false, frac: 0 };
       order.push(t);
     }
-    if (v > 100) m[t].flat = Math.max(m[t].flat, v);   // tiền cố định (FIXED 80.000)
-    else if (v > 1) m[t].pct = true;                    // phần trăm (100, 75)
-    else m[t].frac = v;                                 // hệ số (LEC 1.0, TA 0.75)
+    if (v > 100) m[t].flat = Math.max(m[t].flat, v);
+    else if (v > 1) m[t].pct = true;
+    else m[t].frac = v;
   });
   return order.map(t => Object.assign({ type: t }, m[t]));
 }
@@ -51,10 +47,6 @@ function getBus() {
     .map(r => ({ bu: String(r[0]).trim(), name: String(r[1] || '').trim(), lane: String(r[2] || '').trim() }));
 }
 
-/**
- * Cột SHIFT trong sheet đang chứa khoảng giờ ("09:00-10:00"), còn cột TIME chứa SỐ GIỜ (1, 2, 3).
- * → lấy khoảng giờ từ SHIFT; nếu SHIFT không phải khoảng giờ thì thử TIME. `hours` là số giờ khai báo (nếu có).
- */
 function getShifts() {
   const s = ss_().getSheetByName(S_RANK);
   const cs = colByHeader_(s, 'SHIFT');

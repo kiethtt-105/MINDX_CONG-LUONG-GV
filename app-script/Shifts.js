@@ -1,13 +1,13 @@
-// ===== Ca trực: đọc / ghi 1 sheet duy nhất (CONG_LUONG) cho mọi tháng, mọi năm =====
-
 function dataSheet_() {
   let s = ss_().getSheetByName(S_DATA);
   const isNew = !s;
   if (isNew) s = ss_().insertSheet(S_DATA, 0);
+  if (s.getMaxColumns() < NCOL) s.insertColumnsAfter(s.getMaxColumns(), NCOL - s.getMaxColumns());
   const head = s.getRange(1, 1, 1, NCOL).getValues()[0];
-  HEAD.forEach((h, i) => {   // bổ sung tiêu đề còn thiếu mà không đụng tiêu đề đã có
+  HEAD.forEach((h, i) => {
     if (!String(head[i]).trim()) s.getRange(1, i + 1).setValue(h).setFontWeight('bold');
   });
+  if (/^(cancel|confirmed)$/i.test(String(head[COL.STATUS - 1]).trim())) s.getRange(1, COL.STATUS).setValue('STATUS');
   if (isNew) formatDataSheet_(s);
   return s;
 }
@@ -19,27 +19,29 @@ function formatDataSheet_(s) {
   s.getRange(2, COL.DATE, rows, 1).setNumberFormat('dd/MM/yyyy');
   s.getRange(2, COL.SALARY, rows, 1).setNumberFormat('#,##0');
   const rk = ss_().getSheetByName(S_RANK);
-  [[COL.TYPE, 'LOẠI TRỰC'], [COL.BU, 'BU']].forEach(([col, name]) => {   // ô chọn loại trực / cơ sở lấy từ RANK_LUONG
+  [[COL.TYPE, 'LOẠI TRỰC'], [COL.BU, 'BU']].forEach(([col, name]) => {
     const c = colByHeader_(rk, name);
     if (!c) return;
     const dv = SpreadsheetApp.newDataValidation().requireValueInRange(rk.getRange(2, c, rk.getMaxRows() - 1, 1), true).setAllowInvalid(true).build();
     s.getRange(2, col, rows, 1).setDataValidation(dv);
   });
-  if (!s.getFilter()) s.getRange(1, 1, s.getMaxRows(), NCOL).createFilter();   // bộ lọc sẵn để lọc theo THÁNG
+  s.getRange(2, COL.CHECK, rows, 1).insertCheckboxes();
+  s.getRange(2, COL.STATUS, rows, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(['APPROVED', 'CONFIRMED'], true).setAllowInvalid(true).build());
+  const f = s.getFilter();
+  if (f && f.getRange().getNumColumns() < NCOL) f.remove();
+  if (!s.getFilter()) s.getRange(1, 1, s.getMaxRows(), NCOL).createFilter();
 }
 
-/** Dòng cần tự điền CODE (đã có DATE mà chưa có CODE) hoặc THÁNG (trống / lệch với DATE) */
 function needFill_(r) {
   const iso = dstr_(r[COL.DATE - 1]);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return false;
   return !String(r[COL.CODE - 1]).trim() || String(r[COL.MONTH - 1]).trim() !== monthLabel_(iso);
 }
 
-/** Tự cấp CODE + điền THÁNG cho các dòng first..last bằng 2 lần ghi (không ghi từng ô) */
 function fillBlanks_(s, first, last) {
   const n = last - first + 1;
   if (n < 1) return;
-  const v = s.getRange(first, 1, n, COL.MONTH).getValues();   // CODE, DATE, THÁNG
+  const v = s.getRange(first, 1, n, COL.MONTH).getValues();
   const codes = [], months = [];
   let dirty = false;
   v.forEach(r => {
@@ -57,7 +59,6 @@ function fillBlanks_(s, first, last) {
   s.getRange(first, COL.MONTH, n, 1).setNumberFormat('@').setValues(months);
 }
 
-/** Đọc cột CODE MỘT lần → { [id]: { s, row } } */
 function indexIds_() {
   const s = dataSheet_();
   const m = {};
@@ -68,7 +69,6 @@ function indexIds_() {
   return m;
 }
 
-/** Dòng trống đầu tiên sau dòng cuối có CODE hoặc DATE (getLastRow bị sai nếu có định dạng/validation) */
 function nextRow_(s) {
   const v = dataRows_(s, 1, 2);
   for (let i = v.length - 1; i >= 0; i--) {
@@ -77,11 +77,22 @@ function nextRow_(s) {
   return 2;
 }
 
+const isFixed_ = t => /fixed|cố định/i.test(String(t || ''));
+
+function statusOf_(type, v) {
+  if (!isFixed_(type)) return '';
+  return /cancel|confirmed/i.test(String(v == null ? '' : v)) ? 'CONFIRMED' : 'APPROVED';
+}
+
+function isChecked_(v) {
+  return v === true || /^(true|x|✓)$/i.test(String(v == null ? '' : v).trim());
+}
+
 function listShifts(b) {
   const y = String(b.year || '').trim();
   const s = dataSheet_();
   let rows = dataRows_(s, 1, NCOL);
-  if (rows.some(needFill_)) {   // nhập tay / paste mà chưa có CODE hoặc THÁNG → điền rồi đọc lại, nếu không ca sẽ "mất" trên app
+  if (rows.some(needFill_)) {
     locked_(() => fillBlanks_(s, 2, s.getLastRow()));
     rows = dataRows_(s, 1, NCOL);
   }
@@ -105,7 +116,8 @@ function listShifts(b) {
       pct: (r[COL.PCT - 1] === '' || r[COL.PCT - 1] == null) ? '' : Number(r[COL.PCT - 1]),
       note: String(r[COL.NOTE - 1] || ''),
       students: Number(r[COL.STUDENTS - 1]) || 0,
-      cancel: /cancel/i.test(String(r[COL.CANCEL - 1] || ''))
+      status: statusOf_(r[COL.TYPE - 1], r[COL.STATUS - 1]),
+      check: isChecked_(r[COL.CHECK - 1])
     });
   });
   return out;
@@ -132,7 +144,8 @@ function rowVals_(r, id) {
     (r.pct === '' || r.pct == null) ? '' : Number(r.pct),
     r.note || '',
     Number(r.students) || 0,
-    r.cancel ? 'CANCEL' : ''
+    statusOf_(r.type, r.status),
+    r.check === true
   ];
 }
 
@@ -146,25 +159,18 @@ function colFmts_() {
   });
 }
 
-/** Ghi nhiều dòng liên tiếp từ dòng `at` bằng 1 lần setValues */
 function writeRows_(s, at, items) {
   const need = at + items.length - 1 - s.getMaxRows();
   if (need > 0) s.insertRowsAfter(s.getMaxRows(), need);
   const range = s.getRange(at, 1, items.length, NCOL);
-  range.setNumberFormats(items.map(colFmts_));   // đặt format TRƯỚC khi ghi để text không bị ép kiểu
+  range.setNumberFormats(items.map(colFmts_));
   range.setValues(items);
 }
 
-/** Xóa các dòng { s, row } — từ dưới lên để số dòng không bị lệch */
 function deleteRows_(list) {
   list.slice().sort((a, b) => b.row - a.row).forEach(f => f.s.deleteRow(f.row));
 }
 
-/**
- * Thêm / sửa 1 hoặc nhiều ca trong MỘT lần khóa:
- *  - row có id đang tồn tại → sửa tại chỗ (đổi ngày sang tháng khác cũng chỉ là sửa dòng, THÁNG tự cập nhật)
- *  - row không id (hoặc id chưa có) → thêm mới, các ca mới được ghi liền nhau bằng 1 lần setValues
- */
 function saveShifts(b) {
   const rows = Array.isArray(b.rows) ? b.rows : [];
   if (!rows.length) throw new Error('Thiếu dữ liệu ca');
@@ -196,5 +202,37 @@ function removeShifts(b) {
     const hit = ids.map(id => index[id]).filter(Boolean);
     deleteRows_(hit);
     return { removed: hit.length };
+  });
+}
+
+function checkShifts(b) {
+  const ids = (Array.isArray(b.ids) ? b.ids : []).map(x => String(x).trim()).filter(Boolean);
+  if (!ids.length) throw new Error('Thiếu id ca');
+  const val = b.value !== false;
+  return locked_(() => {
+    const s = dataSheet_();
+    const index = indexIds_();
+    const rng = s.getRange(2, COL.CHECK, s.getMaxRows() - 1, 1);
+    const v = rng.getValues();
+    let n = 0;
+    ids.forEach(id => {
+      const f = index[id];
+      if (f && f.row - 2 < v.length) { v[f.row - 2][0] = val; n++; }
+    });
+    rng.setValues(v);
+    return { checked: n };
+  });
+}
+
+function normalizeStatus_() {
+  return locked_(() => {
+    const s = dataSheet_();
+    const n = s.getLastRow() - 1;
+    if (n < 1) return 0;
+    const types = s.getRange(2, COL.TYPE, n, 1).getValues();
+    const rng = s.getRange(2, COL.STATUS, n, 1);
+    const v = rng.getValues();
+    rng.setValues(v.map((r, i) => [statusOf_(types[i][0], r[0])]));
+    return n;
   });
 }

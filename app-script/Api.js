@@ -1,17 +1,16 @@
-// ===== Router duy nhất. Muốn thêm action: viết hàm ở file tương ứng rồi khai báo vào actions_() =====
 function actions_() {
   return {
     bootstrap: bootstrap_,
     catalog: catalog_,
     list: listShifts,
-    save: saveShifts,       // { rows: [...] }  thêm/sửa 1 hoặc nhiều ca
-    remove: removeShifts,   // { ids: [...] }   xóa 1 hoặc nhiều ca
+    save: saveShifts,
+    remove: removeShifts,
+    check: checkShifts,
     getConfig: getConfig,
     saveConfig: saveConfig
   };
 }
 
-/** 1 lần đọc cho toàn bộ màn hình (thay 5 request) */
 function bootstrap_(b) {
   return {
     rows: listShifts(b),
@@ -23,7 +22,7 @@ function bootstrap_(b) {
 }
 
 function catalog_() {
-  return {   // nút "Tải lại Rank & Cơ sở" → luôn đọc mới và làm mới cache
+  return {
     ranks: cached_('ranks', getRanks, true),
     bus: cached_('bus', getBus, true),
     shifts: cached_('shifts', getShifts, true)

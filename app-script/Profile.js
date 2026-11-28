@@ -1,4 +1,3 @@
-// ===== Hồ sơ giáo viên: sheet CAU_HINH (KEY | VALUE) =====
 function getConfig() {
   const s = ss_().getSheetByName(S_CFG);
   const o = {};
@@ -19,7 +18,7 @@ function saveConfig(b) {
       s = ss_().insertSheet(S_CFG);
       s.getRange(1, 1, 1, 2).setValues([['KEY', 'VALUE']]).setFontWeight('bold');
     }
-    // Gộp với cấu hình cũ: key client không gửi sẽ không bị xóa; chỉ nhận key nằm trong CFG_KEYS
+
     const incoming = b.config || {};
     const merged = getConfig();
     CFG_KEYS.forEach(k => { if (k in incoming) merged[k] = String(incoming[k] == null ? '' : incoming[k]); });
