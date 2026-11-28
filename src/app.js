@@ -20,6 +20,7 @@ const PAY = {
 };
 // Mốc "trước đó": dùng khi hồ sơ cũ chỉ có 1 rank (chưa có lịch sử) → giữ rank đó cho mọi ca trước ngày nâng rank
 const SEED_FROM = '2000-01-01';
+const SAL_IDLE_MS = 2 * 60 * 1000;   // tự ẩn lương sau 2 phút không thao tác
 
 const $ = id => document.getElementById(id);
 const on = (id, ev, fn) => { $(id)['on' + ev] = fn; };
@@ -47,13 +48,36 @@ const addDays = (iso, n) => {
 const hue = t => [...String(t || '')].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7);   // mỗi loại trực 1 màu cố định
 const safeUrl = u => (/^https?:\/\//i.test(u || '') ? u : '');
 
-const toast = m => {
+// Toast. opts: { label, onAction, onEnd, ms } — có label thì hiện nút (vd "Hoàn tác").
+// onEnd chạy khi toast hết giờ HOẶC bị toast khác thay thế (trừ khi đã bấm nút) → dùng để "chốt" thao tác chờ hoàn tác.
+let tPend = null;
+function toast(m, o = {}) {
   const t = $('toast');
-  t.textContent = m;
-  t.classList.add('on');
   clearTimeout(toast.h);
-  toast.h = setTimeout(() => t.classList.remove('on'), 2600);
-};
+  if (tPend) { const p = tPend; tPend = null; p(); }
+  t.textContent = m;
+  if (o.label) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'toast-act';
+    b.textContent = o.label;
+    b.onclick = () => {
+      if (!tPend) return;
+      tPend = null;
+      clearTimeout(toast.h);
+      t.classList.remove('on', 'act');
+      if (o.onAction) o.onAction();
+    };
+    t.appendChild(b);
+  }
+  t.classList.toggle('act', !!o.label);
+  t.classList.add('on');
+  tPend = o.onEnd || (o.label ? () => {} : null);
+  toast.h = setTimeout(() => {
+    t.classList.remove('on', 'act');
+    if (tPend) { const p = tPend; tPend = null; p(); }
+  }, o.ms || 2600);
+}
 
 // ===== State =====
 let store = {};                       // { [năm]: rows[] } — mỗi năm tải 1 lần, dùng chung cho tab Tháng / Khoảng ngày / Năm
@@ -64,7 +88,7 @@ const DOW_PILLS = [[1, 'T2'], [2, 'T3'], [3, 'T4'], [4, 'T5'], [5, 'T6'], [6, 'T
 const MAX_REPEAT = 120;
 let repeatDows = new Set(), dowAuto = true;
 let view = ({ cards: 'cards', table: 'table' })[localStorage.getItem('gv_view')] || (innerWidth < 700 ? 'cards' : 'table');   // mặc định: bảng (điện thoại: thẻ)
-const flt = { types: new Set(), bus: new Set(), q: '' };
+const flt = { types: new Set(), bus: new Set(), quick: new Set(), q: '' };
 let fopen = false;   // bộ lọc chỉ hiện khi bấm nút "Lọc"
 let year = new Date().getFullYear();
 let month = year + '-' + pad(new Date().getMonth() + 1);
@@ -113,7 +137,21 @@ function ping() {
   lastPing = Date.now();
   Api.session().catch(() => {});
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) ping(); });
+
+// Lương tự ẩn: khi chuyển tab / khóa màn hình, hoặc 2 phút không thao tác
+let idleT = 0;
+function hideSal() {
+  clearTimeout(idleT);
+  if (!showSal) return;
+  showSal = false;
+  if (!$('app').hidden) renderAll();
+}
+function bumpIdle() {
+  clearTimeout(idleT);
+  if (showSal) idleT = setTimeout(hideSal, SAL_IDLE_MS);
+}
+['pointerdown', 'keydown'].forEach(ev => document.addEventListener(ev, bumpIdle, { passive: true }));
+document.addEventListener('visibilitychange', () => { if (document.hidden) hideSal(); else ping(); });
 window.addEventListener('offline', () => setSync('off'));
 window.addEventListener('online', () => { ping(); if (!$('app').hidden) loadAll(); });
 
@@ -329,8 +367,10 @@ function updateSalaryPreview() {
   $('fSt').textContent = 'ST: ' + fmtSt(stOf(r.start, r.end)) + ' giờ';
   const rk = r.date ? rankAt(r.date) : '';
   $('fRankInfo').textContent = rk ? 'Rank ' + rk + ' · ' + fmtFull(r.date) : 'Chưa có rank';
+  const badTime = r.start && r.end && r.end <= r.start;
   const clash = r.date && r.start && r.end ? allRows().find(x => x.id !== editId && x.date === r.date && !x.cancel && x.start && x.end && x.start < r.end && r.start < x.end) : null;
-  $('fClash').textContent = clash ? '⚠ Trùng giờ với ca ' + clash.start + '-' + clash.end + (clash.bu ? ' (' + clash.bu + ')' : '') : '';
+  $('fClash').textContent = badTime ? '⚠ Giờ kết thúc phải sau giờ bắt đầu'
+    : clash ? '⚠ Trùng giờ với ca ' + clash.start + '-' + clash.end + (clash.bu ? ' (' + clash.bu + ')' : '') : '';
   updateRepeatUI();
 }
 
@@ -414,22 +454,63 @@ const baseRows = () => {
   if (scope === 'year') return all.filter(r => r.date.startsWith(String(year)));
   return all.filter(r => r.date >= range.from && r.date <= range.to);
 };
-const filterCount = () => flt.types.size + flt.bus.size + (flt.q.trim() ? 1 : 0);
+const filterCount = () => flt.types.size + flt.bus.size + flt.quick.size + (flt.q.trim() ? 1 : 0);
+
+// Lọc nhanh: các lỗi hay gặp khi recheck công
+const QF = [['nolms', 'Thiếu link LMS'], ['cancel', 'Đã cancel'], ['zero', 'Lương = 0'], ['clash', 'Trùng giờ']];
+
+function clashIds(list) {
+  const byDay = {}, out = new Set();
+  list.forEach(r => { if (!r.cancel && r.start && r.end) (byDay[r.date] = byDay[r.date] || []).push(r); });
+  Object.values(byDay).forEach(g => {
+    for (let i = 0; i < g.length; i++) {
+      for (let j = i + 1; j < g.length; j++) {
+        if (g[i].start < g[j].end && g[j].start < g[i].end) { out.add(g[i].id); out.add(g[j].id); }
+      }
+    }
+  });
+  return out;
+}
+
+function qfTests(list) {
+  const cl = clashIds(list);
+  return {
+    nolms: r => !r.cancel && !safeUrl(r.link),
+    cancel: r => !!r.cancel,
+    zero: r => !r.salary,
+    clash: r => cl.has(r.id)
+  };
+}
 
 function applyFilter(list) {
   const q = flt.q.trim().toLowerCase();
+  const t = flt.quick.size ? qfTests(list) : null;
   return list.filter(r =>
     (!flt.types.size || flt.types.has(r.type)) &&
     (!flt.bus.size || flt.bus.has(r.bu)) &&
+    (!t || [...flt.quick].every(k => t[k](r))) &&
     (!q || [r.id, r.note, r.link, r.shift, r.bu, r.type].some(v => String(v || '').toLowerCase().includes(q)))
   );
 }
+
+const visibleList = () => applyFilter(baseRows()).sort((a, b) => a.date.localeCompare(b.date) || (a.start || '').localeCompare(b.start || ''));
 
 function updateBadges() {
   const n = filterCount(), b = $('fBtn'), bd = b.querySelector('.badge');
   b.setAttribute('aria-pressed', fopen);
   bd.hidden = !n;
   bd.textContent = n;
+}
+
+function renderQuickBar() {
+  const box = $('qfBar');
+  box.hidden = scope === 'year';
+  if (box.hidden) return;
+  const base = baseRows(), t = qfTests(base);
+  box.innerHTML = QF.map(([k, l]) => {
+    const n = base.filter(t[k]).length;
+    return `<button type="button" class="chip${n ? '' : ' zero'}" data-qf="${k}" aria-pressed="${flt.quick.has(k)}">${l} (${n})</button>`;
+  }).join('');
 }
 
 function renderFilter() {
@@ -460,7 +541,11 @@ function renderHeader() {
 
 function renderScope() {
   document.body.classList.toggle('no-sal', !showSal);
-  document.querySelectorAll('[data-scope]').forEach(b => b.classList.toggle('on', b.dataset.scope === scope));
+  document.querySelectorAll('[data-scope]').forEach(b => {
+    const isOn = b.dataset.scope === scope;
+    b.classList.toggle('on', isOn);
+    b.setAttribute('aria-selected', isOn);
+  });
   $('monthCtl').hidden = scope !== 'month';
   $('rangeCtl').hidden = $('rPresets').hidden = scope !== 'range';
   $('yearCtl').hidden = $('yearBox').hidden = $('doneProg').hidden = scope !== 'year';
@@ -515,7 +600,7 @@ function rowCard(r) {
 }
 
 function renderList() {
-  const list = applyFilter(baseRows()).sort((a, b) => a.date.localeCompare(b.date) || (a.start || '').localeCompare(b.start || ''));
+  const list = visibleList();
   const st = list.reduce((s, r) => s + stOf(r.start, r.end), 0);
   const sal = list.reduce((s, r) => s + (r.salary || 0), 0);
 
@@ -651,6 +736,7 @@ function renderAll() {
   syncShifts();
   updateBadges();
   renderScope();
+  renderQuickBar();
   renderFilter();
   renderList();
   if (scope === 'year') renderYear();
@@ -714,6 +800,13 @@ function renderQuick() {
   $('quickChips').innerHTML = out.map((r, i) => `<button type="button" class="chip" data-qi="${i}">${esc(r.type)} · ${esc(r.bu)}${r.start ? ' · ' + esc(r.start) + '-' + esc(r.end) : ''}</button>`).join('');
 }
 
+// Cơ sở dùng gần nhất (nhớ trong máy) → mặc định khi thêm ca mới
+function lastBu() {
+  let v = '';
+  try { v = localStorage.getItem('gv_bu') || ''; } catch { /* bỏ qua */ }
+  return BUS.some(b => b.bu === v) ? v : (BUS[0]?.bu || '');
+}
+
 function openForm(id = null, preset = null) {
   syncTypes();
   syncBus();
@@ -724,7 +817,7 @@ function openForm(id = null, preset = null) {
   const r = preset || findRow(id) || {
     date: today.startsWith(month) ? today : month + '-01',
     type: TYPES[0] || '',
-    bu: BUS[0]?.bu || '',
+    bu: lastBu(),
     shift: '', start: '', end: '',
     cancel: false, students: 0, link: '', note: ''
   };
@@ -795,11 +888,11 @@ function repeatPlan() {
 }
 
 function updateRepeatUI() {
-  const on = $('fRepeat').checked && !editId;
-  $('repeatFields').hidden = !on;
+  const isOn = $('fRepeat').checked && !editId;
+  $('repeatFields').hidden = !isOn;
   const info = $('repeatInfo');
   info.classList.remove('warn-text');
-  if (!on) {
+  if (!isOn) {
     $('fSave').textContent = 'Lưu ca';
     return;
   }
@@ -838,6 +931,7 @@ async function saveForm() {
   if (!online() || !$('f').reportValidity()) return;
   if (!formType) return toast('Chọn loại trực');
   if (!cmbBu.getValue()) return toast('Chọn cơ sở');
+  if ($('fStart').value && $('fEnd').value && $('fEnd').value <= $('fStart').value) return toast('Giờ kết thúc phải sau giờ bắt đầu');
 
   const old = editId ? findRow(editId) : null;
   let rows;
@@ -875,6 +969,7 @@ async function saveForm() {
     rows.forEach((r, i) => { r.id = (res.ids || [])[i] || r.id; });
     if (old) dropLocal([old.id]);
     putLocal(rows);
+    try { localStorage.setItem('gv_bu', rows[0].bu); } catch { /* bỏ qua */ }
     $('dlg').close();
     if (scope === 'month') {
       month = rows[0].date.slice(0, 7);
@@ -891,21 +986,29 @@ async function saveForm() {
   }
 }
 
-async function delRow() {
+/** Xóa ca: ẩn ngay trên giao diện, chờ 5 giây cho phép "Hoàn tác" rồi mới xóa thật trên server */
+function delRow() {
   if (!online()) return;
-  const ok = await showConfirm('Bạn có chắc muốn xóa ca này?', 'Xóa ca');
-  if (!ok) return;
-  try {
-    const old = findRow(editId);
-    await Api.deleteShifts([editId]);
-    dropLocal([editId]);
-    $('dlg').close();
-    renderAll();
-    toast('Đã xóa ca');
-    if (old) reloadRows([yearOf(old)]);
-  } catch (e) {
-    if (e.code !== 'SESSION_EXPIRED') toast('Lỗi: ' + e.message);
-  }
+  const old = findRow(editId);
+  if (!old) return;
+  $('dlg').close();
+  dropLocal([old.id]);
+  renderAll();
+  toast('Đã xóa ca', {
+    label: 'Hoàn tác',
+    ms: 5000,
+    onAction: () => { putLocal([old]); renderAll(); toast('Đã khôi phục ca'); },
+    onEnd: async () => {
+      try {
+        await Api.deleteShifts([old.id]);
+        reloadRows([yearOf(old)]);
+      } catch (e) {
+        putLocal([old]);   // xóa thất bại → trả ca về
+        renderAll();
+        if (e.code !== 'SESSION_EXPIRED') toast('Lỗi xóa ca: ' + e.message);
+      }
+    }
+  });
 }
 
 // ===== Điều hướng tháng / năm / khoảng =====
@@ -950,6 +1053,55 @@ async function setRange(from, to) {
   range = { from, to };
   renderAll();
   if (await ensureYears(fy, ty)) renderAll();
+}
+
+/** Về "hiện tại" theo phạm vi đang xem */
+function goToday() {
+  if (scope === 'year') shiftYear(new Date().getFullYear() - year);
+  else if (scope === 'range') setRange(...presetRange('thisMonth'));
+  else goMonth(ymd(new Date()).slice(0, 7));
+}
+
+// ===== Xuất dữ liệu (đúng theo danh sách đang hiển thị, kể cả bộ lọc) =====
+function exportTable() {
+  const head = ['Ngày', 'Code', 'Loại trực', 'Cơ sở', 'Shift', 'Bắt đầu', 'Kết thúc', 'Giờ', 'Học viên', 'Cancel', 'Link LMS', 'Ghi chú'];
+  if (showSal) head.push('Lương');   // đang ẩn lương thì không xuất lương
+  const rows = visibleList().map(r => {
+    const a = [fmtFull(r.date), r.id, r.type, r.bu, r.shift, r.start, r.end, fmtSt(stOf(r.start, r.end)), r.students || 0, r.cancel ? 'CANCEL' : '', r.link, r.note];
+    if (showSal) a.push(r.salary || 0);
+    return a;
+  });
+  return [head, ...rows];
+}
+
+async function copyText(t) {
+  try {
+    await navigator.clipboard.writeText(t);
+    return true;
+  } catch {
+    const a = document.createElement('textarea');
+    a.value = t;
+    a.style.cssText = 'position:fixed;opacity:0';
+    document.body.appendChild(a);
+    a.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch { /* bỏ qua */ }
+    a.remove();
+    return ok;
+  }
+}
+
+function downloadCsv(data) {
+  // Dấu ";" + BOM: Excel bản tiếng Việt mở đúng cột & đúng tiếng Việt; Google Sheets tự nhận dạng
+  const cell = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  const csv = '\ufeff' + data.map(r => r.map(cell).join(';')).join('\r\n');
+  const name = 'cong-luong-' + (scope === 'month' ? month : scope === 'year' ? String(year) : range.from + '_' + range.to) + '.csv';
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
 
 // ===== Rank: áp dụng / xóa mốc =====
@@ -1035,16 +1187,16 @@ async function setScope(s) {
   if (await ensureYears(Number(a.slice(0, 4)), Number(b.slice(0, 4)))) renderAll();
 }
 
-async function toggleDone(on) {
+async function toggleDone(isOn) {
   if (!online()) return renderScope();
   const m = doneMap(), prev = cfg.checkDone;
-  on ? (m[month] = true) : delete m[month];
+  isOn ? (m[month] = true) : delete m[month];
   cfg.checkDone = JSON.stringify(m);
   saveCache();
   renderAll();
   try {
     await Api.saveProfile({ checkDone: cfg.checkDone });
-    toast(on ? 'Đã xác nhận check xong tháng ' + Number(month.slice(5)) : 'Đã bỏ xác nhận');
+    toast(isOn ? 'Đã xác nhận check xong tháng ' + Number(month.slice(5)) : 'Đã bỏ xác nhận');
   } catch (e) {
     cfg.checkDone = prev;
     renderAll();
@@ -1111,8 +1263,8 @@ function askPin() {
   });
 }
 on('salBtn', 'click', async () => {
-  if (showSal) { showSal = false; return renderAll(); }
-  if (sessionStorage.getItem(SAL_OK) || await askPin()) { showSal = true; renderAll(); }
+  if (showSal) { hideSal(); return; }
+  if (sessionStorage.getItem(SAL_OK) || await askPin()) { showSal = true; bumpIdle(); renderAll(); }
 });
 on('fBtn', 'click', () => { fopen = !fopen; updateBadges(); renderFilter(); });
 $('filter').addEventListener('click', e => {
@@ -1121,18 +1273,48 @@ $('filter').addEventListener('click', e => {
     const set = c.dataset.k === 't' ? flt.types : flt.bus;
     set.has(c.dataset.v) ? set.delete(c.dataset.v) : set.add(c.dataset.v);
   } else if (e.target.closest('[data-clear]')) {
-    flt.types.clear(); flt.bus.clear(); flt.q = '';
+    flt.types.clear(); flt.bus.clear(); flt.quick.clear(); flt.q = '';
   } else return;
-  updateBadges(); renderFilter(); renderList();
+  updateBadges(); renderQuickBar(); renderFilter(); renderList();
 });
 $('filter').addEventListener('input', e => {
   if (!e.target.matches('[data-q]')) return;
   flt.q = e.target.value;
   updateBadges(); renderList();
 });
+$('qfBar').onclick = e => {
+  const c = e.target.closest('[data-qf]');
+  if (!c) return;
+  const k = c.dataset.qf;
+  flt.quick.has(k) ? flt.quick.delete(k) : flt.quick.add(k);
+  updateBadges(); renderQuickBar(); renderList();
+};
+
+// Menu Xuất
+on('exBtn', 'click', () => { $('exMenu').hidden = !$('exMenu').hidden; });
+document.addEventListener('click', e => { if (!e.target.closest('.ex-wrap')) $('exMenu').hidden = true; });
+$('exMenu').onclick = async e => {
+  const b = e.target.closest('[data-ex]');
+  if (!b) return;
+  $('exMenu').hidden = true;
+  if (b.dataset.ex === 'print') return window.print();
+  const data = exportTable();
+  if (data.length < 2) return toast('Không có ca nào để xuất');
+  if (b.dataset.ex === 'csv') {
+    downloadCsv(data);
+    toast('Đã tải file CSV (' + (data.length - 1) + ' ca)');
+  } else {
+    const tsv = data.map(r => r.map(c => String(c ?? '').replace(/[\t\r\n]+/g, ' ')).join('\t')).join('\n');
+    toast((await copyText(tsv)) ? 'Đã sao chép ' + (data.length - 1) + ' ca — dán vào Sheet/Excel' : 'Không sao chép được');
+  }
+};
+// In: luôn in dạng bảng, kể cả khi đang xem dạng thẻ
+window.addEventListener('beforeprint', () => { if (scope !== 'year') { $('tWrap').hidden = false; $('tCards').hidden = true; } });
+window.addEventListener('afterprint', () => renderList());
 
 on('mPrev', 'click', () => shiftMonth(-1));
 on('mNext', 'click', () => shiftMonth(1));
+on('mToday', 'click', goToday);
 on('mPick', 'change', e => e.target.value && goMonth(e.target.value));
 on('yPrev', 'click', () => shiftYear(-1));
 on('yNext', 'click', () => shiftYear(1));
@@ -1249,6 +1431,17 @@ on('logout', 'click', async () => {
   sessionStorage.removeItem('gv_sal_ok');
   clearCache();
   showLogin();
+});
+
+// Phím tắt: N = thêm ca · T = về hiện tại · ← → = đổi tháng (chỉ khi không gõ chữ / không mở hộp thoại)
+document.addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey || $('app').hidden || document.querySelector('dialog[open]')) return;
+  if (e.target.closest && e.target.closest('input,textarea,select,[contenteditable]')) return;
+  const k = e.key.toLowerCase();
+  if (k === 'n') { e.preventDefault(); openForm(); }
+  else if (k === 't') goToday();
+  else if (scope === 'month' && e.key === 'ArrowLeft') shiftMonth(-1);
+  else if (scope === 'month' && e.key === 'ArrowRight') shiftMonth(1);
 });
 
 // ===== Init =====

@@ -4,7 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Công Lương Giáo Viên</title>
-  <meta name="theme-color" content="#5b6cff" />
+  <meta name="theme-color" content="#5b6cff" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0c1122" media="(prefers-color-scheme: dark)" />
+  <meta name="color-scheme" content="light dark" />
   <meta name="apple-mobile-web-app-title" content="Công Lương Giáo Viên" />
   <meta name="application-name" content="Công Lương Giáo Viên" />
   <link rel="manifest" href="manifest.json" />
@@ -43,8 +45,8 @@
     </header>
 
     <div class="bar">
-      <div class="seg" id="scopeSeg"><button data-scope="month">Tháng</button><button data-scope="range">Khoảng ngày</button><button data-scope="year">Năm</button></div>
-      <div class="ctl" id="monthCtl"><button class="btn-icon" id="mPrev" aria-label="Tháng trước">‹</button><input type="month" id="mPick" /><button class="btn-icon" id="mNext" aria-label="Tháng sau">›</button></div>
+      <div class="seg" id="scopeSeg" role="tablist" aria-label="Phạm vi xem"><button role="tab" data-scope="month">Tháng</button><button role="tab" data-scope="range">Khoảng ngày</button><button role="tab" data-scope="year">Năm</button></div>
+      <div class="ctl" id="monthCtl"><button class="btn-icon" id="mPrev" aria-label="Tháng trước">‹</button><input type="month" id="mPick" /><button class="btn-icon" id="mNext" aria-label="Tháng sau">›</button><button class="btn-sm" id="mToday" type="button" title="Về tháng hiện tại (phím T)">Hôm nay</button></div>
       <div class="ctl" id="rangeCtl" hidden><div class="range-pick"><label>Từ <input type="date" id="rFrom"></label><span>→</span><label>Đến <input type="date" id="rTo"></label></div></div>
       <div class="ctl" id="yearCtl" hidden><button class="btn-icon" id="yPrev" aria-label="Năm trước">‹</button><strong id="yLbl"></strong><button class="btn-icon" id="yNext" aria-label="Năm sau">›</button></div>
     </div>
@@ -67,8 +69,17 @@
       <div class="seg view-toggle"><button type="button" data-view="table">▤ Bảng</button><button type="button" data-view="cards">▦ Thẻ</button></div>
       <button class="btn" id="salBtn" type="button">Xem lương</button>
       <button class="btn" id="fBtn" aria-pressed="false">Lọc <span class="badge" hidden>0</span></button>
+      <div class="ex-wrap">
+        <button class="btn" id="exBtn" type="button" aria-haspopup="true">⇩ Xuất</button>
+        <div class="ex-menu" id="exMenu" hidden>
+          <button type="button" data-ex="copy">Sao chép (dán vào Sheet)</button>
+          <button type="button" data-ex="csv">Tải file CSV</button>
+          <button type="button" data-ex="print">In / lưu PDF</button>
+        </div>
+      </div>
       <button class="btn primary" id="add">+ Thêm ca</button>
     </div>
+    <div class="qf" id="qfBar" aria-label="Lọc nhanh"></div>
     <div class="filter-panel" id="filter" hidden></div>
 
     <div class="done-prog" id="doneProg" hidden></div>
@@ -249,7 +260,7 @@
     </form>
   </dialog>
 
-  <div id="toast"></div>
+  <div id="toast" role="status" aria-live="polite"></div>
   <script src="api-client.js"></script>
   <script src="app.js"></script>
 </body>
