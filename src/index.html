@@ -7,6 +7,7 @@
   <meta name="theme-color" content="#5b6cff" media="(prefers-color-scheme: light)" />
   <meta name="theme-color" content="#0c1122" media="(prefers-color-scheme: dark)" />
   <meta name="color-scheme" content="light dark" />
+  <script>try{var t=localStorage.getItem('gv_theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
   <meta name="apple-mobile-web-app-title" content="Công Lương Giáo Viên" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="application-name" content="Công Lương Giáo Viên" />
@@ -50,6 +51,7 @@
       </div>
       <div class="top-actions">
         <span class="sync" id="sync" data-s="ok" title="Đã đồng bộ"></span>
+        <button class="btn-icon" id="btnTheme" type="button" title="Giao diện" aria-label="Giao diện"></button>
         <button class="btn-icon" id="btnProfile" title="Hồ sơ (P)" aria-label="Hồ sơ"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg></button>
         <button class="btn-icon" id="refresh" title="Làm mới (R)" aria-label="Làm mới"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button>
         <button class="btn-icon" id="logout" title="Đăng xuất" aria-label="Đăng xuất"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H5v16h4M16 8l4 4-4 4M20 12H9"/></svg></button>
@@ -58,7 +60,7 @@
 
     <div class="bar">
       <div class="seg" id="scopeSeg" role="tablist" aria-label="Phạm vi xem"><button role="tab" data-scope="month">Tháng</button><button role="tab" data-scope="range">Khoảng ngày</button><button role="tab" data-scope="year">Năm</button></div>
-      <div class="ctl" id="monthCtl"><button class="btn-icon" id="mPrev" aria-label="Tháng trước">‹</button><div id="mPick"></div><button class="btn-icon" id="mNext" aria-label="Tháng sau">›</button><button class="btn-sm" id="mToday" type="button" title="Về tháng hiện tại (T)">Hôm nay</button></div>
+      <div class="ctl" id="monthCtl"><button class="btn-icon" id="mPrev" aria-label="Tháng trước">‹</button><div id="mPick"></div><button class="btn-icon" id="mNext" aria-label="Tháng sau">›</button><button class="btn-sm" id="mToday" type="button" title="Về tháng hiện tại (T)">Hôm nay</button><button class="btn-sm" id="mRange" type="button">Khoảng ngày</button></div>
       <div class="ctl" id="rangeCtl" hidden><div class="range-pick"><div id="rFrom"></div><span>→</span><div id="rTo"></div></div></div>
       <div class="ctl" id="yearCtl" hidden><button class="btn-icon" id="yPrev" aria-label="Năm trước">‹</button><strong id="yLbl"></strong><button class="btn-icon" id="yNext" aria-label="Năm sau">›</button></div>
     </div>
@@ -97,7 +99,7 @@
 
     <div class="split" id="split">
       <main class="main">
-        <div class="table-wrap" id="yearBox" hidden><table class="data"><thead><tr><th>Tháng</th><th class="n">Số ca</th><th class="n">Giờ</th><th class="n sal">Lương</th><th class="n">Check</th><th></th></tr></thead><tbody id="yBody"></tbody></table></div>
+        <section class="ychart" id="yearBox" hidden aria-label="Biểu đồ theo tháng"><div class="yc-head"><h3 id="ycTitle"></h3><strong id="ycTotal"></strong></div><div class="yc-plot" id="ycPlot"></div><p class="yc-hint" id="ycHint" hidden>Đang ẩn lương nên biểu đồ hiển thị số giờ. Bấm biểu tượng con mắt ở ô "Tổng lương" để xem lương.</p></section>
         <div class="table-wrap" id="tWrap"><table class="data"><thead><tr><th class="c-sel"><label class="ck"><input type="checkbox" id="selAll"><i></i></label></th><th class="col-code">Code</th><th>Ngày</th><th>Loại trực</th><th>Cơ sở</th><th>Shift</th><th>Time</th><th class="n sal">Lương</th><th>Link LMS</th><th class="n col-pct">%</th><th>Ghi chú</th><th class="n col-hv">HV</th><th>Cancel</th><th class="c-chk">Check</th></tr></thead><tbody id="tBody"></tbody><tfoot id="tFoot"></tfoot></table></div>
         <div class="cards" id="tCards" hidden></div>
         <div class="cal" id="calBox" hidden></div>
@@ -108,6 +110,7 @@
         <div id="upList"></div>
       </aside>
     </div>
+    <nav class="bnav" id="bnav" aria-label="Điều hướng"><button type="button" data-nav="work"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="3"/><path d="M9 8h6M9 12h6M9 16h4"/></svg><span>Công</span></button><button type="button" data-nav="cal"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span>Lịch</span></button><button type="button" data-nav="year"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V11M10 20V4M16 20v-7M2 20h20"/></svg><span>Năm</span></button><button type="button" data-nav="profile"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg><span>Hồ sơ</span></button></nav>
   </div>
 
   <div class="selbar" id="selBar" hidden>
@@ -153,6 +156,7 @@
         <h2 id="dTitle">Thêm ca</h2>
         <button type="button" class="btn-close" id="fClose" aria-label="Đóng">×</button>
       </div>
+      <div class="sal-strip"><span class="ss-l">Lương dự kiến</span><strong id="fSalaryPreview" class="salary-preview"></strong><span id="fRankInfo" class="rank-info"></span></div>
       <div class="modal-body form-cols">
         <section class="col">
           <div class="field" id="quickBox" hidden><span class="flabel">Dùng lại ca gần đây</span><div class="chips" id="quickChips"></div></div>
@@ -205,8 +209,6 @@
       <div class="modal-foot">
         <div class="st-info">
           <span id="fSt">ST: 0,00 giờ</span>
-          <span id="fSalaryPreview" class="salary-preview"></span>
-          <span id="fRankInfo" class="rank-info"></span>
           <span id="fClash" class="clash"></span>
         </div>
         <div class="actions">

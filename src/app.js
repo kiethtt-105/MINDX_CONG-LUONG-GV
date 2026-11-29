@@ -55,6 +55,7 @@ const byDateDesc = (a, b) => b.date.localeCompare(a.date) || (a.start || '').loc
 let rows = [], ranks = [], cfg = {}, BUS = [], TYPES = [], shifts = [];
 let scope = localStorage.getItem('gv_scope') || 'month';
 let view = VIEWS.includes(localStorage.getItem('gv_view')) ? localStorage.getItem('gv_view') : (innerWidth < 700 ? 'cards' : 'table');
+let lastListView = view !== 'cal' ? view : (innerWidth < 700 ? 'cards' : 'table');
 let editId = null, formType = '', showSal = false, fopen = false;
 let year = new Date().getFullYear(), month = ymOf(new Date()), range = { from: '', to: '' };
 let repeatDows = new Set(), dowAuto = true, quick = [], queue = [], flushing = false;
@@ -79,7 +80,7 @@ const findRow = id => rows.find(r => r.id === id);
 const yearOf = r => Number(r.date.slice(0, 4));
 
 const cmbBu = Combo($('fBu'), { placeholder: 'Chọn cơ sở', searchable: true });
-const cmbShift = Combo($('fShift'), { placeholder: 'Chọn ca', onChange: () => onShiftChange() });
+const cmbShift = ShiftPills($('fShift'), () => onShiftChange());
 const cmbRank = Combo($('cfgRank'), { placeholder: 'Chọn rank', searchable: true });
 const pkDate = Pick($('fDate'), { mode: 'date' });
 const pkStart = Pick($('fStart'), { mode: 'time' });
@@ -90,6 +91,32 @@ const pkMonth = Pick($('mPick'), { mode: 'month' });
 const pkFrom = Pick($('rFrom'), { mode: 'date' });
 const pkTo = Pick($('rTo'), { mode: 'date' });
 const pkRk = Pick($('rkFrom'), { mode: 'date' });
+
+function ShiftPills(el, onChange) {
+  let opts = [], val = '', shown = [];
+  el.classList.add('pills');
+  const paint = () => {
+    shown = val && !opts.some(o => o.value === val) ? [...opts, { value: val, label: val }] : opts;
+    el.innerHTML = shown.length
+      ? shown.map((o, i) => `<button type="button" class="pill${o.value === val ? ' on' : ''}" data-i="${i}" aria-pressed="${o.value === val}">${esc(o.label)}${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</button>`).join('')
+      : '<em class="dash">Chưa có ca nào trong bảng</em>';
+  };
+  el.onclick = e => {
+    const b = e.target.closest('[data-i]');
+    if (!b) return;
+    const o = shown[Number(b.dataset.i)];
+    if (!o) return;
+    val = val === o.value ? '' : o.value;
+    paint();
+    onChange(val);
+  };
+  paint();
+  return {
+    setOptions(o) { opts = o.filter(x => x.value !== ''); paint(); },
+    setValue(v) { val = v == null ? '' : v; paint(); },
+    getValue: () => val
+  };
+}
 
 function saveCache() {
   try {
@@ -624,20 +651,28 @@ function renderUpcoming() {
 }
 
 function renderYear() {
-  const yr = rows.filter(r => r.date.startsWith(String(year)) && r.date <= today());
+  const t = today(), nowKey = ymOf(new Date());
+  const yr = rows.filter(r => r.date.startsWith(String(year)) && r.date <= t);
   const ms = Array.from({ length: 12 }, (_, i) => {
     const key = year + '-' + pad(i + 1);
     const l = yr.filter(r => r.date.startsWith(key));
     return { key, i: i + 1, ca: l.length, chk: l.filter(r => r.check).length, st: l.reduce((s, r) => s + stOf(r.start, r.end), 0), sal: l.reduce((s, r) => s + (r.salary || 0), 0) };
   });
-  const max = Math.max(1, ...ms.map(x => x.sal));
-  $('yBody').innerHTML = ms.map(x => `
-    <tr class="row ${x.key === month ? 'cur' : ''}" data-m="${x.key}">
-      <td>Tháng ${x.i}</td>
-      <td class="n">${x.ca}</td><td class="n">${fmtSt(x.st)}</td><td class="n sal">${mny(x.sal)}</td>
-      <td class="n">${x.ca ? `<span class="tag${x.chk === x.ca ? '' : ' todo'}">${x.chk}/${x.ca}</span>` : '<span class="dash">—</span>'}</td>
-      <td style="width:26%"><div class="ybar" style="width:${(x.sal / max * 100).toFixed(1)}%"></div></td>
-    </tr>`).join('');
+  // Khi ẩn lương: vẽ theo số giờ để hình dạng biểu đồ không làm lộ lương
+  const val = x => (showSal ? x.sal : x.st);
+  const max = Math.max(0, ...ms.map(val));
+  const total = ms.reduce((s, x) => s + val(x), 0);
+  const short = v => (!v ? '' : showSal ? (v / 1e6).toFixed(1).replace('.', ',') + 'tr' : String(Math.round(v * 10) / 10).replace('.', ',') + 'h');
+  $('ycTitle').textContent = (showSal ? 'Lương theo tháng · ' : 'Giờ trực theo tháng · ') + year;
+  $('ycTotal').textContent = showSal ? money(total) : fmtSt(total) + ' giờ';
+  $('ycHint').hidden = showSal;
+  $('ycPlot').innerHTML = ms.map(x => {
+    const v = val(x);
+    const tip = 'Tháng ' + x.i + ': ' + x.ca + ' ca · ' + fmtSt(x.st) + ' giờ' + (showSal ? ' · ' + money(x.sal) : '');
+    return `<button type="button" class="yc-col${x.key === month ? ' cur' : ''}${x.key === nowKey ? ' now' : ''}${x.key > nowKey ? ' fut' : ''}" data-m="${x.key}" title="${esc(tip)}" aria-label="${esc(tip)}">`
+      + `<span class="yc-val">${short(v)}</span><span class="yc-bar"><i style="height:${max ? (v / max * 100).toFixed(1) : 0}%${v ? ';min-height:3px' : ''}"></i></span>`
+      + `<span class="yc-m">T${x.i}</span><span class="yc-s${x.ca && x.chk < x.ca ? ' todo' : ''}">${x.ca ? x.chk + '/' + x.ca : ''}</span></button>`;
+  }).join('');
 }
 
 function renderSel() {
@@ -742,6 +777,7 @@ function renderAll() {
   renderUpcoming();
   renderSel();
   if (scope === 'year') renderYear();
+  renderNav();
   if ($('profileDlg').open) renderProfile();
 }
 
@@ -789,7 +825,8 @@ function stepStudents(d) {
 function updateSalaryPreview() {
   const r = readForm();
   const v = salaryFor(r, editId ? findRow(editId) : null);
-  $('fSalaryPreview').innerHTML = v ? 'Lương: <span class="salv">' + mny(v) + '</span>' : '';
+  const needTime = r.type !== 'FIXED' && (!r.start || !r.end);
+  $('fSalaryPreview').innerHTML = v ? '<span class="salv">' + mny(v) + '</span>' : (needTime ? 'Chọn giờ để tính' : 'Chưa có đơn giá');
   $('fSt').textContent = 'ST: ' + fmtSt(stOf(r.start, r.end)) + ' giờ';
   const rk = r.date ? rankAt(r.date) : '';
   $('fRankInfo').textContent = rk ? 'Rank ' + rk : 'Chưa có rank';
@@ -1038,6 +1075,7 @@ function setScope(s) {
 }
 function setView(v) {
   view = v;
+  if (v !== 'cal') lastListView = v;
   localStorage.setItem('gv_view', v);
   renderAll();
 }
@@ -1348,12 +1386,12 @@ $('calBox').onclick = e => {
   const cell = e.target.closest('.cal-cell[data-date]');
   if (cell) openForm(null, { date: cell.dataset.date });
 };
-on('yBody', 'click', e => {
-  const tr = e.target.closest('tr.row');
-  if (tr) {
+on('ycPlot', 'click', e => {
+  const c = e.target.closest('[data-m]');
+  if (c) {
     scope = 'month';
     localStorage.setItem('gv_scope', scope);
-    goMonth(tr.dataset.m);
+    goMonth(c.dataset.m);
   }
 });
 $('tEmpty').onclick = e => {
@@ -1498,6 +1536,91 @@ $('scopeSeg').onclick = e => {
   const b = e.target.closest('[data-scope]');
   if (b) setScope(b.dataset.scope);
 };
+
+const THEME_KEY = 'gv_theme';
+const THEME_ICONS = {"auto": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 3a9 9 0 0 1 0 18z\" fill=\"currentColor\"/></svg>", "light": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4\"/></svg>", "dark": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z\"/></svg>"};
+const THEME_NAMES = { auto: 'Tự động', light: 'Sáng', dark: 'Tối' };
+let theme = ['light', 'dark'].includes(localStorage.getItem(THEME_KEY)) ? localStorage.getItem(THEME_KEY) : 'auto';
+function applyTheme() {
+  const root = document.documentElement;
+  if (theme === 'auto') root.removeAttribute('data-theme');
+  else root.dataset.theme = theme;
+  const dark = theme === 'dark' || (theme === 'auto' && matchMedia('(prefers-color-scheme:dark)').matches);
+  document.querySelectorAll('meta[name=theme-color]').forEach(m => {
+    const mq = m.getAttribute('media') || '';
+    m.setAttribute('content', theme === 'auto' ? (mq.includes('dark') ? '#0c1122' : '#5b6cff') : dark ? '#0c1122' : '#5b6cff');
+  });
+  $('btnTheme').innerHTML = THEME_ICONS[theme];
+  $('btnTheme').title = 'Giao diện: ' + THEME_NAMES[theme] + ' (bấm để đổi)';
+}
+on('btnTheme', 'click', () => {
+  theme = { auto: 'light', light: 'dark', dark: 'auto' }[theme];
+  try {
+    if (theme === 'auto') localStorage.removeItem(THEME_KEY);
+    else localStorage.setItem(THEME_KEY, theme);
+  } catch {}
+  applyTheme();
+  toast('Giao diện: ' + THEME_NAMES[theme]);
+});
+applyTheme();
+
+function renderNav() {
+  const k = scope === 'year' ? 'year' : scope === 'month' && view === 'cal' ? 'cal' : 'work';
+  document.querySelectorAll('#bnav [data-nav]').forEach(b => {
+    const isOn = b.dataset.nav === k;
+    b.classList.toggle('on', isOn);
+    if (isOn) b.setAttribute('aria-current', 'page');
+    else b.removeAttribute('aria-current');
+  });
+}
+$('bnav').onclick = e => {
+  const b = e.target.closest('[data-nav]');
+  if (!b) return;
+  const k = b.dataset.nav;
+  if (k === 'profile') return $('btnProfile').click();
+  if (k === 'year') scope = 'year';
+  else if (k === 'cal') {
+    scope = 'month';
+    view = 'cal';
+  } else {
+    if (scope === 'year') scope = 'month';
+    if (view === 'cal') view = lastListView;
+  }
+  localStorage.setItem('gv_scope', scope);
+  localStorage.setItem('gv_view', view);
+  renderAll();
+};
+on('mRange', 'click', () => setScope('range'));
+
+function swipeFx(n) {
+  const m = document.querySelector('.main');
+  if (!m) return;
+  m.classList.remove('sw-l', 'sw-r');
+  void m.offsetWidth;
+  m.classList.add(n > 0 ? 'sw-l' : 'sw-r');
+}
+(() => {
+  let sx = 0, sy = 0, t0 = 0, ok = false;
+  const app = $('app');
+  app.addEventListener('touchstart', e => {
+    const t = e.touches[0];
+    ok = e.touches.length === 1 && matchMedia('(pointer:coarse)').matches && scope !== 'range'
+      && !e.target.closest('.table-wrap,.scroll-x,input,textarea') && !document.querySelector('dialog[open]');
+    sx = t.clientX;
+    sy = t.clientY;
+    t0 = Date.now();
+  }, { passive: true });
+  app.addEventListener('touchend', e => {
+    if (!ok) return;
+    ok = false;
+    const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+    if (Math.abs(dx) < 70 || Math.abs(dy) > 45 || Math.abs(dx) < Math.abs(dy) * 2 || Date.now() - t0 > 600) return;
+    const n = dx < 0 ? 1 : -1;
+    if (scope === 'month') shiftMonth(n);
+    else shiftYear(n);
+    swipeFx(n);
+  }, { passive: true });
+})();
 
 ['dlg', 'profileDlg', 'dupDlg', 'keysDlg'].forEach(id => {
   $(id).addEventListener('mousedown', e => { if (e.target === $(id)) $(id).close(); });
