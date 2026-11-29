@@ -1,6 +1,5 @@
 const crypto = require('crypto');
 
-/* ───────── Lỗi ───────── */
 class HttpError extends Error {
   constructor(status, code, message) {
     super(message);
@@ -10,7 +9,6 @@ class HttpError extends Error {
 }
 const bad = msg => new HttpError(400, 'BAD_REQUEST', msg);
 
-/* ───────── Cấu hình ───────── */
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const maxDays = process.env.SESSION_MAX_DAYS === undefined ? 30 : Number(process.env.SESSION_MAX_DAYS);
 const SESSION_MAX_MS = maxDays > 0 ? maxDays * 24 * 60 * 60 * 1000 : Infinity;
@@ -30,7 +28,6 @@ function getSecret() {
   return (process.env.SESSION_SECRET || GAS_TOKEN) + '|' + APP_PIN;
 }
 
-/* ───────── Phiên đăng nhập (cookie ký HMAC) ───────── */
 const hmac = data => crypto.createHmac('sha256', getSecret()).update(data).digest('base64url');
 
 function sign(payload) {
@@ -90,7 +87,6 @@ const session = {
   end: (req, res) => writeCookie(req, res, '', 0)
 };
 
-/* ───────── Giới hạn đăng nhập sai ───────── */
 const MAX_FAILS = 5;
 const WINDOW_MS = 15 * 60 * 1000;
 const hits = new Map();
@@ -115,7 +111,6 @@ const limiter = {
   reset: req => hits.delete(keyOf(req))
 };
 
-/* ───────── HTTP: đọc body + bọc route ───────── */
 function readBody(req) {
   const b = req.body;
   if (!b) return {};
@@ -154,7 +149,6 @@ function route(methods, handler, opts = {}) {
   };
 }
 
-/* ───────── Gọi Apps Script ───────── */
 async function gas(action, payload = {}) {
   const { GAS_URL, GAS_TOKEN } = getEnv();
   const ctrl = new AbortController();
@@ -185,7 +179,6 @@ async function gas(action, payload = {}) {
   return json.data;
 }
 
-/* ───────── Kiểm tra dữ liệu vào ───────── */
 const str = (v, max = 300) => String(v == null ? '' : v).trim().slice(0, max);
 const num = v => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const HHMM = /^\d{2}:\d{2}$/;

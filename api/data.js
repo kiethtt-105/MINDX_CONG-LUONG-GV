@@ -1,13 +1,5 @@
 const { HttpError, route, readBody, gas, parseYear, cleanRows, cleanIds, cleanConfig } = require('./_lib');
 
-// POST /api/data  { action, ...params }  — MỘT endpoint cho mọi dữ liệu (đăng nhập ở /api/auth)
-//   bootstrap   { year }      → { rows, ranks, cfg, bus, shifts }
-//   catalog                   → { ranks, bus, shifts }
-//   list        { year }      → rows của năm
-//   save        { rows: [] }  → thêm / sửa 1 hay nhiều ca (row có id = sửa, không id = thêm)
-//   remove      { ids: [] }   → xóa 1 hay nhiều ca
-//   getProfile                → cấu hình hồ sơ
-//   saveProfile { config }    → lưu hồ sơ
 const ACTIONS = {
   bootstrap: b => gas('bootstrap', { year: parseYear(b.year) }),
   catalog: () => gas('catalog'),

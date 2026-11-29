@@ -1,7 +1,6 @@
 const crypto = require('crypto');
 const { HttpError, getEnv, session, limiter, route, readBody } = require('./_lib');
 
-// /api/auth?action=login|logout|session
 const sha = s => crypto.createHash('sha256').update(String(s)).digest();
 
 const ACTIONS = {
