@@ -30,7 +30,9 @@ const KEYS = [
   ['Ca đã chọn', [['A', 'Chọn tất cả'], ['C', 'Check / bỏ check'], ['D', 'Nhân đôi'], ['Del', 'Xóa'], ['Esc', 'Bỏ chọn']]],
   ['Khi thêm ca', [['Ctrl + Enter', 'Lưu ca'], ['Esc', 'Đóng']]]
 ];
-const QF = [['uncheck', 'Chưa check'], ['nolms', 'Thiếu link LMS'], ['cancel', 'Đã cancel'], ['zero', 'Lương = 0'], ['clash', 'Trùng giờ']];
+const QF = [['uncheck', 'ca chưa check'], ['nolms', 'ca thiếu link LMS'], ['zero', 'ca lương = 0'], ['clash', 'ca trùng giờ'], ['cancel', 'ca đã cancel']];
+const COLS_KEY = 'gv_cols';
+const HEAT_KEY = 'gv_heat';
 
 const on = (id, ev, fn) => { $(id)['on' + ev] = fn; };
 const stOf = (s, e) => {
@@ -53,11 +55,23 @@ const byDateDesc = (a, b) => b.date.localeCompare(a.date) || (a.start || '').loc
 let rows = [], ranks = [], cfg = {}, BUS = [], TYPES = [], shifts = [];
 let scope = localStorage.getItem('gv_scope') || 'month';
 let view = VIEWS.includes(localStorage.getItem('gv_view')) ? localStorage.getItem('gv_view') : (innerWidth < 700 ? 'cards' : 'table');
+let lastListView = view !== 'cal' ? view : (innerWidth < 700 ? 'cards' : 'table');
 let editId = null, formType = '', showSal = false, fopen = false;
 let year = new Date().getFullYear(), month = ymOf(new Date()), range = { from: '', to: '' };
 let repeatDows = new Set(), dowAuto = true, quick = [], queue = [], flushing = false;
 const flt = { types: new Set(), bus: new Set(), quick: new Set(), q: '' };
 const sel = new Set();
+const cols = { code: false, pct: false, hv: false };
+try { Object.assign(cols, JSON.parse(localStorage.getItem(COLS_KEY) || '{}')); } catch {}
+let heat = ['count', 'sal', 'off'].includes(localStorage.getItem(HEAT_KEY)) ? localStorage.getItem(HEAT_KEY) : 'count';
+function applyCols() {
+  Object.keys(cols).forEach(k => {
+    $('tWrap').classList.toggle('hc-' + k, !cols[k]);
+    const i = document.querySelector('#colMenu [data-col="' + k + '"]');
+    if (i) i.checked = !!cols[k];
+  });
+}
+applyCols();
 const hiding = new Set();
 const upOpen = new Set();
 let upInit = false;
@@ -66,7 +80,7 @@ const findRow = id => rows.find(r => r.id === id);
 const yearOf = r => Number(r.date.slice(0, 4));
 
 const cmbBu = Combo($('fBu'), { placeholder: 'Chọn cơ sở', searchable: true });
-const cmbShift = Combo($('fShift'), { placeholder: 'Chọn ca', onChange: () => onShiftChange() });
+const cmbShift = ShiftPills($('fShift'), () => onShiftChange());
 const cmbRank = Combo($('cfgRank'), { placeholder: 'Chọn rank', searchable: true });
 const pkDate = Pick($('fDate'), { mode: 'date' });
 const pkStart = Pick($('fStart'), { mode: 'time' });
@@ -77,6 +91,32 @@ const pkMonth = Pick($('mPick'), { mode: 'month' });
 const pkFrom = Pick($('rFrom'), { mode: 'date' });
 const pkTo = Pick($('rTo'), { mode: 'date' });
 const pkRk = Pick($('rkFrom'), { mode: 'date' });
+
+function ShiftPills(el, onChange) {
+  let opts = [], val = '', shown = [];
+  el.classList.add('pills');
+  const paint = () => {
+    shown = val && !opts.some(o => o.value === val) ? [...opts, { value: val, label: val }] : opts;
+    el.innerHTML = shown.length
+      ? shown.map((o, i) => `<button type="button" class="pill${o.value === val ? ' on' : ''}" data-i="${i}" aria-pressed="${o.value === val}">${esc(o.label)}${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</button>`).join('')
+      : '<em class="dash">Chưa có ca nào trong bảng</em>';
+  };
+  el.onclick = e => {
+    const b = e.target.closest('[data-i]');
+    if (!b) return;
+    const o = shown[Number(b.dataset.i)];
+    if (!o) return;
+    val = val === o.value ? '' : o.value;
+    paint();
+    onChange(val);
+  };
+  paint();
+  return {
+    setOptions(o) { opts = o.filter(x => x.value !== ''); paint(); },
+    setValue(v) { val = v == null ? '' : v; paint(); },
+    getValue: () => val
+  };
+}
 
 function saveCache() {
   try {
@@ -229,7 +269,8 @@ function salaryFor(r, old) {
   return same ? old.salary : calcSalary(r);
 }
 
-const mny = n => (showSal ? money(n) : '••••••');
+const MASK = '8.888.888 đ';
+const mny = n => (showSal ? money(n) : MASK);
 
 async function pull() {
   setSync('busy');
@@ -376,10 +417,15 @@ function renderQuickBar() {
   box.hidden = scope === 'year' || view === 'cal';
   if (box.hidden) return;
   const base = baseRows(), t = qfTests(base);
-  box.innerHTML = QF.map(([k, l]) => {
-    const n = base.filter(t[k]).length;
-    return `<button type="button" class="chip${n ? '' : ' zero'}" data-qf="${k}" aria-pressed="${flt.quick.has(k)}">${l} (${n})</button>`;
-  }).join('');
+  const items = QF.map(([k, l]) => ({ k, l, n: base.filter(t[k]).length })).filter(x => x.n || flt.quick.has(x.k));
+  if (!items.length) {
+    box.innerHTML = '';
+    box.hidden = true;
+    return;
+  }
+  box.innerHTML = '<div class="todo"><span class="todo-ico" aria-hidden="true">!</span><div class="todo-items" role="group" aria-label="Cần xử lý">'
+    + items.map(x => `<button type="button" class="todo-b${x.k === 'cancel' ? ' muted' : ''}" data-qf="${x.k}" aria-pressed="${flt.quick.has(x.k)}">${x.n} ${x.l}</button>`).join('<span class="todo-sep">·</span>')
+    + '</div>' + (flt.quick.size ? '<button type="button" class="todo-clear" data-qclear>Bỏ lọc</button>' : '') + '</div>';
 }
 
 function renderFilter() {
@@ -427,7 +473,10 @@ function renderScope() {
   }
   $('tTitle').textContent = scope === 'month' ? 'RECHECK CÔNG GV THÁNG ' + Number(month.slice(5))
     : scope === 'year' ? 'Tổng hợp năm ' + year : 'Công từ ' + fmtFull(range.from) + ' đến ' + fmtFull(range.to);
-  $('salBtn').textContent = showSal ? 'Ẩn lương' : 'Xem lương';
+  const sb = $('salBtn');
+  sb.setAttribute('aria-pressed', showSal);
+  sb.setAttribute('aria-label', showSal ? 'Ẩn lương' : 'Xem lương');
+  sb.title = (showSal ? 'Ẩn lương' : 'Xem lương') + ' (S)';
 }
 
 const ck = (attr, on, cls = '') => `<label class="ck ${cls}"><input type="checkbox" ${attr} ${on ? 'checked' : ''}><i></i></label>`;
@@ -436,22 +485,22 @@ function rowTr(r) {
   const url = safeUrl(r.link);
   const exp = calcSalary(r);
   const warn = exp && exp !== r.salary
-    ? `<span class="warn" title="Lương đã lưu ${esc(money(r.salary))} · theo rank ${esc(rankAt(r.date))}: ${esc(money(exp))}">!</span>` : '';
+    ? `<span class="warn" title="${esc(showSal ? 'Lương đã lưu ' + money(r.salary) + ' · theo rank ' + rankAt(r.date) + ': ' + money(exp) : 'Lương đã lưu khác đơn giá theo rank')}">!</span>` : '';
   const pc = r.pct === '' || r.pct == null ? '' : r.pct + '%';
   return `
     <tr class="row${r.cancel ? ' is-cancel' : ''}${sel.has(r.id) ? ' picked' : ''}" data-id="${esc(r.id)}" style="--th:${hue(r.type)}">
       <td class="c-sel">${ck('data-sel', sel.has(r.id))}</td>
-      <td><span class="code">${esc(r.id)}</span></td>
+      <td class="col-code"><span class="code">${esc(r.id)}</span></td>
       <td class="nw">${fmtDate(r.date)}</td>
       <td class="nw"><span class="tag" style="--th:${hue(r.type)}">${esc(r.type)}</span></td>
       <td>${esc(r.bu)}</td>
       <td class="nw">${esc(r.shift) || '<span class="dash">—</span>'}</td>
       <td class="nw">${r.start || r.end ? esc(r.start) + ' - ' + esc(r.end) : '<span class="dash">—</span>'}</td>
-      <td class="n nw sal">${money(r.salary)}${warn}</td>
+      <td class="n nw sal">${mny(r.salary)}${warn}</td>
       <td>${url ? `<a class="link-btn" href="${esc(url)}" target="_blank" rel="noopener">LMS ↗</a>` : '<span class="dash">—</span>'}</td>
-      <td class="n">${pc || '<span class="dash">—</span>'}</td>
+      <td class="n col-pct">${pc || '<span class="dash">—</span>'}</td>
       <td class="note" title="${esc(r.note)}">${esc(r.note)}</td>
-      <td class="n">${r.students ? r.students : '<span class="dash">—</span>'}</td>
+      <td class="n col-hv">${r.students ? r.students : '<span class="dash">—</span>'}</td>
       <td class="nw">${r.cancel ? '<span class="tag cancel">CANCEL</span>' : '<span class="dash">—</span>'}</td>
       <td class="c-chk">${ck('data-chk', r.check, 'ok')}</td>
     </tr>`;
@@ -462,7 +511,7 @@ function rowCard(r) {
   const shiftTxt = r.shift && r.shift.replace(/\s/g, '') !== (r.start || '') + '-' + (r.end || '') ? r.shift : '';
   return `
     <div class="rcard${r.cancel ? ' is-cancel' : ''}${sel.has(r.id) ? ' picked' : ''}" data-id="${esc(r.id)}" style="--th:${hue(r.type)}">
-      <div class="rcard-top"><span class="rcard-l">${ck('data-sel', sel.has(r.id))}${r.start || r.end ? esc(r.start) + ' – ' + esc(r.end) : '—'}</span><span class="rcard-sal sal">${money(r.salary)}</span></div>
+      <div class="rcard-top"><span class="rcard-l">${ck('data-sel', sel.has(r.id))}${r.start || r.end ? esc(r.start) + ' – ' + esc(r.end) : '—'}</span><span class="rcard-sal sal">${mny(r.salary)}</span></div>
       <div class="rcard-mid"><span class="tag" style="--th:${hue(r.type)}">${esc(r.type)}</span>${r.cancel ? '<span class="tag cancel">CANCEL</span>' : ''}<span>${esc(r.bu)}</span>${shiftTxt ? '<span>· ' + esc(shiftTxt) + '</span>' : ''}${r.students ? `<span>· ${r.students} HV</span>` : ''}</div>
       <div class="rcard-mid rcard-foot">${url ? `<a class="link-btn" href="${esc(url)}" target="_blank" rel="noopener">Mở LMS ↗</a>` : '<span class="nolms">● Chưa có link LMS</span>'}<span class="grow"></span>${ck('data-chk', r.check, 'ok')}</div>
       ${r.note ? `<div class="rcard-note">${esc(r.note)}</div>` : ''}
@@ -477,20 +526,69 @@ function renderCal() {
   const by = {};
   applyFilter(rows.filter(r => r.date.startsWith(month))).forEach(r => (by[r.date] = by[r.date] || []).push(r));
   Object.values(by).forEach(a => a.sort(byDateAsc));
+  const mode = heat === 'sal' && !showSal ? 'count' : heat;
+  const hval = a => (mode === 'off' ? 0 : mode === 'sal' ? a.reduce((s, r) => s + (r.salary || 0), 0) : a.length);
+  const hmax = Math.max(0, ...Object.values(by).map(hval));
   const t = today();
-  let h = '<div class="cal-head">' + WD.map(x => `<span>${x}</span>`).join('') + '</div><div class="cal-grid">';
+  const seg = [['count', 'Số ca'], ['sal', 'Lương'], ['off', 'Tắt']]
+    .map(([k, l]) => `<button type="button" data-heat="${k}" class="${mode === k ? 'on' : ''}"${k === 'sal' && !showSal ? ' disabled title="Bật xem lương để dùng"' : ''}>${l}</button>`).join('');
+  let h = `<div class="cal-tools"><span>Tô màu theo</span><div class="seg">${seg}</div></div>`
+    + '<div class="cal-head">' + WD.map(x => `<span>${x}</span>`).join('') + '<span>Giờ</span></div><div class="cal-grid">';
+  let wk = 0;
   for (let i = 0; i < total; i++) {
     const d = i - lead + 1;
-    if (d < 1 || d > days) {
-      h += '<div class="cal-cell off"></div>';
-      continue;
+    if (d < 1 || d > days) h += '<div class="cal-cell off"></div>';
+    else {
+      const iso = month + '-' + pad(d), a = by[iso] || [];
+      const hv = hval(a), heated = hv > 0 && hmax > 0;
+      wk += a.reduce((s, r) => s + stOf(r.start, r.end), 0);
+      h += `<div class="cal-cell${iso === t ? ' today' : ''}${iso > t ? ' fut' : ''}${heated ? ' heat' : ''}" data-date="${iso}"${heated ? ` style="--heat:${(0.2 + 0.8 * hv / hmax).toFixed(2)}"` : ''}><div class="cal-d"><span>${d}</span>${a.length ? `<em>${a.length}</em>` : ''}</div>`
+        + a.slice(0, 4).map(r => `<button type="button" class="cal-chip${r.cancel ? ' is-cancel' : ''}" data-id="${esc(r.id)}" style="--th:${hue(r.type)}"><b>${esc(r.start)}</b><span>${esc(r.type)}${r.bu ? ' · ' + esc(r.bu) : ''}</span>${r.note ? `<small>${esc(r.note)}</small>` : ''}</button>`).join('')
+        + (a.length > 4 ? `<span class="cal-more">+${a.length - 4} ca</span>` : '') + '</div>';
     }
-    const iso = month + '-' + pad(d), a = by[iso] || [];
-    h += `<div class="cal-cell${iso === t ? ' today' : ''}${iso > t ? ' fut' : ''}" data-date="${iso}"><div class="cal-d"><span>${d}</span>${a.length ? `<em>${a.length}</em>` : ''}</div>`
-      + a.slice(0, 4).map(r => `<button type="button" class="cal-chip${r.cancel ? ' is-cancel' : ''}" data-id="${esc(r.id)}" style="--th:${hue(r.type)}"><b>${esc(r.start)}</b><span>${esc(r.type)}${r.bu ? ' · ' + esc(r.bu) : ''}</span>${r.note ? `<small>${esc(r.note)}</small>` : ''}</button>`).join('')
-      + (a.length > 4 ? `<span class="cal-more">+${a.length - 4} ca</span>` : '') + '</div>';
+    if (i % 7 === 6) {
+      h += `<div class="cal-wk">${wk ? `<b>${fmtSt(wk)}</b><small>giờ</small>` : ''}</div>`;
+      wk = 0;
+    }
   }
   $('calBox').innerHTML = h + '</div>';
+}
+
+const prevMonthKey = () => {
+  const [y, m] = month.split('-').map(Number);
+  return ymOf(new Date(y, m - 2, 1));
+};
+
+function nthWeekdayIn(iso, ym) {
+  const d = parseYmd(iso), [y, m] = ym.split('-').map(Number);
+  const first = new Date(y, m - 1, 1);
+  const day = 1 + (d.getDay() - first.getDay() + 7) % 7 + Math.floor((d.getDate() - 1) / 7) * 7;
+  return day <= new Date(y, m, 0).getDate() ? ym + '-' + pad(day) : '';
+}
+
+function prevMonthPlan() {
+  const prev = prevMonthKey();
+  return rows.filter(r => r.date.startsWith(prev)).map(r => ({ r, date: nthWeekdayIn(r.date, month) })).filter(x => x.date);
+}
+
+function emptyHtml() {
+  if (filterCount()) return 'Không có ca nào khớp bộ lọc';
+  if (scope !== 'month' || scopeRows().length) return 'Chưa có ca nào trong phạm vi này';
+  const plan = prevMonthPlan();
+  return `<b>${monthLabel(month)} chưa có ca nào</b><p>Bắt đầu ghi công cho tháng này.</p><div class="empty-act"><button type="button" class="btn primary" data-empty="add">+ Thêm ca đầu tiên</button>${plan.length ? `<button type="button" class="btn" data-empty="dup">⧉ Nhân đôi ${plan.length} ca từ ${monthLabel(prevMonthKey()).toLowerCase()}</button>` : ''}</div>`;
+}
+
+async function copyPrevMonth() {
+  const plan = prevMonthPlan();
+  if (!plan.length) return;
+  if (!(await showConfirm('Nhân đôi ' + plan.length + ' ca từ ' + monthLabel(prevMonthKey()).toLowerCase() + ' sang ' + monthLabel(month).toLowerCase() + '? Ca giữ nguyên thứ trong tuần và giờ, chưa check.', 'Nhân đôi từ tháng trước'))) return;
+  const out = plan.map(({ r, date }) => {
+    const n = { ...r, id: newId(), date, cancel: false, check: false };
+    n.pct = pctOf(n);
+    n.salary = calcSalary(n);
+    return n;
+  });
+  commitRows(out, 'Đã nhân đôi ' + out.length + ' ca');
 }
 
 function renderList() {
@@ -504,19 +602,23 @@ function renderList() {
   list.forEach(r => (byDay[r.date] = byDay[r.date] || []).push(r));
   const t = today();
   $('tCards').innerHTML = Object.keys(byDay).map(d => `
-    <div class="day-grp"><div class="day-head"><b>${fmtDate(d)}${d === t ? ' <span class="tag">Hôm nay</span>' : ''}</b><span>${byDay[d].length} ca</span></div>
+    <div class="day-grp"><div class="day-head"><b>${fmtDate(d)}${d === t ? ' <span class="tag">Hôm nay</span>' : ''}</b><span>${byDay[d].length} ca · <span class="salv">${mny(byDay[d].reduce((s, r) => s + (r.salary || 0), 0))}</span></span></div>
     <div class="day-items">${byDay[d].map(rowCard).join('')}</div></div>`).join('');
-  $('tFoot').innerHTML = `<tr><td colspan="7"><strong>Tổng (${list.length} ca · ${fmtSt(st)} giờ)</strong></td><td class="n nw sal"><strong>${money(sal)}</strong></td><td colspan="6"></td></tr>`;
+  $('tFoot').innerHTML = `<tr><td colspan="${6 + (cols.code ? 1 : 0)}"><strong>Tổng (${list.length} ca · ${fmtSt(st)} giờ)</strong></td><td class="n nw sal"><strong>${mny(sal)}</strong></td><td colspan="${4 + (cols.pct ? 1 : 0) + (cols.hv ? 1 : 0)}"></td></tr>`;
   $('tWrap').hidden = v !== 'table' || !list.length;
+  $('colWrap').hidden = v !== 'table';
   $('tCards').hidden = v !== 'cards' || !list.length;
   $('calBox').hidden = v !== 'cal';
   if (v === 'cal') renderCal();
   $('tEmpty').hidden = v === 'cal' || list.length > 0;
-  $('tEmpty').textContent = filterCount() ? 'Không có ca nào khớp bộ lọc' : 'Chưa có ca nào trong phạm vi này';
+  $('tEmpty').innerHTML = $('tEmpty').hidden ? '' : emptyHtml();
   $('sCa').textContent = list.length;
   $('sSt').textContent = fmtSt(st);
   $('sSal').textContent = mny(sal);
-  $('sChk').textContent = list.filter(r => r.check).length + '/' + list.length;
+  const nChk = list.filter(r => r.check).length;
+  $('sChk').textContent = nChk + '/' + list.length;
+  $('sChkBar').style.width = (list.length ? (nChk / list.length) * 100 : 0) + '%';
+  $('sChkBar').parentElement.classList.toggle('full', list.length > 0 && nChk === list.length);
   syncSelHead(list);
 }
 
@@ -549,20 +651,28 @@ function renderUpcoming() {
 }
 
 function renderYear() {
-  const yr = rows.filter(r => r.date.startsWith(String(year)) && r.date <= today());
+  const t = today(), nowKey = ymOf(new Date());
+  const yr = rows.filter(r => r.date.startsWith(String(year)) && r.date <= t);
   const ms = Array.from({ length: 12 }, (_, i) => {
     const key = year + '-' + pad(i + 1);
     const l = yr.filter(r => r.date.startsWith(key));
     return { key, i: i + 1, ca: l.length, chk: l.filter(r => r.check).length, st: l.reduce((s, r) => s + stOf(r.start, r.end), 0), sal: l.reduce((s, r) => s + (r.salary || 0), 0) };
   });
-  const max = Math.max(1, ...ms.map(x => x.sal));
-  $('yBody').innerHTML = ms.map(x => `
-    <tr class="row ${x.key === month ? 'cur' : ''}" data-m="${x.key}">
-      <td>Tháng ${x.i}</td>
-      <td class="n">${x.ca}</td><td class="n">${fmtSt(x.st)}</td><td class="n sal">${money(x.sal)}</td>
-      <td class="n">${x.ca ? `<span class="tag${x.chk === x.ca ? '' : ' todo'}">${x.chk}/${x.ca}</span>` : '<span class="dash">—</span>'}</td>
-      <td style="width:26%"><div class="ybar" style="width:${(x.sal / max * 100).toFixed(1)}%"></div></td>
-    </tr>`).join('');
+  // Khi ẩn lương: vẽ theo số giờ để hình dạng biểu đồ không làm lộ lương
+  const val = x => (showSal ? x.sal : x.st);
+  const max = Math.max(0, ...ms.map(val));
+  const total = ms.reduce((s, x) => s + val(x), 0);
+  const short = v => (!v ? '' : showSal ? (v / 1e6).toFixed(1).replace('.', ',') + 'tr' : String(Math.round(v * 10) / 10).replace('.', ',') + 'h');
+  $('ycTitle').textContent = (showSal ? 'Lương theo tháng · ' : 'Giờ trực theo tháng · ') + year;
+  $('ycTotal').textContent = showSal ? money(total) : fmtSt(total) + ' giờ';
+  $('ycHint').hidden = showSal;
+  $('ycPlot').innerHTML = ms.map(x => {
+    const v = val(x);
+    const tip = 'Tháng ' + x.i + ': ' + x.ca + ' ca · ' + fmtSt(x.st) + ' giờ' + (showSal ? ' · ' + money(x.sal) : '');
+    return `<button type="button" class="yc-col${x.key === month ? ' cur' : ''}${x.key === nowKey ? ' now' : ''}${x.key > nowKey ? ' fut' : ''}" data-m="${x.key}" title="${esc(tip)}" aria-label="${esc(tip)}">`
+      + `<span class="yc-val">${short(v)}</span><span class="yc-bar"><i style="height:${max ? (v / max * 100).toFixed(1) : 0}%${v ? ';min-height:3px' : ''}"></i></span>`
+      + `<span class="yc-m">T${x.i}</span><span class="yc-s${x.ca && x.chk < x.ca ? ' todo' : ''}">${x.ca ? x.chk + '/' + x.ca : ''}</span></button>`;
+  }).join('');
 }
 
 function renderSel() {
@@ -667,6 +777,7 @@ function renderAll() {
   renderUpcoming();
   renderSel();
   if (scope === 'year') renderYear();
+  renderNav();
   if ($('profileDlg').open) renderProfile();
 }
 
@@ -714,7 +825,8 @@ function stepStudents(d) {
 function updateSalaryPreview() {
   const r = readForm();
   const v = salaryFor(r, editId ? findRow(editId) : null);
-  $('fSalaryPreview').textContent = v ? 'Lương: ' + mny(v) : '';
+  const needTime = r.type !== 'FIXED' && (!r.start || !r.end);
+  $('fSalaryPreview').innerHTML = v ? '<span class="salv">' + mny(v) + '</span>' : (needTime ? 'Chọn giờ để tính' : 'Chưa có đơn giá');
   $('fSt').textContent = 'ST: ' + fmtSt(stOf(r.start, r.end)) + ' giờ';
   const rk = r.date ? rankAt(r.date) : '';
   $('fRankInfo').textContent = rk ? 'Rank ' + rk : 'Chưa có rank';
@@ -963,6 +1075,7 @@ function setScope(s) {
 }
 function setView(v) {
   view = v;
+  if (v !== 'cal') lastListView = v;
   localStorage.setItem('gv_view', v);
   renderAll();
 }
@@ -1160,22 +1273,42 @@ $('filter').addEventListener('input', e => {
   renderUpcoming();
 });
 $('qfBar').onclick = e => {
-  const c = e.target.closest('[data-qf]');
-  if (!c) return;
-  const k = c.dataset.qf;
-  flt.quick.has(k) ? flt.quick.delete(k) : flt.quick.add(k);
+  if (e.target.closest('[data-qclear]')) flt.quick.clear();
+  else {
+    const c = e.target.closest('[data-qf]');
+    if (!c) return;
+    flt.quick.has(c.dataset.qf) ? flt.quick.delete(c.dataset.qf) : flt.quick.add(c.dataset.qf);
+  }
   updateBadges();
   renderQuickBar();
   renderList();
 };
 
-on('exBtn', 'click', () => { $('exMenu').hidden = !$('exMenu').hidden; });
-document.addEventListener('click', e => { if (!e.target.closest('.ex-wrap')) $('exMenu').hidden = true; });
+on('exBtn', 'click', () => {
+  $('colMenu').hidden = true;
+  $('exMenu').hidden = !$('exMenu').hidden;
+});
+document.addEventListener('click', e => {
+  [['exWrap', 'exMenu'], ['colWrap', 'colMenu']].forEach(([w, m]) => { if (!$(w).contains(e.target)) $(m).hidden = true; });
+});
+on('colBtn', 'click', () => {
+  $('exMenu').hidden = true;
+  $('colMenu').hidden = !$('colMenu').hidden;
+});
+$('colMenu').onchange = e => {
+  const k = e.target.dataset.col;
+  if (!k) return;
+  cols[k] = e.target.checked;
+  try { localStorage.setItem(COLS_KEY, JSON.stringify(cols)); } catch {}
+  applyCols();
+  renderList();
+};
 $('exMenu').onclick = async e => {
   const b = e.target.closest('[data-ex]');
   if (!b) return;
   $('exMenu').hidden = true;
   if (b.dataset.ex === 'print') return window.print();
+  if (b.dataset.ex === 'keys') return $('keysDlg').showModal();
   const data = exportTable();
   if (data.length < 2) return toast('Không có ca nào để xuất');
   if (b.dataset.ex === 'csv') {
@@ -1242,19 +1375,31 @@ $('selAll').onchange = e => {
   renderAll();
 };
 $('calBox').onclick = e => {
+  const hb = e.target.closest('[data-heat]');
+  if (hb) {
+    heat = hb.dataset.heat;
+    try { localStorage.setItem(HEAT_KEY, heat); } catch {}
+    return renderCal();
+  }
   const chip = e.target.closest('.cal-chip');
   if (chip) return openForm(chip.dataset.id);
   const cell = e.target.closest('.cal-cell[data-date]');
   if (cell) openForm(null, { date: cell.dataset.date });
 };
-on('yBody', 'click', e => {
-  const tr = e.target.closest('tr.row');
-  if (tr) {
+on('ycPlot', 'click', e => {
+  const c = e.target.closest('[data-m]');
+  if (c) {
     scope = 'month';
     localStorage.setItem('gv_scope', scope);
-    goMonth(tr.dataset.m);
+    goMonth(c.dataset.m);
   }
 });
+$('tEmpty').onclick = e => {
+  const b = e.target.closest('[data-empty]');
+  if (!b) return;
+  if (b.dataset.empty === 'add') openForm();
+  else copyPrevMonth();
+};
 on('selChk', 'click', bulkCheck);
 on('selDup', 'click', openDup);
 on('selDel', 'click', bulkDelete);
@@ -1268,7 +1413,6 @@ on('btnProfile', 'click', () => {
   $('profileDlg').showModal();
 });
 on('pClose', 'click', () => $('profileDlg').close());
-on('btnKeys', 'click', () => $('keysDlg').showModal());
 on('keysClose', 'click', () => $('keysDlg').close());
 $('keysBody').innerHTML = KEYS.map(([t, l]) => `<div class="keys-grp"><h4>${t}</h4>${l.map(([k, d]) => `<div class="keys-row"><span>${d}</span><span class="keys-k">${k.split(' ').map(x => (x === '+' ? '+' : `<kbd>${x}</kbd>`)).join('')}</span></div>`).join('')}</div>`).join('');
 
@@ -1392,6 +1536,91 @@ $('scopeSeg').onclick = e => {
   const b = e.target.closest('[data-scope]');
   if (b) setScope(b.dataset.scope);
 };
+
+const THEME_KEY = 'gv_theme';
+const THEME_ICONS = {"auto": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 3a9 9 0 0 1 0 18z\" fill=\"currentColor\"/></svg>", "light": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4\"/></svg>", "dark": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z\"/></svg>"};
+const THEME_NAMES = { auto: 'Tự động', light: 'Sáng', dark: 'Tối' };
+let theme = ['light', 'dark'].includes(localStorage.getItem(THEME_KEY)) ? localStorage.getItem(THEME_KEY) : 'auto';
+function applyTheme() {
+  const root = document.documentElement;
+  if (theme === 'auto') root.removeAttribute('data-theme');
+  else root.dataset.theme = theme;
+  const dark = theme === 'dark' || (theme === 'auto' && matchMedia('(prefers-color-scheme:dark)').matches);
+  document.querySelectorAll('meta[name=theme-color]').forEach(m => {
+    const mq = m.getAttribute('media') || '';
+    m.setAttribute('content', theme === 'auto' ? (mq.includes('dark') ? '#0c1122' : '#5b6cff') : dark ? '#0c1122' : '#5b6cff');
+  });
+  $('btnTheme').innerHTML = THEME_ICONS[theme];
+  $('btnTheme').title = 'Giao diện: ' + THEME_NAMES[theme] + ' (bấm để đổi)';
+}
+on('btnTheme', 'click', () => {
+  theme = { auto: 'light', light: 'dark', dark: 'auto' }[theme];
+  try {
+    if (theme === 'auto') localStorage.removeItem(THEME_KEY);
+    else localStorage.setItem(THEME_KEY, theme);
+  } catch {}
+  applyTheme();
+  toast('Giao diện: ' + THEME_NAMES[theme]);
+});
+applyTheme();
+
+function renderNav() {
+  const k = scope === 'year' ? 'year' : scope === 'month' && view === 'cal' ? 'cal' : 'work';
+  document.querySelectorAll('#bnav [data-nav]').forEach(b => {
+    const isOn = b.dataset.nav === k;
+    b.classList.toggle('on', isOn);
+    if (isOn) b.setAttribute('aria-current', 'page');
+    else b.removeAttribute('aria-current');
+  });
+}
+$('bnav').onclick = e => {
+  const b = e.target.closest('[data-nav]');
+  if (!b) return;
+  const k = b.dataset.nav;
+  if (k === 'profile') return $('btnProfile').click();
+  if (k === 'year') scope = 'year';
+  else if (k === 'cal') {
+    scope = 'month';
+    view = 'cal';
+  } else {
+    if (scope === 'year') scope = 'month';
+    if (view === 'cal') view = lastListView;
+  }
+  localStorage.setItem('gv_scope', scope);
+  localStorage.setItem('gv_view', view);
+  renderAll();
+};
+on('mRange', 'click', () => setScope('range'));
+
+function swipeFx(n) {
+  const m = document.querySelector('.main');
+  if (!m) return;
+  m.classList.remove('sw-l', 'sw-r');
+  void m.offsetWidth;
+  m.classList.add(n > 0 ? 'sw-l' : 'sw-r');
+}
+(() => {
+  let sx = 0, sy = 0, t0 = 0, ok = false;
+  const app = $('app');
+  app.addEventListener('touchstart', e => {
+    const t = e.touches[0];
+    ok = e.touches.length === 1 && matchMedia('(pointer:coarse)').matches && scope !== 'range'
+      && !e.target.closest('.table-wrap,.scroll-x,input,textarea') && !document.querySelector('dialog[open]');
+    sx = t.clientX;
+    sy = t.clientY;
+    t0 = Date.now();
+  }, { passive: true });
+  app.addEventListener('touchend', e => {
+    if (!ok) return;
+    ok = false;
+    const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+    if (Math.abs(dx) < 70 || Math.abs(dy) > 45 || Math.abs(dx) < Math.abs(dy) * 2 || Date.now() - t0 > 600) return;
+    const n = dx < 0 ? 1 : -1;
+    if (scope === 'month') shiftMonth(n);
+    else shiftYear(n);
+    swipeFx(n);
+  }, { passive: true });
+})();
 
 ['dlg', 'profileDlg', 'dupDlg', 'keysDlg'].forEach(id => {
   $(id).addEventListener('mousedown', e => { if (e.target === $(id)) $(id).close(); });
