@@ -73,7 +73,7 @@
   function reconView() {
     const cnt = k => result.filter(x => x.s === k).length;
     const mineSum = result.filter(x => x.m && x.s !== 'mine').reduce((s, x) => s + x.m.salary, 0), hrSum = result.reduce((s, x) => s + (x.h.salary || 0), 0);
-    return `<p>Dán bảng công HR gửi (copy từ Excel/Sheets, gồm dòng tiêu đề). Tên cột đọc theo <code>config.js › RECON.aliases</code>.</p><textarea id="rcText" placeholder="Ngày&#9;Giờ&#9;Cơ sở&#9;Lương">${esc(hrText)}</textarea><div class="rc-row"><button class="btn primary" id="rcRun">So sánh</button>${cnt('ok') ? '<button class="btn" id="rcCheck">✓ Check ' + cnt('ok') + ' ca khớp</button>' : ''}</div>`
+    return `<textarea id="rcText" placeholder="Dán bảng công HR vào đây">${esc(hrText)}</textarea><div class="rc-row"><button class="btn primary" id="rcRun">So sánh</button>${cnt('ok') ? '<button class="btn" id="rcCheck">✓ Check ' + cnt('ok') + ' ca khớp</button>' : ''}</div>`
       + (result.length ? `<div class="rc-sum"><b class="s-ok">Khớp ${cnt('ok')}</b><b class="s-diff">Lệch ${cnt('diff')}</b><b class="s-hr">Thiếu ở sổ ${cnt('hr')}</b><b class="s-mine">Thừa ở sổ ${cnt('mine')}</b>${hrSum ? `<b class="s-all">HR ${money(hrSum)} · Sổ ${money(mineSum)}</b>` : ''}</div>`
         + `<div class="scroll-x"><table><tr><th>Ngày</th><th>Giờ</th><th>Cơ sở</th><th>Kết quả</th><th>Chi tiết</th></tr>${result.map(x => `<tr data-s="${x.s}"><td>${fmtDate(x.h.date)}</td><td>${esc(x.h.start)}–${esc(x.h.end)}</td><td>${esc(x.h.bu)}</td><td><b class="${badge[x.s][0]}" style="padding:2px 9px;border-radius:99px">${badge[x.s][1]}</b></td><td>${x.why.map(esc).join('<br>')}</td></tr>`).join('')}</table></div>` : '');
   }
