@@ -490,7 +490,7 @@ body{background:var(--bg)}
 .btn.primary,.pill.on,.chip[aria-pressed=true]{background:var(--grad);border-color:transparent}
 .btn,.btn-sm,.chip,.pill{border-radius:99px}
 .rcard,.card,.stat,.data,.table-wrap{border-radius:var(--r);box-shadow:var(--sh)}
-.rcard{border-left:5px solid hsl(var(--h,280) 80% 60%)}
+.rcard{border-left:5px solid hsl(var(--th,245) 70% 58%)}
 .data th{background:var(--th-bg);color:var(--mut)}
 .data tr.row:nth-child(even){background:rgba(91,91,214,.03)}
 .bnav{background:var(--card);box-shadow:0 -6px 20px rgba(124,58,237,.15)}
@@ -575,3 +575,53 @@ dialog{border-radius:20px;box-shadow:var(--pop-sh)}
 /* Dọn màn hình */
 .owner-link{justify-self:start;color:var(--pri);font-size:13px;text-decoration:underline;padding:2px 0}
 .is-empty .stats,.is-empty .view-toggle,.is-empty #fBtn,.is-empty #exWrap,.is-empty #qfBar,.is-empty #upBox{display:none!important}
+
+/* ═════ HIỆU ỨNG (Gói 1) ═════ */
+:root{--ease:cubic-bezier(.2,.8,.2,1)}
+.btn,.btn-sm,.btn-icon,.chip,.pill,.stat,.rcard,.next,.trend{transition:transform .18s var(--ease),box-shadow .18s var(--ease),background .15s,border-color .15s,color .15s}
+.btn:active,.btn-sm:active,.btn-icon:active,.chip:active,.pill:active,#fab:active{transform:scale(.96)}
+@media(hover:hover){
+  .stat:hover,.rcard:hover,.next:hover{transform:translateY(-2px);box-shadow:0 8px 22px rgba(28,30,51,.12)}
+  .btn.primary:hover{box-shadow:0 6px 16px rgba(91,91,214,.35)}
+}
+dialog[open]{animation:dpop .2s var(--ease)}
+dialog[open]::backdrop{animation:dfade .2s ease-out}
+@keyframes dpop{from{opacity:0;transform:translateY(8px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes dfade{from{opacity:0}to{opacity:1}}
+/* danh sách hiện lần lượt — chỉ khi đổi tháng/năm/kiểu xem, không lặp khi check ca */
+@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+[data-anim] .data tr.row,[data-anim] .rcard,[data-anim] .up-it{animation:rise .3s var(--ease) backwards}
+[data-anim] .data tr.row:nth-child(1),[data-anim] .rcard:nth-child(1){animation-delay:0ms}
+[data-anim] .data tr.row:nth-child(2),[data-anim] .rcard:nth-child(2){animation-delay:calc(var(--stagger)*1)}
+[data-anim] .data tr.row:nth-child(3),[data-anim] .rcard:nth-child(3){animation-delay:calc(var(--stagger)*2)}
+[data-anim] .data tr.row:nth-child(4),[data-anim] .rcard:nth-child(4){animation-delay:calc(var(--stagger)*3)}
+[data-anim] .data tr.row:nth-child(5),[data-anim] .rcard:nth-child(5){animation-delay:calc(var(--stagger)*4)}
+[data-anim] .data tr.row:nth-child(6),[data-anim] .rcard:nth-child(6){animation-delay:calc(var(--stagger)*5)}
+[data-anim] .data tr.row:nth-child(7),[data-anim] .rcard:nth-child(7){animation-delay:calc(var(--stagger)*6)}
+[data-anim] .data tr.row:nth-child(8),[data-anim] .rcard:nth-child(8){animation-delay:calc(var(--stagger)*7)}
+[data-anim] .data tr.row:nth-child(9),[data-anim] .rcard:nth-child(9){animation-delay:calc(var(--stagger)*8)}
+[data-anim] .data tr.row:nth-child(n+10),[data-anim] .rcard:nth-child(n+10){animation-delay:calc(var(--stagger)*9)}
+/* dấu tick nảy nhẹ */
+.ck input:checked+i{animation:tick .25s var(--ease)}
+@keyframes tick{0%{transform:scale(.7)}60%{transform:scale(1.15)}100%{transform:none}}
+/* skeleton khi tải lần đầu */
+.is-loading .stat strong,.is-loading .nx-time,.is-loading .nx-meta{color:transparent!important;border-radius:8px;background:linear-gradient(90deg,var(--seg) 25%,var(--line) 50%,var(--seg) 75%);background-size:200% 100%;animation:shimmer 1.2s linear infinite}
+.is-loading #tEmpty{visibility:hidden}
+@keyframes shimmer{to{background-position:-200% 0}}
+/* tôn trọng "giảm chuyển động" */
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+/* ═════ Gói 2 ═════ */
+.rcard{position:relative;touch-action:pan-y}
+.rcard[data-swipe]{transition:none}
+.rcard[data-swipe=okp],.rcard[data-swipe=ok]{background:var(--ok-bg)}
+.rcard[data-swipe=delp],.rcard[data-swipe=del]{background:var(--bad-bg)}
+.rcard[data-swipe]::after{position:absolute;top:50%;transform:translateY(-50%);font-weight:700;opacity:.7;pointer-events:none}
+.rcard[data-swipe=okp]::after,.rcard[data-swipe=ok]::after{content:"✓ Check";left:14px;color:var(--ok)}
+.rcard[data-swipe=delp]::after,.rcard[data-swipe=del]::after{content:"Xóa";right:14px;color:var(--bad)}
+.rcard[data-swipe=ok]::after,.rcard[data-swipe=del]::after{opacity:1}
+#mailPaste{margin-top:6px}
+@media(pointer:coarse){
+  .btn,.btn-sm,.btn-icon,.chip,.pill,.seg button,.todo-b,.combo-btn{min-height:44px}
+  .btn-icon{min-width:44px}
+}

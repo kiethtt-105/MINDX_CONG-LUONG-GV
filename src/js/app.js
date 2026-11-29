@@ -26,7 +26,7 @@ const KEYS = [
   ['Ca đã chọn', [['A', 'Chọn tất cả'], ['C', 'Check / bỏ check'], ['D', 'Nhân đôi'], ['Del', 'Xóa'], ['Esc', 'Bỏ chọn']]],
   ['Khi thêm ca', [['Ctrl + Enter', 'Lưu ca'], ['Esc', 'Đóng']]]
 ];
-const QF = [['uncheck', 'ca chưa check'], ['nolms', 'ca thiếu link LMS'], ['zero', 'ca lương = 0'], ['clash', 'ca trùng giờ'], ['cancel', 'ca đã cancel']];
+const QF = [['week', 'ca tuần này'], ['uncheck', 'ca chưa check'], ['nolms', 'ca thiếu link LMS'], ['zero', 'ca lương = 0'], ['clash', 'ca trùng giờ'], ['cancel', 'ca đã cancel']];
 
 const on = (id, ev, fn) => { $(id)['on' + ev] = fn; };
 const stOf = (s, e) => {
@@ -37,7 +37,7 @@ const stOf = (s, e) => {
 };
 const fmtSt = n => n.toFixed(2).replace('.', ',');
 const money = n => (n || 0).toLocaleString('vi-VN') + ' đ';
-const hue = t => [...String(t || '')].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7);
+const hue = t => CONFIG.TYPE_HUES[t] ?? CONFIG.HUE_POOL[[...String(t || '')].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 997, 7) % CONFIG.HUE_POOL.length];
 const safeUrl = u => (/^https?:\/\//i.test(u || '') ? u : '');
 const today = () => ymd(new Date());
 const ymOf = d => d.getFullYear() + '-' + pad(d.getMonth() + 1);
@@ -361,7 +361,9 @@ function clashIds(list) {
 
 function qfTests(list) {
   const cl = clashIds(list);
+  const w0 = addDays(today(), -((new Date().getDay() + 6) % 7)), w1 = addDays(w0, 6);
   return {
+    week: r => r.date >= w0 && r.date <= w1,
     uncheck: r => !r.check,
     nolms: r => !r.cancel && !safeUrl(r.link),
     cancel: r => !!r.cancel,

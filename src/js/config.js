@@ -1,5 +1,9 @@
 /* ═════ CÀI ĐẶT TẬP TRUNG — sửa ở đây, không cần đụng app.js ═════ */
 const CONFIG = {
+  /* Màu loại ca: gán cứng theo tên loại (độ 0-360), loại mới tự lấy màu trong HUE_POOL */
+  TYPE_HUES: { FIXED: 245, MAKEUP: 28 },
+  HUE_POOL: [160, 330, 190, 48, 280, 8, 215, 100],
+  MOTION: { countMs: 600, staggerMs: 30, staggerMax: 10 },
   BRAND: { name: 'Sổ công', author: 'Tuấn Kiệt' },
   PAY: {
     FIXED: { base: 80000, perStudent: 30000, cap: 300000, cancel: 50000 },
