@@ -448,7 +448,7 @@ function rowTr(r) {
       <td class="nw">${esc(r.shift) || '<span class="dash">—</span>'}</td>
       <td class="nw">${r.start || r.end ? esc(r.start) + ' - ' + esc(r.end) : '<span class="dash">—</span>'}</td>
       <td class="n nw sal">${money(r.salary)}${warn}</td>
-      <td>${url ? `<a class="link-btn" href="${esc(url)}" target="_blank" rel="noopener">Mở LMS ↗</a>` : '<span class="dash">—</span>'}</td>
+      <td>${url ? `<a class="link-btn" href="${esc(url)}" target="_blank" rel="noopener">LMS ↗</a>` : '<span class="dash">—</span>'}</td>
       <td class="n">${pc || '<span class="dash">—</span>'}</td>
       <td class="note" title="${esc(r.note)}">${esc(r.note)}</td>
       <td class="n">${r.students ? r.students : '<span class="dash">—</span>'}</td>

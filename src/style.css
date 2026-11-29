@@ -168,7 +168,7 @@ table.data{width:100%;border-collapse:collapse}
 .n{text-align:right}.nw{white-space:nowrap}.dash{color:var(--dash)}
 .data tr.row{cursor:pointer;transition:background .15s,box-shadow .15s}.data tr.cur{background:var(--tint)}
 .data tfoot td{background:var(--th-bg);border:0}
-.note{max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mut)}
+.note{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mut)}
 .c-sel,.c-chk{width:44px;text-align:center}
 .code{font:12px ui-monospace,monospace;background:var(--tint);color:var(--pri2);padding:2px 7px;border-radius:7px}
 .tag{display:inline-block;background:var(--tint);color:var(--pri2);font-weight:600;font-size:12px;padding:2px 9px;border-radius:99px;margin-right:4px}.tag.cancel{background:var(--bad-bg);color:var(--bad)}
