@@ -213,9 +213,7 @@ function calcSalary(r) {
   const students = Number(r.students) || 0;
   if (r.type === 'FIXED') {
     if (r.cancel) return PAY.FIXED.cancel;
-    const fx = ranks.find(x => x.type === 'FIXED');
-    const base = (fx && fx.rate) || PAY.FIXED.base;
-    return Math.min(base + students * PAY.FIXED.perStudent, PAY.FIXED.cap);
+    return Math.min(PAY.FIXED.base + students * PAY.FIXED.perStudent, PAY.FIXED.cap);
   }
   const k = ranks.find(x => x.rank === rankAt(r.date) && x.type === r.type);
   if (!k) return 0;
@@ -225,7 +223,7 @@ function calcSalary(r) {
 }
 
 function salaryFor(r, old) {
-  const same = old && old.salary > 0 &&
+  const same = old && old.salary > 0 && r.type !== 'FIXED' &&
     ['date', 'type', 'start', 'end'].every(k => String(old[k] ?? '') === String(r[k] ?? '')) &&
     (Number(old.students) || 0) === (Number(r.students) || 0) && !!old.cancel === !!r.cancel;
   return same ? old.salary : calcSalary(r);

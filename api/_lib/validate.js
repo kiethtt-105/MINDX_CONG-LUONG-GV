@@ -17,7 +17,7 @@ function cleanRow(r) {
   if (!str(r.type)) throw bad('Thiếu loại trực');
   const start = str(r.start, 5);
   const end = str(r.end, 5);
-  const status = str(r.status, 10).toUpperCase();
+  const cancel = r.type === 'FIXED' && (r.cancel === true || String(r.cancel).toLowerCase() === 'true');
   return {
     id: str(r.id, 40),
     date: str(r.date),
@@ -30,8 +30,8 @@ function cleanRow(r) {
     link: str(r.link, 500),
     pct: r.pct === '' || r.pct == null ? '' : num(r.pct),
     note: str(r.note, 1000),
-    students: Math.min(50, Math.max(0, Math.floor(num(r.students)))),
-    status: status === 'APPROVED' || status === 'CONFIRMED' ? status : '',
+    students: cancel ? 0 : Math.min(50, Math.max(0, Math.floor(num(r.students)))),
+    cancel,
     check: r.check === true
   };
 }
