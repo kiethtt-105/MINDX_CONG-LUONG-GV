@@ -30,7 +30,9 @@ const KEYS = [
   ['Ca đã chọn', [['A', 'Chọn tất cả'], ['C', 'Check / bỏ check'], ['D', 'Nhân đôi'], ['Del', 'Xóa'], ['Esc', 'Bỏ chọn']]],
   ['Khi thêm ca', [['Ctrl + Enter', 'Lưu ca'], ['Esc', 'Đóng']]]
 ];
-const QF = [['uncheck', 'Chưa check'], ['nolms', 'Thiếu link LMS'], ['cancel', 'Đã cancel'], ['zero', 'Lương = 0'], ['clash', 'Trùng giờ']];
+const QF = [['uncheck', 'ca chưa check'], ['nolms', 'ca thiếu link LMS'], ['zero', 'ca lương = 0'], ['clash', 'ca trùng giờ'], ['cancel', 'ca đã cancel']];
+const COLS_KEY = 'gv_cols';
+const HEAT_KEY = 'gv_heat';
 
 const on = (id, ev, fn) => { $(id)['on' + ev] = fn; };
 const stOf = (s, e) => {
@@ -58,6 +60,17 @@ let year = new Date().getFullYear(), month = ymOf(new Date()), range = { from: '
 let repeatDows = new Set(), dowAuto = true, quick = [], queue = [], flushing = false;
 const flt = { types: new Set(), bus: new Set(), quick: new Set(), q: '' };
 const sel = new Set();
+const cols = { code: false, pct: false, hv: false };
+try { Object.assign(cols, JSON.parse(localStorage.getItem(COLS_KEY) || '{}')); } catch {}
+let heat = ['count', 'sal', 'off'].includes(localStorage.getItem(HEAT_KEY)) ? localStorage.getItem(HEAT_KEY) : 'count';
+function applyCols() {
+  Object.keys(cols).forEach(k => {
+    $('tWrap').classList.toggle('hc-' + k, !cols[k]);
+    const i = document.querySelector('#colMenu [data-col="' + k + '"]');
+    if (i) i.checked = !!cols[k];
+  });
+}
+applyCols();
 const hiding = new Set();
 const upOpen = new Set();
 let upInit = false;
@@ -377,10 +390,15 @@ function renderQuickBar() {
   box.hidden = scope === 'year' || view === 'cal';
   if (box.hidden) return;
   const base = baseRows(), t = qfTests(base);
-  box.innerHTML = QF.map(([k, l]) => {
-    const n = base.filter(t[k]).length;
-    return `<button type="button" class="chip${n ? '' : ' zero'}" data-qf="${k}" aria-pressed="${flt.quick.has(k)}">${l} (${n})</button>`;
-  }).join('');
+  const items = QF.map(([k, l]) => ({ k, l, n: base.filter(t[k]).length })).filter(x => x.n || flt.quick.has(x.k));
+  if (!items.length) {
+    box.innerHTML = '';
+    box.hidden = true;
+    return;
+  }
+  box.innerHTML = '<div class="todo"><span class="todo-ico" aria-hidden="true">!</span><div class="todo-items" role="group" aria-label="Cần xử lý">'
+    + items.map(x => `<button type="button" class="todo-b${x.k === 'cancel' ? ' muted' : ''}" data-qf="${x.k}" aria-pressed="${flt.quick.has(x.k)}">${x.n} ${x.l}</button>`).join('<span class="todo-sep">·</span>')
+    + '</div>' + (flt.quick.size ? '<button type="button" class="todo-clear" data-qclear>Bỏ lọc</button>' : '') + '</div>';
 }
 
 function renderFilter() {
@@ -445,7 +463,7 @@ function rowTr(r) {
   return `
     <tr class="row${r.cancel ? ' is-cancel' : ''}${sel.has(r.id) ? ' picked' : ''}" data-id="${esc(r.id)}" style="--th:${hue(r.type)}">
       <td class="c-sel">${ck('data-sel', sel.has(r.id))}</td>
-      <td><span class="code">${esc(r.id)}</span></td>
+      <td class="col-code"><span class="code">${esc(r.id)}</span></td>
       <td class="nw">${fmtDate(r.date)}</td>
       <td class="nw"><span class="tag" style="--th:${hue(r.type)}">${esc(r.type)}</span></td>
       <td>${esc(r.bu)}</td>
@@ -453,9 +471,9 @@ function rowTr(r) {
       <td class="nw">${r.start || r.end ? esc(r.start) + ' - ' + esc(r.end) : '<span class="dash">—</span>'}</td>
       <td class="n nw sal">${mny(r.salary)}${warn}</td>
       <td>${url ? `<a class="link-btn" href="${esc(url)}" target="_blank" rel="noopener">LMS ↗</a>` : '<span class="dash">—</span>'}</td>
-      <td class="n">${pc || '<span class="dash">—</span>'}</td>
+      <td class="n col-pct">${pc || '<span class="dash">—</span>'}</td>
       <td class="note" title="${esc(r.note)}">${esc(r.note)}</td>
-      <td class="n">${r.students ? r.students : '<span class="dash">—</span>'}</td>
+      <td class="n col-hv">${r.students ? r.students : '<span class="dash">—</span>'}</td>
       <td class="nw">${r.cancel ? '<span class="tag cancel">CANCEL</span>' : '<span class="dash">—</span>'}</td>
       <td class="c-chk">${ck('data-chk', r.check, 'ok')}</td>
     </tr>`;
@@ -481,18 +499,30 @@ function renderCal() {
   const by = {};
   applyFilter(rows.filter(r => r.date.startsWith(month))).forEach(r => (by[r.date] = by[r.date] || []).push(r));
   Object.values(by).forEach(a => a.sort(byDateAsc));
+  const mode = heat === 'sal' && !showSal ? 'count' : heat;
+  const hval = a => (mode === 'off' ? 0 : mode === 'sal' ? a.reduce((s, r) => s + (r.salary || 0), 0) : a.length);
+  const hmax = Math.max(0, ...Object.values(by).map(hval));
   const t = today();
-  let h = '<div class="cal-head">' + WD.map(x => `<span>${x}</span>`).join('') + '</div><div class="cal-grid">';
+  const seg = [['count', 'Số ca'], ['sal', 'Lương'], ['off', 'Tắt']]
+    .map(([k, l]) => `<button type="button" data-heat="${k}" class="${mode === k ? 'on' : ''}"${k === 'sal' && !showSal ? ' disabled title="Bật xem lương để dùng"' : ''}>${l}</button>`).join('');
+  let h = `<div class="cal-tools"><span>Tô màu theo</span><div class="seg">${seg}</div></div>`
+    + '<div class="cal-head">' + WD.map(x => `<span>${x}</span>`).join('') + '<span>Giờ</span></div><div class="cal-grid">';
+  let wk = 0;
   for (let i = 0; i < total; i++) {
     const d = i - lead + 1;
-    if (d < 1 || d > days) {
-      h += '<div class="cal-cell off"></div>';
-      continue;
+    if (d < 1 || d > days) h += '<div class="cal-cell off"></div>';
+    else {
+      const iso = month + '-' + pad(d), a = by[iso] || [];
+      const hv = hval(a), heated = hv > 0 && hmax > 0;
+      wk += a.reduce((s, r) => s + stOf(r.start, r.end), 0);
+      h += `<div class="cal-cell${iso === t ? ' today' : ''}${iso > t ? ' fut' : ''}${heated ? ' heat' : ''}" data-date="${iso}"${heated ? ` style="--heat:${(0.2 + 0.8 * hv / hmax).toFixed(2)}"` : ''}><div class="cal-d"><span>${d}</span>${a.length ? `<em>${a.length}</em>` : ''}</div>`
+        + a.slice(0, 4).map(r => `<button type="button" class="cal-chip${r.cancel ? ' is-cancel' : ''}" data-id="${esc(r.id)}" style="--th:${hue(r.type)}"><b>${esc(r.start)}</b><span>${esc(r.type)}${r.bu ? ' · ' + esc(r.bu) : ''}</span>${r.note ? `<small>${esc(r.note)}</small>` : ''}</button>`).join('')
+        + (a.length > 4 ? `<span class="cal-more">+${a.length - 4} ca</span>` : '') + '</div>';
     }
-    const iso = month + '-' + pad(d), a = by[iso] || [];
-    h += `<div class="cal-cell${iso === t ? ' today' : ''}${iso > t ? ' fut' : ''}" data-date="${iso}"><div class="cal-d"><span>${d}</span>${a.length ? `<em>${a.length}</em>` : ''}</div>`
-      + a.slice(0, 4).map(r => `<button type="button" class="cal-chip${r.cancel ? ' is-cancel' : ''}" data-id="${esc(r.id)}" style="--th:${hue(r.type)}"><b>${esc(r.start)}</b><span>${esc(r.type)}${r.bu ? ' · ' + esc(r.bu) : ''}</span>${r.note ? `<small>${esc(r.note)}</small>` : ''}</button>`).join('')
-      + (a.length > 4 ? `<span class="cal-more">+${a.length - 4} ca</span>` : '') + '</div>';
+    if (i % 7 === 6) {
+      h += `<div class="cal-wk">${wk ? `<b>${fmtSt(wk)}</b><small>giờ</small>` : ''}</div>`;
+      wk = 0;
+    }
   }
   $('calBox').innerHTML = h + '</div>';
 }
@@ -545,10 +575,11 @@ function renderList() {
   list.forEach(r => (byDay[r.date] = byDay[r.date] || []).push(r));
   const t = today();
   $('tCards').innerHTML = Object.keys(byDay).map(d => `
-    <div class="day-grp"><div class="day-head"><b>${fmtDate(d)}${d === t ? ' <span class="tag">Hôm nay</span>' : ''}</b><span>${byDay[d].length} ca</span></div>
+    <div class="day-grp"><div class="day-head"><b>${fmtDate(d)}${d === t ? ' <span class="tag">Hôm nay</span>' : ''}</b><span>${byDay[d].length} ca · <span class="salv">${mny(byDay[d].reduce((s, r) => s + (r.salary || 0), 0))}</span></span></div>
     <div class="day-items">${byDay[d].map(rowCard).join('')}</div></div>`).join('');
-  $('tFoot').innerHTML = `<tr><td colspan="7"><strong>Tổng (${list.length} ca · ${fmtSt(st)} giờ)</strong></td><td class="n nw sal"><strong>${mny(sal)}</strong></td><td colspan="6"></td></tr>`;
+  $('tFoot').innerHTML = `<tr><td colspan="${6 + (cols.code ? 1 : 0)}"><strong>Tổng (${list.length} ca · ${fmtSt(st)} giờ)</strong></td><td class="n nw sal"><strong>${mny(sal)}</strong></td><td colspan="${4 + (cols.pct ? 1 : 0) + (cols.hv ? 1 : 0)}"></td></tr>`;
   $('tWrap').hidden = v !== 'table' || !list.length;
+  $('colWrap').hidden = v !== 'table';
   $('tCards').hidden = v !== 'cards' || !list.length;
   $('calBox').hidden = v !== 'cal';
   if (v === 'cal') renderCal();
@@ -557,7 +588,10 @@ function renderList() {
   $('sCa').textContent = list.length;
   $('sSt').textContent = fmtSt(st);
   $('sSal').textContent = mny(sal);
-  $('sChk').textContent = list.filter(r => r.check).length + '/' + list.length;
+  const nChk = list.filter(r => r.check).length;
+  $('sChk').textContent = nChk + '/' + list.length;
+  $('sChkBar').style.width = (list.length ? (nChk / list.length) * 100 : 0) + '%';
+  $('sChkBar').parentElement.classList.toggle('full', list.length > 0 && nChk === list.length);
   syncSelHead(list);
 }
 
@@ -1201,17 +1235,36 @@ $('filter').addEventListener('input', e => {
   renderUpcoming();
 });
 $('qfBar').onclick = e => {
-  const c = e.target.closest('[data-qf]');
-  if (!c) return;
-  const k = c.dataset.qf;
-  flt.quick.has(k) ? flt.quick.delete(k) : flt.quick.add(k);
+  if (e.target.closest('[data-qclear]')) flt.quick.clear();
+  else {
+    const c = e.target.closest('[data-qf]');
+    if (!c) return;
+    flt.quick.has(c.dataset.qf) ? flt.quick.delete(c.dataset.qf) : flt.quick.add(c.dataset.qf);
+  }
   updateBadges();
   renderQuickBar();
   renderList();
 };
 
-on('exBtn', 'click', () => { $('exMenu').hidden = !$('exMenu').hidden; });
-document.addEventListener('click', e => { if (!e.target.closest('.ex-wrap')) $('exMenu').hidden = true; });
+on('exBtn', 'click', () => {
+  $('colMenu').hidden = true;
+  $('exMenu').hidden = !$('exMenu').hidden;
+});
+document.addEventListener('click', e => {
+  [['exWrap', 'exMenu'], ['colWrap', 'colMenu']].forEach(([w, m]) => { if (!$(w).contains(e.target)) $(m).hidden = true; });
+});
+on('colBtn', 'click', () => {
+  $('exMenu').hidden = true;
+  $('colMenu').hidden = !$('colMenu').hidden;
+});
+$('colMenu').onchange = e => {
+  const k = e.target.dataset.col;
+  if (!k) return;
+  cols[k] = e.target.checked;
+  try { localStorage.setItem(COLS_KEY, JSON.stringify(cols)); } catch {}
+  applyCols();
+  renderList();
+};
 $('exMenu').onclick = async e => {
   const b = e.target.closest('[data-ex]');
   if (!b) return;
@@ -1284,6 +1337,12 @@ $('selAll').onchange = e => {
   renderAll();
 };
 $('calBox').onclick = e => {
+  const hb = e.target.closest('[data-heat]');
+  if (hb) {
+    heat = hb.dataset.heat;
+    try { localStorage.setItem(HEAT_KEY, heat); } catch {}
+    return renderCal();
+  }
   const chip = e.target.closest('.cal-chip');
   if (chip) return openForm(chip.dataset.id);
   const cell = e.target.closest('.cal-cell[data-date]');

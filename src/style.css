@@ -134,7 +134,14 @@ input[type=number]::-webkit-inner-spin-button{display:none}
 .presets{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
 .head{justify-content:space-between;margin:6px 0 10px}.head h2{font-size:18px}
 .tools{margin-bottom:12px}
-.qf{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.qf{margin-bottom:12px}.qf:empty{display:none}
+.todo{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--warn-bg);border-radius:var(--r);padding:8px 14px}
+.todo-ico{width:20px;height:20px;border-radius:50%;background:var(--warn);color:var(--card);display:inline-grid;place-items:center;font-size:12px;font-weight:700;flex:none}
+.todo-items{display:flex;flex-wrap:wrap;gap:2px 4px;align-items:center;flex:1;min-width:0}
+.todo-b{padding:2px 8px;border-radius:8px;font-weight:600;overflow:visible}.todo-b.muted{font-weight:500;opacity:.75}
+.todo-b[aria-pressed=true]{background:var(--warn);color:var(--card)}
+.todo-sep{color:var(--mut)}.todo-clear{font-size:13px;text-decoration:underline;padding:2px 6px;color:var(--mut)}
+@media(hover:hover){.todo-b:hover{background:color-mix(in srgb,var(--warn) 22%,transparent)}.todo-b[aria-pressed=true]:hover{background:var(--warn)}}
 .filter-panel{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:12px;display:grid;gap:10px;animation:drop .2s var(--ease)}
 .f-group{display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap}.f-group>span{font-weight:600;color:var(--mut);min-width:70px;padding-top:4px}.chips{display:flex;gap:6px;flex-wrap:wrap}
 .salv{display:inline-block;transition:filter .2s}
@@ -143,10 +150,15 @@ input[type=number]::-webkit-inner-spin-button{display:none}
 .ex-wrap{position:relative}
 .ex-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:40;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 18px 40px rgba(40,50,120,.2);padding:6px;display:grid;min-width:230px;animation:drop .16s var(--ease)}
 .ex-menu button{padding:9px 12px;text-align:left;border-radius:9px;font-weight:500}
+.ex-menu .opt{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:9px;font-weight:500;cursor:pointer;white-space:nowrap}
+.ex-menu .opt:hover{background:var(--tint)}
 .ex-menu hr{border:0;border-top:1px solid var(--line);margin:4px 2px}
 
-.stats{display:flex;background:var(--card);border-radius:var(--r);box-shadow:var(--sh);overflow:hidden;margin-bottom:14px}
-.stat{flex:1;padding:10px 18px;border-right:1px solid var(--line);transition:background .2s}.stat:last-child{border:0}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:14px}
+.stat{padding:12px 16px;background:var(--card);border-radius:var(--r);box-shadow:var(--sh);transition:background .2s}
+.pbar{height:6px;border-radius:99px;background:var(--tint);margin-top:8px;overflow:hidden}
+.pbar i{display:block;height:100%;width:0;border-radius:99px;background:var(--pri);transition:width .4s var(--ease),background .2s}
+.pbar.full i{background:var(--ok)}
 .stat .label{display:block;color:var(--mut);font-size:12.5px}.stat strong{font-size:20px;color:var(--pri)}
 .stat-val{display:flex;align-items:center;gap:6px}
 .btn-eye{width:30px;height:30px;border-radius:50%;display:inline-grid;place-items:center;color:var(--mut);flex:none}
@@ -178,6 +190,9 @@ table.data{width:100%;border-collapse:collapse}
 .n{text-align:right}.nw{white-space:nowrap}.dash{color:var(--dash)}
 .data tr.row{cursor:pointer;transition:background .15s,box-shadow .15s}.data tr.cur{background:var(--tint)}
 .data tfoot td{background:var(--th-bg);border:0}
+#tWrap{max-height:calc(100vh - 150px)}
+#tWrap thead th{position:sticky;top:0;z-index:2;box-shadow:inset 0 -1px 0 var(--line)}
+#tWrap.hc-code .col-code,#tWrap.hc-pct .col-pct,#tWrap.hc-hv .col-hv{display:none}
 .note{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mut)}
 .c-sel,.c-chk{width:44px;text-align:center}
 .code{font:12px ui-monospace,monospace;background:var(--tint);color:var(--pri2);padding:2px 7px;border-radius:7px}
@@ -215,10 +230,9 @@ table.data{width:100%;border-collapse:collapse}
 .empty-act{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
 
 .cal{background:var(--card);border-radius:var(--r);box-shadow:var(--sh);overflow:hidden}
-.cal-head,.cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+.cal-head,.cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr)) 64px}
 .cal-head span{padding:10px;text-align:center;font-weight:600;color:var(--mut);font-size:12.5px;background:var(--th-bg);border-bottom:1px solid var(--line)}
 .cal-cell{min-height:118px;padding:6px;border-right:1px solid var(--row-line);border-bottom:1px solid var(--row-line);display:flex;flex-direction:column;gap:3px;cursor:pointer;min-width:0}
-.cal-cell:nth-child(7n){border-right:0}
 .cal-cell.off{background:var(--th-bg);cursor:default}
 .cal-cell.fut{background:repeating-linear-gradient(135deg,transparent 0 10px,color-mix(in srgb,var(--tint) 55%,transparent) 10px 20px)}
 .cal-cell.today{box-shadow:inset 0 0 0 2px var(--pri)}
@@ -228,6 +242,11 @@ table.data{width:100%;border-collapse:collapse}
 .cal-chip{display:grid;gap:0;text-align:left;padding:3px 6px;border-radius:7px;font-size:12px;line-height:1.35;background:hsl(var(--th) 90% 94%);color:hsl(var(--th) 60% 30%);border-left:3px solid hsl(var(--th) 70% 55%);overflow:hidden}
 .cal-chip b{font-weight:700}.cal-chip span,.cal-chip small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cal-chip small{opacity:.8;font-size:11px}
 .cal-more{font-size:11.5px;color:var(--mut);padding-left:4px}
+.cal-tools{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line);font-size:13px;color:var(--mut)}
+.cal-tools .seg button{padding:3px 12px;font-size:13px}
+.cal-cell.heat{background-color:color-mix(in srgb,var(--pri) calc(var(--heat)*30%),transparent)}
+.cal-wk{display:grid;align-content:center;justify-items:center;border-bottom:1px solid var(--row-line);background:var(--th-bg);font-size:13px;line-height:1.25}
+.cal-wk small{color:var(--mut);font-size:11px}
 
 .selbar{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:60;display:flex;align-items:center;gap:8px;background:var(--toast-bg);color:var(--toast-fg);padding:8px 10px 8px 18px;border-radius:99px;box-shadow:0 14px 34px rgba(0,0,0,.3);animation:rise .25s var(--ease);max-width:96vw;flex-wrap:wrap;justify-content:center}
 .selbar .btn-sm{background:rgba(255,255,255,.14);border-color:transparent;color:inherit}
@@ -290,7 +309,7 @@ kbd{font:600 12px/1 ui-monospace,monospace;min-width:26px;text-align:center;padd
   .form-cols,.prof-grid{grid-template-columns:1fr;gap:18px}
 }
 @media(max-width:640px){
-  .stats{flex-wrap:wrap}.stat{flex:1 1 45%;padding:10px 12px;border-bottom:1px solid var(--line)}.stat strong{font-size:17px}
+  .stats{grid-template-columns:1fr 1fr;gap:8px}.stat{padding:10px 12px}.stat strong{font-size:17px}
   .form-grid,.rank-form,.row2{grid-template-columns:1fr}
   .brand h1{font-size:16px;white-space:nowrap}.brand p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.brand>div{min-width:0}#btnKeys{display:none}.app{padding:10px 10px 90px}.ex-menu{left:0;right:auto}
   #add{position:fixed;right:16px;bottom:20px;z-index:50;border-radius:99px;padding:13px 20px;box-shadow:var(--glow)}
@@ -298,6 +317,7 @@ kbd{font:600 12px/1 ui-monospace,monospace;min-width:26px;text-align:center;padd
   .selbar{bottom:84px}
   .view-toggle button span{display:none}.view-toggle button{padding:6px 12px}
   dialog.wide,dialog.big{width:100vw;max-width:100vw;max-height:96vh;margin:auto 0 0;border-radius:20px 20px 0 0}
+  .cal-head,.cal-grid{grid-template-columns:repeat(7,minmax(0,1fr)) 44px}
   .cal-cell{min-height:74px;padding:3px}.cal-chip small,.cal-chip span{display:none}.cal-chip{padding:2px 4px}
 }
 @media(pointer:coarse){
@@ -335,6 +355,9 @@ kbd{font:600 12px/1 ui-monospace,monospace;min-width:26px;text-align:center;padd
   .tag[style]{background:#eee;color:#000}
   .data tr.row td:first-child{box-shadow:none}
   .data tr{break-inside:avoid}
+  .stat{box-shadow:none;border:1px solid #ccc}
+  #tWrap{max-height:none}
+  #tWrap thead th{position:static}
   .data th,.data td{padding:6px 8px}
   a.link-btn{color:#000}
 }

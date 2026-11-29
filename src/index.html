@@ -71,7 +71,7 @@
     <div class="stats">
       <div class="stat"><span class="label">Số ca</span><strong id="sCa">0</strong></div>
       <div class="stat"><span class="label">Tổng giờ</span><strong id="sSt">0,00</strong></div>
-      <div class="stat"><span class="label">Đã check</span><strong id="sChk">0/0</strong></div>
+      <div class="stat"><span class="label">Đã check</span><strong id="sChk">0/0</strong><div class="pbar"><i id="sChkBar"></i></div></div>
       <div class="stat"><span class="label">Tổng lương</span><div class="stat-val"><strong id="sSal" class="salv">8.888.888 đ</strong><button class="btn-eye" id="salBtn" type="button" aria-pressed="false" aria-label="Xem lương" title="Xem lương (S)"><svg class="i-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><svg class="i-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M10.6 6.1A9.8 9.8 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.2M6.6 6.7C3.9 8.4 2 12 2 12s3.5 7 10 7c1.6 0 3-.4 4.3-1M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg></button></div></div>
     </div>
 
@@ -79,7 +79,8 @@
       <div class="seg view-toggle"><button type="button" data-view="table" title="Bảng" aria-label="Bảng"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 10h18M3 15h18M10 10v10"/></svg><span>Bảng</span></button><button type="button" data-view="cards" title="Thẻ" aria-label="Thẻ"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/></svg><span>Thẻ</span></button><button type="button" data-view="cal" title="Lịch" aria-label="Lịch"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span>Lịch</span></button></div>
       <span class="grow"></span>
       <button class="btn" id="fBtn" aria-pressed="false" title="Lọc (F)">Lọc <span class="badge" hidden>0</span></button>
-      <div class="ex-wrap">
+      <div class="ex-wrap" id="colWrap"><button class="btn" id="colBtn" type="button" aria-haspopup="true" title="Chọn cột hiển thị"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16M15 4v16"/></svg><span>Cột</span></button><div class="ex-menu" id="colMenu" hidden><label class="opt"><span class="ck"><input type="checkbox" data-col="code"><i></i></span>Code</label><label class="opt"><span class="ck"><input type="checkbox" data-col="pct"><i></i></span>% (tỉ lệ)</label><label class="opt"><span class="ck"><input type="checkbox" data-col="hv"><i></i></span>HV (số học viên)</label></div></div>
+      <div class="ex-wrap" id="exWrap">
         <button class="btn" id="exBtn" type="button" aria-haspopup="true" aria-label="Thêm" title="Xuất · Phím tắt (E)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/></svg></button>
         <div class="ex-menu" id="exMenu" hidden>
           <button type="button" data-ex="copy">Sao chép (dán vào Sheet)</button>
@@ -97,7 +98,7 @@
     <div class="split" id="split">
       <main class="main">
         <div class="table-wrap" id="yearBox" hidden><table class="data"><thead><tr><th>Tháng</th><th class="n">Số ca</th><th class="n">Giờ</th><th class="n sal">Lương</th><th class="n">Check</th><th></th></tr></thead><tbody id="yBody"></tbody></table></div>
-        <div class="table-wrap" id="tWrap"><table class="data"><thead><tr><th class="c-sel"><label class="ck"><input type="checkbox" id="selAll"><i></i></label></th><th>Code</th><th>Ngày</th><th>Loại trực</th><th>Cơ sở</th><th>Shift</th><th>Time</th><th class="n sal">Lương</th><th>Link LMS</th><th class="n">%</th><th>Ghi chú</th><th class="n">HV</th><th>Cancel</th><th class="c-chk">Check</th></tr></thead><tbody id="tBody"></tbody><tfoot id="tFoot"></tfoot></table></div>
+        <div class="table-wrap" id="tWrap"><table class="data"><thead><tr><th class="c-sel"><label class="ck"><input type="checkbox" id="selAll"><i></i></label></th><th class="col-code">Code</th><th>Ngày</th><th>Loại trực</th><th>Cơ sở</th><th>Shift</th><th>Time</th><th class="n sal">Lương</th><th>Link LMS</th><th class="n col-pct">%</th><th>Ghi chú</th><th class="n col-hv">HV</th><th>Cancel</th><th class="c-chk">Check</th></tr></thead><tbody id="tBody"></tbody><tfoot id="tFoot"></tfoot></table></div>
         <div class="cards" id="tCards" hidden></div>
         <div class="cal" id="calBox" hidden></div>
         <div class="empty" id="tEmpty" hidden></div>
