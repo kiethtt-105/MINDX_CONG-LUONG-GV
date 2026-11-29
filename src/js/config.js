@@ -4,7 +4,8 @@ const CONFIG = {
   TYPE_HUES: { FIXED: 245, MAKEUP: 28 },
   HUE_POOL: [160, 330, 190, 48, 280, 8, 215, 100],
   MOTION: { countMs: 600, staggerMs: 30, staggerMax: 10 },
-  BRAND: { name: 'Sổ công', author: 'Tuấn Kiệt' },
+  /* Đổi tên app: sửa name ở đây (và "name" trong manifest.json) */
+  BRAND: { name: 'Nhịp Ca', tagline: 'Công & lương giáo viên', author: 'Tuấn Kiệt', year: 2026, version: '2.0' },
   PAY: {
     FIXED: { base: 80000, perStudent: 30000, cap: 300000, cancel: 50000 },
     MAKEUP: { moreThan: 3, fullPct: 100, partialPct: 75 }

@@ -3,16 +3,22 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Sổ công</title>
+  <title>Nhịp Ca</title>
+  <meta name="author" content="Tuấn Kiệt" />
+  <meta name="copyright" content="© 2026 Tuấn Kiệt" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap&subset=vietnamese" />
   <meta name="theme-color" content="#0f766e" media="(prefers-color-scheme: light)" />
   <meta name="theme-color" content="#0d1117" media="(prefers-color-scheme: dark)" />
   <meta name="color-scheme" content="light dark" />
   <script>try{var t=localStorage.getItem('gv_theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
-  <meta name="apple-mobile-web-app-title" content="Sổ công" />
+  <meta name="apple-mobile-web-app-title" content="Nhịp Ca" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="application-name" content="Sổ công" />
+  <meta name="application-name" content="Nhịp Ca" />
   <link rel="manifest" href="manifest.json" />
   <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="polish.css" />
   <link rel="icon" href="img/logo.svg" type="image/svg+xml" />
   <link rel="icon" href="img/icons/favicon-32.png" type="image/png" sizes="32x32" />
   <link rel="apple-touch-icon" href="img/icons/apple-touch-icon.png" />
@@ -21,7 +27,7 @@
   <div id="boot" class="boot">
     <div class="boot-card">
       <div class="boot-logo"><img src="img/logo.svg" alt="MindX" /><i class="ring"></i></div>
-      <h1>Sổ công</h1>
+      <h1>Nhịp Ca</h1>
       <ul class="boot-steps">
         <li id="bs1" data-s="run"><i></i>Kiểm tra phiên đăng nhập</li>
         <li id="bs2" data-s="wait"><i></i>Tải dữ liệu</li>
@@ -33,7 +39,7 @@
   <div id="loginScreen" class="login-screen" hidden>
     <div class="login-card">
       <img src="img/logo.svg" alt="MindX" class="login-logo" />
-      <h1>Sổ công</h1>
+      <h1>Nhịp Ca</h1>
       <div class="login-form">
                 <label>Mã PIN</label>
         <input type="password" id="pinInput" placeholder="Nhập mã PIN..." autocomplete="current-password" />
@@ -47,7 +53,7 @@
     <header class="top">
       <div class="brand">
         <img src="img/logo.svg" alt="MindX" class="logo-img" />
-        <div><h1 id="hName">Sổ công</h1><p id="hSub"></p></div>
+        <div><h1 id="hName">Nhịp Ca</h1><p id="hSub"></p></div>
       </div>
       <div class="top-actions">
         <span class="sync" id="sync" data-s="ok" title="Đã đồng bộ"></span>
@@ -59,7 +65,6 @@
     </header>
 
     <div class="bar">
-      <div class="seg" id="scopeSeg" role="tablist" aria-label="Phạm vi xem"><button role="tab" data-scope="month">Tháng</button><button role="tab" data-scope="year">Năm</button></div>
       <div class="ctl" id="monthCtl"><button class="btn-icon" id="mPrev" aria-label="Tháng trước">‹</button><div id="mPick"></div><button class="btn-icon" id="mNext" aria-label="Tháng sau">›</button><button class="btn-sm" id="mToday" type="button" title="Về tháng hiện tại (T)">Hôm nay</button></div>
       <div class="ctl" id="yearCtl" hidden><button class="btn-icon" id="yPrev" aria-label="Năm trước">‹</button><strong id="yLbl"></strong><button class="btn-icon" id="yNext" aria-label="Năm sau">›</button></div>
     </div>
@@ -70,7 +75,7 @@
       <div class="stat"><span class="label">Số ca</span><strong id="sCa">0</strong></div>
       <div class="stat"><span class="label">Tổng giờ</span><strong id="sSt">0,00</strong></div>
       <div class="stat"><span class="label">Đã check</span><strong id="sChk">0/0</strong><div class="pbar"><i id="sChkBar"></i></div></div>
-      <div class="stat"><span class="label">Tổng lương</span><div class="stat-val"><strong id="sSal" class="salv">8.888.888 đ</strong><button class="btn-eye" id="salBtn" type="button" aria-pressed="false" aria-label="Xem lương" title="Xem lương (S)"><svg class="i-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><svg class="i-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M10.6 6.1A9.8 9.8 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.2M6.6 6.7C3.9 8.4 2 12 2 12s3.5 7 10 7c1.6 0 3-.4 4.3-1M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg></button></div></div>
+      <div class="stat"><span class="label">Tổng lương</span><div class="stat-val"><strong id="sSal" class="salv">••••••</strong><button class="btn-eye" id="salBtn" type="button" aria-pressed="false" aria-label="Xem lương" title="Xem lương (S)"><svg class="i-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><svg class="i-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M10.6 6.1A9.8 9.8 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.2M6.6 6.7C3.9 8.4 2 12 2 12s3.5 7 10 7c1.6 0 3-.4 4.3-1M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg></button></div></div>
     </div>
 
     <div class="tools">
@@ -80,8 +85,6 @@
       <div class="ex-wrap" id="exWrap">
         <button class="btn" id="exBtn" type="button" aria-haspopup="true" aria-label="Thêm" title="Xuất · Phím tắt (E)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/></svg></button>
         <div class="ex-menu" id="exMenu" hidden>
-          <button type="button" data-ex="copy">Sao chép (dán vào Sheet)</button>
-          <button type="button" data-ex="csv">Tải file CSV</button>
           <button type="button" data-ex="print">In / lưu PDF</button>
           <hr>
           <button type="button" data-ex="keys">Phím tắt</button>
@@ -127,6 +130,15 @@
         </div>
         <div class="stack">
           <div class="card">
+            <h3>Âm thanh</h3>
+            <label class="switch"><input type="checkbox" id="sndOn"><span class="slider"></span><span>Âm thanh nút bấm</span></label>
+            <div class="field"><span class="flabel">Âm lượng</span><input type="range" id="sndVol" min="0" max="100" step="5"></div>
+          </div>
+          <div class="card about">
+            <h3 id="aboutName">Nhịp Ca</h3>
+            <p class="about-line" id="aboutLine"></p>
+          </div>
+          <div class="card">
             <h3>Rank lương</h3>
             <div class="rank-now">Hiện tại: <strong id="rkNow">—</strong></div>
             <div class="rank-form">
@@ -151,7 +163,7 @@
         <h2 id="dTitle">Thêm ca</h2>
         <button type="button" class="btn-close" id="fClose" aria-label="Đóng">×</button>
       </div>
-      <div class="sal-strip"><span class="ss-l">Lương dự kiến</span><strong id="fSalaryPreview" class="salary-preview"></strong><span id="fRankInfo" class="rank-info"></span></div>
+      <div class="sal-strip"><span class="ss-l">Lương dự kiến</span><strong id="fSalaryPreview" class="salary-preview"></strong></div>
       <div class="modal-body form-cols">
         <section class="col">
           <div class="field mail-box" id="mailBox" hidden>
@@ -232,6 +244,7 @@
     <div class="modal">
       <div class="modal-header"><h2>Phím tắt</h2><button type="button" class="btn-close" id="keysClose" aria-label="Đóng">×</button></div>
       <div class="modal-body keys-body" id="keysBody"></div>
+      <div class="modal-foot"><span class="keys-hint" id="keysHint">Bấm vào phím để đổi, rồi nhấn phím mới. Esc để hủy.</span><button type="button" class="btn" id="keysReset">Khôi phục mặc định</button></div>
     </div>
   </dialog>
 
@@ -257,6 +270,7 @@
     </form>
   </dialog>
 
+  <footer class="app-credit" id="appCredit"></footer>
   <div id="toast" role="status" aria-live="polite"></div>
   <script src="js/api-client.js"></script>
   <script src="js/ui.js"></script>
@@ -264,5 +278,6 @@
   <script src="js/app.js"></script>
   <script src="js/recon.js"></script>
   <script src="js/extras.js"></script>
+  <script src="js/fx.js"></script>
 </body>
 </html>

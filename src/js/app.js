@@ -1,4 +1,5 @@
-const APP_NAME = 'Sổ công';
+const APP_NAME = CONFIG.BRAND.name;
+const TAB_KEY = 'gv_tab';
 const CODE_KEY = 'maLms';
 const FIELDS = [
   ['maLms', 'Mã giáo viên (LMS)'],
@@ -21,11 +22,15 @@ const MAX_STUDENTS = 30;
 const CACHE_KEY = 'gv_cache_v4';
 const QUEUE_KEY = 'gv_queue_v1';
 const VIEWS = ['table', 'cards', 'cal'];
-const KEYS = [
-  ['Chung', [['N', 'Thêm ca'], ['T', 'Về hiện tại'], ['← →', 'Tháng / năm trước · sau'], ['1 2', 'Tháng · Năm'], ['V', 'Đổi kiểu xem'], ['S', 'Xem / ẩn lương'], ['F', 'Tìm kiếm'], ['E', 'Xuất dữ liệu'], ['R', 'Làm mới'], ['P', 'Hồ sơ'], ['?', 'Bảng phím tắt']]],
-  ['Ca đã chọn', [['A', 'Chọn tất cả'], ['C', 'Check / bỏ check'], ['D', 'Nhân đôi'], ['Del', 'Xóa'], ['Esc', 'Bỏ chọn']]],
-  ['Khi thêm ca', [['Ctrl + Enter', 'Lưu ca'], ['Esc', 'Đóng']]]
+const KEY_DEFS = [
+  ['Chung', [['add', 'Thêm ca', 'n'], ['today', 'Về hiện tại', 't'], ['prev', 'Tháng / năm trước', 'ArrowLeft'], ['next', 'Tháng / năm sau', 'ArrowRight'], ['month', 'Xem theo tháng', '1'], ['year', 'Xem theo năm', '2'], ['view', 'Đổi kiểu xem', 'v'], ['sal', 'Xem / ẩn lương', 's'], ['find', 'Tìm kiếm', 'f'], ['menu', 'Mở menu ⋯', 'e'], ['refresh', 'Làm mới', 'r'], ['profile', 'Hồ sơ', 'p'], ['help', 'Bảng phím tắt', '?']]],
+  ['Ca đã chọn', [['all', 'Chọn tất cả', 'a'], ['check', 'Check / bỏ check', 'c'], ['dup', 'Nhân đôi', 'd'], ['del', 'Xóa', 'Delete']]]
 ];
+const KEYMAP_KEY = 'gv_keymap';
+const keyDefaults = () => Object.fromEntries(KEY_DEFS.flatMap(([, l]) => l.map(([id, , k]) => [id, k])));
+let keymap = keyDefaults();
+try { Object.assign(keymap, JSON.parse(localStorage.getItem(KEYMAP_KEY) || '{}')); } catch {}
+let keyCapture = '';
 const QF = [['week', 'ca tuần này'], ['uncheck', 'ca chưa check'], ['nolms', 'ca thiếu link LMS'], ['zero', 'ca lương = 0'], ['clash', 'ca trùng giờ'], ['cancel', 'ca đã cancel']];
 
 const on = (id, ev, fn) => { $(id)['on' + ev] = fn; };
@@ -47,9 +52,11 @@ const byDateAsc = (a, b) => a.date.localeCompare(b.date) || (a.start || '').loca
 const byDateDesc = (a, b) => b.date.localeCompare(a.date) || (a.start || '').localeCompare(b.start || '');
 
 let rows = [], ranks = [], cfg = {}, BUS = [], TYPES = [], shifts = [];
-let scope = localStorage.getItem('gv_scope') === 'year' ? 'year' : 'month';
-let view = VIEWS.includes(localStorage.getItem('gv_view')) ? localStorage.getItem('gv_view') : (innerWidth < 700 ? 'cards' : 'table');
-let lastListView = view !== 'cal' ? view : (innerWidth < 700 ? 'cards' : 'table');
+/* Mỗi lần mở: tháng hiện tại + dạng thẻ (không nhớ lại lần trước) */
+let scope = 'month';
+let view = 'cards';
+let lastListView = 'cards';
+let navDlg = '';
 let editId = null, formType = '', showSal = false, fopen = false;
 let year = new Date().getFullYear(), month = ymOf(new Date());
 let repeatDows = new Set(), dowAuto = true, quick = [], queue = [], flushing = false;
@@ -187,19 +194,21 @@ function ping() {
   Api.session().catch(() => {});
 }
 
-let idleT = 0;
+/* Lương chỉ ẩn/hiện khi tự bấm — không tự ẩn khi đổi tab hay để yên */
 function hideSal() {
-  clearTimeout(idleT);
   if (!showSal) return;
   showSal = false;
   if (!$('app').hidden) renderAll();
 }
-function bumpIdle() {
-  clearTimeout(idleT);
-  if (showSal) idleT = setTimeout(hideSal, SAL_IDLE_MS);
-}
-['pointerdown', 'keydown'].forEach(ev => document.addEventListener(ev, bumpIdle, { passive: true }));
-document.addEventListener('visibilitychange', () => { if (document.hidden) hideSal(); else ping(); });
+const bumpIdle = () => {};
+document.addEventListener('visibilitychange', () => { if (!document.hidden) ping(); });
+/* Cảnh báo khi đóng tab mà còn thay đổi chưa đồng bộ lên Sheet */
+window.addEventListener('beforeunload', e => {
+  if (queue.length || flushing) {
+    e.preventDefault();
+    e.returnValue = '';
+  }
+});
 window.addEventListener('offline', () => setSync('off'));
 window.addEventListener('online', () => { ping(); if (!$('app').hidden) loadAll(); });
 
@@ -249,7 +258,7 @@ function salaryFor(r, old) {
   return same ? old.salary : calcSalary(r);
 }
 
-const MASK = '8.888.888 đ';
+const MASK = '••••••';
 const mny = n => (showSal ? money(n) : MASK);
 
 async function pull() {
@@ -780,10 +789,10 @@ function updateSalaryPreview() {
   const r = readForm();
   const v = salaryFor(r, editId ? findRow(editId) : null);
   const needTime = r.type !== 'FIXED' && (!r.start || !r.end);
-  $('fSalaryPreview').innerHTML = v ? '<span class="salv">' + mny(v) + '</span>' : (needTime ? 'Chọn giờ để tính' : 'Chưa có đơn giá');
+  const sp = $('fSalaryPreview');
+  sp.innerHTML = v ? '<span class="salv">' + mny(v) + '</span>' : '<span class="dash">—</span>';
+  sp.title = v ? '' : (needTime ? 'Chọn giờ bắt đầu và kết thúc để tính lương' : 'Chưa có đơn giá cho loại trực này');
   $('fSt').textContent = 'ST: ' + fmtSt(stOf(r.start, r.end)) + ' giờ';
-  const rk = r.date ? rankAt(r.date) : '';
-  $('fRankInfo').textContent = rk ? 'Rank ' + rk : 'Chưa có rank';
   const badTime = r.start && r.end && r.end <= r.start;
   const clash = r.date && r.start && r.end ? rows.find(x => x.id !== editId && x.date === r.date && !x.cancel && x.start && x.end && x.start < r.end && r.start < x.end) : null;
   $('fClash').textContent = badTime ? '⚠ Giờ kết thúc phải sau giờ bắt đầu'
@@ -1105,49 +1114,6 @@ function setView(v) {
   renderAll();
 }
 
-function exportTable() {
-  const head = ['CODE', 'DATE', 'THÁNG', 'LOẠI TRỰC', 'CƠ SỞ', 'SHIFT', 'TIME', 'SALARY', 'LINK LMS', '%', 'GHI CHÚ', 'HỌC VIÊN', 'CANCEL', 'CHECK'];
-  const out = visibleList().map(r => [
-    r.id, fmtFull(r.date), monthLabel(r.date), r.type, r.bu, r.shift,
-    r.start || r.end ? r.start + ' - ' + r.end : '',
-    showSal ? r.salary || 0 : '',
-    r.link, r.pct === '' || r.pct == null ? '' : r.pct, r.note, r.students || 0,
-    r.cancel ? 'CANCEL' : '', r.check ? 'TRUE' : 'FALSE'
-  ]);
-  return [head, ...out];
-}
-
-async function copyText(t) {
-  try {
-    await navigator.clipboard.writeText(t);
-    return true;
-  } catch {
-    const a = document.createElement('textarea');
-    a.value = t;
-    a.style.cssText = 'position:fixed;opacity:0';
-    document.body.appendChild(a);
-    a.select();
-    let ok = false;
-    try {
-      ok = document.execCommand('copy');
-    } catch {}
-    a.remove();
-    return ok;
-  }
-}
-
-function downloadCsv(data) {
-  const cell = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
-  const csv = '\ufeff' + data.map(r => r.map(cell).join(';')).join('\r\n');
-  const name = 'cong-luong-' + (scope === 'month' ? month : String(year)) + '.csv';
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
-}
-
 async function saveHist(h, msg) {
   if (!navigator.onLine) return toast('Đang offline');
   const payload = { rankHistory: JSON.stringify(h), rank: rankIn(h, today()) };
@@ -1222,6 +1188,7 @@ on('btnLogin', 'click', async () => {
   $('loginError').hidden = true;
   try {
     await Api.login(pin);
+    try { sessionStorage.setItem(TAB_KEY, '1'); } catch {}
     hideLogin();
     loadAll();
   } catch (err) {
@@ -1281,15 +1248,6 @@ $('exMenu').onclick = async e => {
   $('exMenu').hidden = true;
   if (b.dataset.ex === 'print') return window.print();
   if (b.dataset.ex === 'keys') return $('keysDlg').showModal();
-  const data = exportTable();
-  if (data.length < 2) return toast('Không có ca nào để xuất');
-  if (b.dataset.ex === 'csv') {
-    downloadCsv(data);
-    toast('Đã tải file CSV (' + (data.length - 1) + ' ca)');
-  } else {
-    const tsv = data.map(r => r.map(c => String(c ?? '').replace(/[\t\r\n]+/g, ' ')).join('\t')).join('\n');
-    toast((await copyText(tsv)) ? 'Đã sao chép ' + (data.length - 1) + ' ca' : 'Không sao chép được');
-  }
 };
 window.addEventListener('beforeprint', () => {
   if (scope !== 'year') {
@@ -1369,12 +1327,51 @@ on('selClear', 'click', () => {
 });
 
 on('btnProfile', 'click', () => {
+  document.querySelectorAll('dialog[open]').forEach(d => d.close());
+  navDlg = 'profile';
+  renderNav();
   renderProfile();
   $('profileDlg').showModal();
 });
+$('profileDlg').addEventListener('close', () => { navDlg = ''; renderNav(); });
 on('pClose', 'click', () => $('profileDlg').close());
 on('keysClose', 'click', () => $('keysDlg').close());
-$('keysBody').innerHTML = KEYS.map(([t, l]) => `<div class="keys-grp"><h4>${t}</h4>${l.map(([k, d]) => `<div class="keys-row"><span>${d}</span><span class="keys-k">${k.split(' ').map(x => (x === '+' ? '+' : `<kbd>${x}</kbd>`)).join('')}</span></div>`).join('')}</div>`).join('');
+const keyLabel = k => ({ ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', Delete: 'Del', ' ': 'Space' }[k] || (k.length === 1 ? k.toUpperCase() : k));
+function renderKeys() {
+  $('keysBody').innerHTML = KEY_DEFS.map(([t, l]) => `<div class="keys-grp"><h4>${t}</h4>${l.map(([id, d]) => `<div class="keys-row"><span>${d}</span><button type="button" class="keys-edit${keyCapture === id ? ' cap' : ''}" data-a="${id}">${keyCapture === id ? 'Nhấn phím…' : `<kbd>${esc(keyLabel(keymap[id]))}</kbd>`}</button></div>`).join('')}</div>`).join('')
+    + '<div class="keys-grp"><h4>Cố định</h4><div class="keys-row"><span>Bỏ chọn / đóng</span><span class="keys-k"><kbd>Esc</kbd></span></div><div class="keys-row"><span>Lưu ca</span><span class="keys-k"><kbd>Ctrl</kbd><kbd>Enter</kbd></span></div></div>';
+}
+renderKeys();
+$('keysBody').onclick = e => {
+  const b = e.target.closest('[data-a]');
+  if (!b) return;
+  keyCapture = keyCapture === b.dataset.a ? '' : b.dataset.a;
+  renderKeys();
+};
+$('keysDlg').addEventListener('keydown', e => {
+  if (!keyCapture) return;
+  e.preventDefault();
+  e.stopPropagation();
+  if (e.key === 'Escape') { keyCapture = ''; return renderKeys(); }
+  if (['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'Tab'].includes(e.key)) return;
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  const other = Object.keys(keymap).find(a => keymap[a] === k && a !== keyCapture);
+  if (other) keymap[other] = keymap[keyCapture];
+  keymap[keyCapture] = k;
+  keyCapture = '';
+  try { localStorage.setItem(KEYMAP_KEY, JSON.stringify(keymap)); } catch {}
+  renderKeys();
+  toast(other ? 'Đã đổi phím (hoán đổi với phím trùng)' : 'Đã đổi phím tắt');
+}, true);
+$('keysDlg').addEventListener('cancel', e => { if (keyCapture) e.preventDefault(); });
+$('keysDlg').addEventListener('close', () => { keyCapture = ''; renderKeys(); });
+on('keysReset', 'click', () => {
+  keymap = keyDefaults();
+  keyCapture = '';
+  try { localStorage.removeItem(KEYMAP_KEY); } catch {}
+  renderKeys();
+  toast('Đã khôi phục phím tắt mặc định');
+});
 
 $('quickChips').onclick = e => {
   const b = e.target.closest('[data-qi]');
@@ -1492,10 +1489,6 @@ document.querySelectorAll('.view-toggle').forEach(seg => {
     if (b) setView(b.dataset.view);
   };
 });
-$('scopeSeg').onclick = e => {
-  const b = e.target.closest('[data-scope]');
-  if (b) setScope(b.dataset.scope);
-};
 
 const THEME_KEY = 'gv_theme';
 const THEME_ICONS = {"auto": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 3a9 9 0 0 1 0 18z\" fill=\"currentColor\"/></svg>", "light": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4\"/></svg>", "dark": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z\"/></svg>"};
@@ -1525,9 +1518,9 @@ on('btnTheme', 'click', () => {
 applyTheme();
 
 function renderNav() {
-  const k = scope === 'year' ? 'year' : scope === 'month' && view === 'cal' ? 'cal' : 'work';
-  document.querySelectorAll('#bnav [data-nav]').forEach(b => {
-    const isOn = b.dataset.nav === k;
+  const k = navDlg || (scope === 'year' ? 'year' : scope === 'month' && view === 'cal' ? 'cal' : 'work');
+  document.querySelectorAll('#bnav button').forEach(b => {
+    const isOn = (b.dataset.nav || b.dataset.recon) === k;
     b.classList.toggle('on', isOn);
     if (isOn) b.setAttribute('aria-current', 'page');
     else b.removeAttribute('aria-current');
@@ -1598,43 +1591,54 @@ document.addEventListener('keydown', e => {
   if (document.querySelector('dialog[open]')) return;
   if (e.target.closest && e.target.closest('input:not([type=checkbox]),textarea,select,[contenteditable]')) return;
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-  const acts = {
-    n: () => openForm(),
-    t: goToday,
-    '1': () => setScope('month'),
-    '2': () => setScope('year'),
-    v: () => setView(VIEWS[(VIEWS.indexOf(view) + 1) % VIEWS.length]),
-    s: toggleSal,
-    f: () => {
+  const fns = {
+    add: () => openForm(),
+    today: goToday,
+    month: () => setScope('month'),
+    year: () => setScope('year'),
+    view: () => setView(VIEWS[(VIEWS.indexOf(view) + 1) % VIEWS.length]),
+    sal: toggleSal,
+    find: () => {
       fopen = true;
       renderAll();
       const q = $('filter').querySelector('[data-q]');
       if (q) q.focus();
     },
-    '/': () => acts.f(),
-    e: () => { $('exMenu').hidden = !$('exMenu').hidden; },
-    r: () => $('refresh').click(),
-    p: () => $('btnProfile').click(),
-    '?': () => $('keysDlg').showModal(),
-    a: () => {
+    menu: () => { $('exMenu').hidden = !$('exMenu').hidden; },
+    refresh: () => $('refresh').click(),
+    profile: () => $('btnProfile').click(),
+    help: () => $('keysDlg').showModal(),
+    all: () => {
       visibleList().forEach(r => sel.add(r.id));
       renderAll();
     },
-    c: () => sel.size && bulkCheck(),
-    d: () => sel.size && openDup(),
-    Delete: () => sel.size && bulkDelete(),
-    ArrowLeft: () => (scope === 'month' ? shiftMonth(-1) : shiftYear(-1)),
-    ArrowRight: () => (scope === 'month' ? shiftMonth(1) : shiftYear(1))
+    check: () => sel.size && bulkCheck(),
+    dup: () => sel.size && openDup(),
+    del: () => sel.size && bulkDelete(),
+    prev: () => (scope === 'month' ? shiftMonth(-1) : shiftYear(-1)),
+    next: () => (scope === 'month' ? shiftMonth(1) : shiftYear(1))
   };
-  if (acts[k]) {
+  const act = Object.keys(keymap).find(a => keymap[a] === k);
+  if (act && fns[act]) {
     e.preventDefault();
-    acts[k]();
+    fns[act]();
   }
 });
 
 window.addEventListener('load', async () => {
   loadQueue();
   setSync('busy');
+  /* Tab mới / mở lại web: luôn hỏi PIN (không lưu đăng nhập). Tải lại trang (F5) thì giữ phiên. */
+  let fresh = false;
+  try { fresh = !sessionStorage.getItem(TAB_KEY); } catch {}
+  if (fresh) {
+    if (!queue.length) clearCache();
+    bootStep(1, 'ok');
+    bootDone();
+    showLogin();
+    setSync('ok');
+    return;
+  }
   try {
     await Api.session(true);
     bootStep(1, 'ok');

@@ -1,7 +1,3 @@
-@font-face{font-family:'Be Vietnam Pro';font-weight:400;font-style:normal;font-display:swap;src:local('Be Vietnam Pro'),url('fonts/BeVietnamPro-400.woff2') format('woff2')}
-@font-face{font-family:'Be Vietnam Pro';font-weight:500;font-style:normal;font-display:swap;src:local('Be Vietnam Pro Medium'),url('fonts/BeVietnamPro-500.woff2') format('woff2')}
-@font-face{font-family:'Be Vietnam Pro';font-weight:600;font-style:normal;font-display:swap;src:local('Be Vietnam Pro SemiBold'),url('fonts/BeVietnamPro-600.woff2') format('woff2')}
-@font-face{font-family:'Be Vietnam Pro';font-weight:700;font-style:normal;font-display:swap;src:local('Be Vietnam Pro Bold'),url('fonts/BeVietnamPro-700.woff2') format('woff2')}
 
 :root{--bg:#f5f6f8;--card:#fff;--ink:#14181f;--mut:#667085;--line:#e4e7ec;--seg:#eceff3;
   --pri:#0f766e;--pri2:#0b5d57;--tint:#eef6f5;--on-pri:#fff;

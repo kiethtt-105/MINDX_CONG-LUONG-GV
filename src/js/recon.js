@@ -54,44 +54,62 @@
 
   const dlg = document.createElement('dialog');
   dlg.className = 'rc';
-  dlg.innerHTML = '<div class="rc-h"><h2>📒 Lịch sử & Đối soát công</h2><div class="seg" id="rcTabs"><button data-t="hist" class="on">Lịch sử ca</button><button data-t="recon">Đối soát HR</button></div><button class="btn-sm" id="rcSal"></button><button class="btn-sm" id="rcX">✕</button></div><div class="rc-b" id="rcBody"></div>';
+  dlg.innerHTML = '<div class="rc-h"><h2 id="rcTitle">Lịch sử ca</h2><div class="seg" id="rcTabs"><button data-t="hist" class="on">Lịch sử ca</button><button data-t="recon">Đối soát HR</button></div><button class="btn-sm" id="rcSal" type="button"></button><button class="btn-close" id="rcX" type="button" aria-label="Đóng">×</button></div><div class="rc-b" id="rcBody"></div>';
   document.body.appendChild(dlg);
   const btn = document.createElement('button');
-  btn.className = 'btn-icon'; btn.id = 'btnRecon'; btn.title = 'Lịch sử & Đối soát công'; btn.textContent = '📒';
+  btn.className = 'btn-icon'; btn.id = 'btnRecon'; btn.title = 'Lịch sử & Đối soát công'; btn.setAttribute('aria-label', 'Lịch sử & Đối soát công');
+  btn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>';
   $('refresh').before(btn);
 
   let tab = 'hist', ym = '', result = [], hrText = '';
-  const badge = { ok: ['s-ok', '✓ Khớp'], diff: ['s-diff', '⚠ Lệch'], hr: ['s-hr', '✗ Thiếu ở sổ'], mine: ['s-mine', '? Thừa ở sổ'] };
+  const badge = { ok: ['s-ok', 'Khớp'], diff: ['s-diff', 'Lệch'], hr: ['s-hr', 'Thiếu ở sổ'], mine: ['s-mine', 'Thừa ở sổ'] };
+  let pkYm = null;
 
   function histView() {
     const list = rows.filter(r => r.date.startsWith(ym)).sort((a, b) => a.date.localeCompare(b.date) || (a.start || '').localeCompare(b.start || ''));
     const total = list.filter(r => !r.cancel || r.salary).reduce((s, r) => s + r.salary, 0), un = list.filter(r => !r.check).length;
-    return `<div class="rc-row"><input type="month" id="rcMonth" value="${ym}"><div class="rc-sum"><b class="s-all">${list.length} ca</b><b class="s-ok">Lương ${mny(total)}</b><b class="s-diff">${un} chưa check</b></div></div>`
-      + `<div class="scroll-x"><table><tr><th></th><th>Ngày</th><th>Giờ</th><th>Cơ sở</th><th>Loại</th><th>HV</th><th>Lương</th></tr>${list.map(r => `<tr data-s="${r.check ? 'ok' : ''}"><td><input type="checkbox" data-c="${esc(r.id)}" ${r.check ? 'checked' : ''}></td><td>${fmtDate(r.date)}</td><td>${esc(r.start)}–${esc(r.end)}</td><td>${esc(r.bu)}</td><td>${esc(r.type)}${r.cancel ? ' (cancel)' : ''}</td><td>${r.students || ''}</td><td>${mny(r.salary)}</td></tr>`).join('') || '<tr><td colspan="7">Chưa có ca trong tháng này</td></tr>'}</table></div>`;
+    const body = list.map(r => `<tr data-s="${r.check ? 'ok' : ''}"><td class="c-chk"><label class="ck ok"><input type="checkbox" data-c="${esc(r.id)}" ${r.check ? 'checked' : ''}><i></i></label></td><td class="nw">${fmtDate(r.date)}</td><td class="nw">${esc(r.start)} – ${esc(r.end)}</td><td>${esc(r.bu)}</td><td><span class="tag" style="--th:${hue(r.type)}">${esc(r.type)}</span>${r.cancel ? '<span class="tag cancel">CANCEL</span>' : ''}</td><td class="n">${r.students || '<span class="dash">—</span>'}</td><td class="n nw sal">${mny(r.salary)}</td></tr>`).join('');
+    return `<div class="rc-row"><div id="rcMonth" class="rc-month"></div><div class="rc-sum"><b class="s-all">${list.length} ca</b><b class="s-ok">Lương ${mny(total)}</b><b class="s-diff">${un} chưa check</b></div></div>`
+      + `<div class="rc-table scroll-x"><table><thead><tr><th class="c-chk"></th><th>Ngày</th><th>Giờ</th><th>Cơ sở</th><th>Loại</th><th class="n">HV</th><th class="n">Lương</th></tr></thead><tbody>${body || '<tr><td colspan="7" class="rc-none">Chưa có ca trong tháng này</td></tr>'}</tbody></table></div>`;
   }
 
   function reconView() {
     const cnt = k => result.filter(x => x.s === k).length;
     const mineSum = result.filter(x => x.m && x.s !== 'mine').reduce((s, x) => s + x.m.salary, 0), hrSum = result.reduce((s, x) => s + (x.h.salary || 0), 0);
-    return `<textarea id="rcText" placeholder="Dán bảng công HR vào đây">${esc(hrText)}</textarea><div class="rc-row"><button class="btn primary" id="rcRun">So sánh</button>${cnt('ok') ? '<button class="btn" id="rcCheck">✓ Check ' + cnt('ok') + ' ca khớp</button>' : ''}</div>`
-      + (result.length ? `<div class="rc-sum"><b class="s-ok">Khớp ${cnt('ok')}</b><b class="s-diff">Lệch ${cnt('diff')}</b><b class="s-hr">Thiếu ở sổ ${cnt('hr')}</b><b class="s-mine">Thừa ở sổ ${cnt('mine')}</b>${hrSum ? `<b class="s-all">HR ${money(hrSum)} · Sổ ${money(mineSum)}</b>` : ''}</div>`
-        + `<div class="scroll-x"><table><tr><th>Ngày</th><th>Giờ</th><th>Cơ sở</th><th>Kết quả</th><th>Chi tiết</th></tr>${result.map(x => `<tr data-s="${x.s}"><td>${fmtDate(x.h.date)}</td><td>${esc(x.h.start)}–${esc(x.h.end)}</td><td>${esc(x.h.bu)}</td><td><b class="${badge[x.s][0]}" style="padding:2px 9px;border-radius:99px">${badge[x.s][1]}</b></td><td>${x.why.map(esc).join('<br>')}</td></tr>`).join('')}</table></div>` : '');
+    const rowsHtml = result.map(x => `<tr data-s="${x.s}"><td class="nw">${fmtDate(x.h.date)}</td><td class="nw">${esc(x.h.start)} – ${esc(x.h.end)}</td><td>${esc(x.h.bu)}</td><td><span class="rc-badge ${badge[x.s][0]}">${badge[x.s][1]}</span></td><td class="rc-why">${x.why.map(esc).join('<br>')}</td></tr>`).join('');
+    return `<textarea id="rcText" placeholder="Dán bảng công HR vào đây (cả dòng tiêu đề)">${esc(hrText)}</textarea><div class="rc-row"><button class="btn primary" id="rcRun" type="button">So sánh</button>${cnt('ok') ? '<button class="btn" id="rcCheck" type="button">Check ' + cnt('ok') + ' ca khớp</button>' : ''}</div>`
+      + (result.length ? `<div class="rc-sum"><b class="s-ok">Khớp ${cnt('ok')}</b><b class="s-diff">Lệch ${cnt('diff')}</b><b class="s-hr">Thiếu ở sổ ${cnt('hr')}</b><b class="s-mine">Thừa ở sổ ${cnt('mine')}</b>${hrSum ? `<b class="s-all">HR ${mny(hrSum)} · Sổ ${mny(mineSum)}</b>` : ''}</div>`
+        + `<div class="rc-table scroll-x"><table><thead><tr><th>Ngày</th><th>Giờ</th><th>Cơ sở</th><th>Kết quả</th><th>Chi tiết</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>` : '');
   }
 
   function render() {
     document.querySelectorAll('#rcTabs button').forEach(b => b.classList.toggle('on', b.dataset.t === tab));
-    $('rcSal').textContent = showSal ? '🙈 Ẩn lương' : '👁 Hiện lương';
+    $('rcTitle').textContent = tab === 'hist' ? 'Lịch sử ca' : 'Đối soát công HR';
+    $('rcSal').textContent = showSal ? 'Ẩn lương' : 'Hiện lương';
     $('rcBody').innerHTML = tab === 'hist' ? histView() : reconView();
+    const host = $('rcMonth');
+    if (host) {
+      pkYm = Pick(host, { mode: 'month', onChange: v => { if (v) { ym = v; render(); } } });
+      pkYm.setValue(ym);
+    }
   }
 
-  window.openRecon = t => { if (t) tab = t; ym = ym || month; render(); if (!dlg.open) dlg.showModal(); };
+  window.openRecon = t => {
+    if (t) tab = t;
+    document.querySelectorAll('dialog[open]').forEach(d => { if (d !== dlg) d.close(); });
+    ym = ym || month;
+    navDlg = tab;
+    renderNav();
+    render();
+    if (!dlg.open) dlg.showModal();
+  };
+  dlg.addEventListener('close', () => { navDlg = ''; renderNav(); });
   btn.onclick = () => openRecon();
   $('rcX').onclick = () => dlg.close();
   $('rcSal').onclick = () => { toggleSal(); render(); };
-  $('rcTabs').onclick = e => { const b = e.target.closest('[data-t]'); if (b) { tab = b.dataset.t; render(); } };
+  $('rcTabs').onclick = e => { const b = e.target.closest('[data-t]'); if (b) { tab = b.dataset.t; navDlg = tab; renderNav(); render(); } };
   dlg.onchange = e => {
-    if (e.target.id === 'rcMonth' && e.target.value) { ym = e.target.value; render(); }
-    else if (e.target.dataset.c) { setChecked([e.target.dataset.c], e.target.checked); render(); }
+    if (e.target.dataset.c) { setChecked([e.target.dataset.c], e.target.checked); render(); }
   };
   dlg.onclick = e => {
     if (e.target === dlg) return dlg.close();

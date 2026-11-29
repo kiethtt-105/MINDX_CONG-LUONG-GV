@@ -64,7 +64,9 @@ function readCookie(req) {
 }
 
 function writeCookie(req, res, token, maxAgeSec) {
-  const parts = [`${COOKIE_NAME}=${token}`, 'Path=/', 'HttpOnly', 'SameSite=Strict', `Max-Age=${maxAgeSec}`];
+  /* maxAgeSec = null → cookie phiên: tự mất khi đóng trình duyệt (không lưu đăng nhập) */
+  const parts = [`${COOKIE_NAME}=${token}`, 'Path=/', 'HttpOnly', 'SameSite=Strict'];
+  if (maxAgeSec !== null) parts.push(`Max-Age=${maxAgeSec}`);
   const https = String(req.headers['x-forwarded-proto'] || '').split(',')[0] === 'https';
   if (https || process.env.NODE_ENV === 'production') parts.push('Secure');
   res.setHeader('Set-Cookie', parts.join('; '));
@@ -73,7 +75,7 @@ function writeCookie(req, res, token, maxAgeSec) {
 function issue(req, res, iat) {
   const now = Date.now();
   const s = { iat, exp: Math.min(now + SESSION_TTL_MS, iat + SESSION_MAX_MS) };
-  writeCookie(req, res, sign(s), Math.max(1, Math.floor((s.exp - now) / 1000)));
+  writeCookie(req, res, sign(s), null);
   return s;
 }
 
