@@ -1246,6 +1246,7 @@ $('exMenu').onclick = async e => {
   const b = e.target.closest('[data-ex]');
   if (!b) return;
   $('exMenu').hidden = true;
+  if (b.dataset.ex === 'hist' || b.dataset.ex === 'recon') return openRecon(b.dataset.ex);
   if (b.dataset.ex === 'print') return window.print();
   if (b.dataset.ex === 'keys') return $('keysDlg').showModal();
 };

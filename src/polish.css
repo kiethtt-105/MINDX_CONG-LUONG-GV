@@ -167,3 +167,12 @@ dialog{max-height:min(94vh,94dvh)}
   #toast{max-width:calc(100vw - 24px);bottom:calc(150px + env(safe-area-inset-bottom,0px))}
   .pop{max-width:calc(100vw - 16px)}
 }
+
+/* ═════ Rà soát lần 2: bỏ các chi tiết gây khó chịu ═════ */
+/* Thẻ/khối không còn nhảy lên khi rê chuột (gây giật mắt khi lướt danh sách) */
+@media(hover:hover){.stat:hover,.rcard:hover,.next:hover{transform:none;box-shadow:var(--sh)}.rcard:hover{border-color:var(--pri)}}
+/* Menu ⋯: Lịch sử / Đối soát chỉ hiện khi không có thanh bên (điện thoại, tablet) */
+.ex-menu .m-only{display:none}
+@media screen and (max-width:900px){.ex-menu .m-only{display:block}}
+/* Vùng bấm đủ lớn trên màn cảm ứng */
+@media(pointer:coarse){.ex-menu button{padding:13px 14px}.ck{width:30px;height:30px}.ck i{width:22px;height:22px}.btn-eye{width:42px;height:42px}}
