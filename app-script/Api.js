@@ -7,7 +7,9 @@ function actions_() {
     remove: removeShifts,
     check: checkShifts,
     getConfig: getConfig,
-    saveConfig: saveConfig
+    saveConfig: saveConfig,
+    getProfile: getConfig,     // alias cho client cũ
+    saveProfile: saveConfig    // alias cho client cũ
   };
 }
 

@@ -84,6 +84,8 @@ function statusOf_(type, v) {
   return /cancel|confirmed/i.test(String(v == null ? '' : v)) ? 'CONFIRMED' : 'APPROVED';
 }
 
+const isCancel_ = (type, v) => statusOf_(type, v) === 'CONFIRMED';
+
 function isChecked_(v) {
   return v === true || /^(true|x|✓)$/i.test(String(v == null ? '' : v).trim());
 }
@@ -117,6 +119,7 @@ function listShifts(b) {
       note: String(r[COL.NOTE - 1] || ''),
       students: Number(r[COL.STUDENTS - 1]) || 0,
       status: statusOf_(r[COL.TYPE - 1], r[COL.STATUS - 1]),
+      cancel: isCancel_(r[COL.TYPE - 1], r[COL.STATUS - 1]),
       check: isChecked_(r[COL.CHECK - 1])
     });
   });
@@ -144,7 +147,7 @@ function rowVals_(r, id) {
     (r.pct === '' || r.pct == null) ? '' : Number(r.pct),
     r.note || '',
     Number(r.students) || 0,
-    statusOf_(r.type, r.status),
+    statusOf_(r.type, r.cancel === true ? 'CONFIRMED' : ''),
     r.check === true
   ];
 }

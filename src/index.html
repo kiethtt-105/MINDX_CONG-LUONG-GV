@@ -2,25 +2,37 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Công Lương Giáo Viên</title>
   <meta name="theme-color" content="#5b6cff" media="(prefers-color-scheme: light)" />
   <meta name="theme-color" content="#0c1122" media="(prefers-color-scheme: dark)" />
   <meta name="color-scheme" content="light dark" />
   <meta name="apple-mobile-web-app-title" content="Công Lương Giáo Viên" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="application-name" content="Công Lương Giáo Viên" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css" />
-  <link rel="icon" href="logo.svg" type="image/svg+xml">
+  <link rel="icon" href="logo.svg" type="image/svg+xml" />
+  <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
 </head>
 <body class="no-sal">
-  <div id="loginScreen" class="login-screen">
+  <div id="boot" class="boot">
+    <div class="boot-card">
+      <div class="boot-logo"><img src="logo.svg" alt="MindX" /><i class="ring"></i></div>
+      <h1>Công Lương Giáo Viên</h1>
+      <ul class="boot-steps">
+        <li id="bs1" data-s="run"><i></i>Kiểm tra phiên đăng nhập</li>
+        <li id="bs2" data-s="wait"><i></i>Tải dữ liệu</li>
+      </ul>
+      <div class="boot-bar"><i></i></div>
+    </div>
+  </div>
+
+  <div id="loginScreen" class="login-screen" hidden>
     <div class="login-card">
       <img src="logo.svg" alt="MindX" class="login-logo" />
       <h1>Công Lương Giáo Viên</h1>
-      <p class="login-sub">Công &amp; lương giáo viên</p>
       <div class="login-form">
         <label>Mã PIN</label>
         <input type="password" id="pinInput" placeholder="Nhập mã PIN..." autocomplete="current-password" />
@@ -38,189 +50,157 @@
       </div>
       <div class="top-actions">
         <span class="sync" id="sync" data-s="ok" title="Đã đồng bộ"></span>
-        <button class="btn-icon" id="btnProfile" title="Hồ sơ" aria-label="Hồ sơ"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg></button>
-        <button class="btn-icon" id="refresh" title="Làm mới" aria-label="Làm mới"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button>
+        <button class="btn-icon" id="btnKeys" title="Phím tắt (?)" aria-label="Phím tắt"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="3"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg></button>
+        <button class="btn-icon" id="btnProfile" title="Hồ sơ (P)" aria-label="Hồ sơ"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg></button>
+        <button class="btn-icon" id="refresh" title="Làm mới (R)" aria-label="Làm mới"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button>
         <button class="btn-icon" id="logout" title="Đăng xuất" aria-label="Đăng xuất"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H5v16h4M16 8l4 4-4 4M20 12H9"/></svg></button>
       </div>
     </header>
 
     <div class="bar">
       <div class="seg" id="scopeSeg" role="tablist" aria-label="Phạm vi xem"><button role="tab" data-scope="month">Tháng</button><button role="tab" data-scope="range">Khoảng ngày</button><button role="tab" data-scope="year">Năm</button></div>
-      <div class="ctl" id="monthCtl"><button class="btn-icon" id="mPrev" aria-label="Tháng trước">‹</button><input type="month" id="mPick" /><button class="btn-icon" id="mNext" aria-label="Tháng sau">›</button><button class="btn-sm" id="mToday" type="button" title="Về tháng hiện tại (phím T)">Hôm nay</button></div>
-      <div class="ctl" id="rangeCtl" hidden><div class="range-pick"><label>Từ <input type="date" id="rFrom"></label><span>→</span><label>Đến <input type="date" id="rTo"></label></div></div>
+      <div class="ctl" id="monthCtl"><button class="btn-icon" id="mPrev" aria-label="Tháng trước">‹</button><div id="mPick"></div><button class="btn-icon" id="mNext" aria-label="Tháng sau">›</button><button class="btn-sm" id="mToday" type="button" title="Về tháng hiện tại (T)">Hôm nay</button></div>
+      <div class="ctl" id="rangeCtl" hidden><div class="range-pick"><div id="rFrom"></div><span>→</span><div id="rTo"></div></div></div>
       <div class="ctl" id="yearCtl" hidden><button class="btn-icon" id="yPrev" aria-label="Năm trước">‹</button><strong id="yLbl"></strong><button class="btn-icon" id="yNext" aria-label="Năm sau">›</button></div>
     </div>
     <div class="presets" id="rPresets" hidden>
       <button class="chip" data-preset="thisMonth">Tháng này</button><button class="chip" data-preset="lastMonth">Tháng trước</button><button class="chip" data-preset="7d">7 ngày qua</button><button class="chip" data-preset="30d">30 ngày qua</button><button class="chip" data-preset="thisYear">Năm nay</button>
     </div>
 
-    <div class="head">
-      <h2 id="tTitle"></h2>
-      <label class="done" id="doneWrap" hidden><input type="checkbox" id="doneChk"><span>Xác nhận check done</span></label>
-    </div>
+    <div class="head"><h2 id="tTitle"></h2></div>
 
     <div class="stats">
       <div class="stat"><span class="label">Số ca</span><strong id="sCa">0</strong></div>
       <div class="stat"><span class="label">Tổng giờ</span><strong id="sSt">0,00</strong></div>
+      <div class="stat"><span class="label">Đã check</span><strong id="sChk">0/0</strong></div>
       <div class="stat"><span class="label">Tổng lương</span><strong id="sSal">••••••</strong></div>
     </div>
 
     <div class="tools">
-      <div class="seg view-toggle"><button type="button" data-view="table">▤ Bảng</button><button type="button" data-view="cards">▦ Thẻ</button></div>
-      <button class="btn" id="salBtn" type="button">Xem lương</button>
-      <button class="btn" id="fBtn" aria-pressed="false">Lọc <span class="badge" hidden>0</span></button>
+      <div class="seg view-toggle"><button type="button" data-view="table">▤ Bảng</button><button type="button" data-view="cards">▦ Thẻ</button><button type="button" data-view="cal">▦ Lịch</button></div>
+      <span class="grow"></span>
+      <button class="btn" id="salBtn" type="button" title="Xem / ẩn lương (S)">Xem lương</button>
+      <button class="btn" id="fBtn" aria-pressed="false" title="Lọc (F)">Lọc <span class="badge" hidden>0</span></button>
       <div class="ex-wrap">
-        <button class="btn" id="exBtn" type="button" aria-haspopup="true">⇩ Xuất</button>
+        <button class="btn" id="exBtn" type="button" aria-haspopup="true" title="Xuất (E)">⇩ Xuất</button>
         <div class="ex-menu" id="exMenu" hidden>
           <button type="button" data-ex="copy">Sao chép (dán vào Sheet)</button>
           <button type="button" data-ex="csv">Tải file CSV</button>
           <button type="button" data-ex="print">In / lưu PDF</button>
         </div>
       </div>
-      <button class="btn primary" id="add">+ Thêm ca</button>
+      <button class="btn primary" id="add" title="Thêm ca (N)">+ Thêm ca</button>
     </div>
     <div class="qf" id="qfBar" aria-label="Lọc nhanh"></div>
     <div class="filter-panel" id="filter" hidden></div>
 
-    <div class="done-prog" id="doneProg" hidden></div>
-    <div class="table-wrap" id="yearBox" hidden><table class="data"><thead><tr><th>Tháng</th><th class="n">Số ca</th><th class="n">Giờ</th><th class="n sal">Lương</th><th></th></tr></thead><tbody id="yBody"></tbody></table></div>
-    <div class="table-wrap" id="tWrap"><table class="data"><thead><tr><th>Ngày</th><th>Code</th><th>Loại trực</th><th>Cơ sở</th><th>Shift</th><th>Time</th><th>Link LMS</th><th>Ghi chú</th><th class="n sal">Lương</th></tr></thead><tbody id="tBody"></tbody><tfoot id="tFoot"></tfoot></table></div>
-    <div class="cards" id="tCards" hidden></div>
-    <div class="empty" id="tEmpty" hidden></div>
+    <div class="split" id="split">
+      <main class="main">
+        <div class="table-wrap" id="yearBox" hidden><table class="data"><thead><tr><th>Tháng</th><th class="n">Số ca</th><th class="n">Giờ</th><th class="n sal">Lương</th><th class="n">Check</th><th></th></tr></thead><tbody id="yBody"></tbody></table></div>
+        <div class="table-wrap" id="tWrap"><table class="data"><thead><tr><th class="c-sel"><label class="ck"><input type="checkbox" id="selAll"><i></i></label></th><th>Ngày</th><th>Code</th><th>Loại trực</th><th>Cơ sở</th><th>Time</th><th class="n">HV</th><th class="n">%</th><th>Link LMS</th><th>Ghi chú</th><th class="n sal">Lương</th><th class="c-chk">Check</th></tr></thead><tbody id="tBody"></tbody><tfoot id="tFoot"></tfoot></table></div>
+        <div class="cards" id="tCards" hidden></div>
+        <div class="cal" id="calBox" hidden></div>
+        <div class="empty" id="tEmpty" hidden></div>
+      </main>
+      <aside class="upcoming" id="upBox" hidden>
+        <div class="up-head"><h3>Lịch dự kiến</h3><span id="upCount"></span></div>
+        <div id="upList"></div>
+      </aside>
+    </div>
   </div>
 
-  <dialog id="profileDlg">
+  <div class="selbar" id="selBar" hidden>
+    <span class="sel-n"><b id="selN">0</b> ca đã chọn</span>
+    <button class="btn-sm" id="selChk" type="button">Check</button>
+    <button class="btn-sm" id="selDup" type="button">⧉ Nhân đôi</button>
+    <button class="btn-sm danger" id="selDel" type="button">Xóa</button>
+    <button class="btn-sm" id="selClear" type="button">Bỏ chọn</button>
+  </div>
+
+  <dialog id="profileDlg" class="big">
     <div class="modal">
       <div class="modal-header"><h2>Hồ sơ</h2><button type="button" class="btn-close" id="pClose" aria-label="Đóng">×</button></div>
-      <div class="modal-body">
-      <div class="card">
-        <h3>Thông tin cá nhân</h3>
-        <div class="form-grid" id="cfgFields"></div>
-        <button class="btn primary full" id="cfgSave">Lưu thông tin</button>
-      </div>
-
-      <div class="card">
-        <h3>Rank lương</h3>
-        <p class="hint">Rank có hiệu lực <b>từ ngày được chọn</b>. Ca đã lưu giữ nguyên lương; ca thêm/sửa sau đó tính theo rank tại <b>ngày của ca</b>.</p>
-        <div class="rank-now">Hiện tại: <strong id="rkNow">—</strong></div>
-        <div class="rank-form">
-          <div class="field">
-            <span class="flabel">Rank mới</span>
-            <div class="combo" id="cfgRank"></div>
+      <div class="modal-body prof-grid">
+        <div class="card">
+          <h3>Thông tin cá nhân</h3>
+          <div class="form-grid" id="cfgFields"></div>
+          <button class="btn primary full" id="cfgSave">Lưu thông tin</button>
+        </div>
+        <div class="stack">
+          <div class="card">
+            <h3>Rank lương</h3>
+            <div class="rank-now">Hiện tại: <strong id="rkNow">—</strong></div>
+            <div class="rank-form">
+              <div class="field"><span class="flabel">Rank mới</span><div id="cfgRank"></div></div>
+              <div class="field"><span class="flabel">Hiệu lực từ ngày</span><div id="rkFrom"></div></div>
+              <button class="btn primary" id="rkApply" type="button">Áp dụng</button>
+            </div>
+            <div class="scroll-x"><table class="data" id="rkHist"></table></div>
           </div>
-          <div class="field">
-            <span class="flabel">Hiệu lực từ ngày</span>
-            <input type="date" id="rkFrom">
+          <div class="card">
+            <div class="card-head"><h3 id="rkPriceTitle">Đơn giá theo rank</h3><button class="btn-sm" id="rkReload" type="button">↻ Tải lại Rank &amp; Cơ sở</button></div>
+            <div class="scroll-x"><table class="data" id="rkTable"></table></div>
           </div>
-          <button class="btn primary" id="rkApply" type="button">Áp dụng</button>
-        </div>
-        <div style="overflow-x:auto">
-          <table class="data" id="rkHist"></table>
         </div>
       </div>
-
-      <div class="card">
-        <div class="card-head">
-          <h3 id="rkPriceTitle">Đơn giá theo rank</h3>
-          <button class="btn-sm" id="rkReload" type="button">↻ Tải lại Rank &amp; Cơ sở</button>
-        </div>
-        <div style="overflow-x:auto"><table class="data" id="rkTable"></table></div>
-      </div>
-    </div>
     </div>
   </dialog>
 
-  <dialog id="dlg">
+  <dialog id="dlg" class="wide">
     <form id="f" class="modal" novalidate>
       <div class="modal-header">
         <h2 id="dTitle">Thêm ca</h2>
         <button type="button" class="btn-close" id="fClose" aria-label="Đóng">×</button>
       </div>
-
-      <div class="modal-body">
-        <div class="form-grid">
-          <div class="field full" id="quickBox" hidden><span class="flabel">Dùng lại ca gần đây</span><div class="chips" id="quickChips"></div></div>
-          <div class="field full">
-            <span class="flabel">Loại trực</span>
-            <div class="pills" id="fTypePills"></div>
+      <div class="modal-body form-cols">
+        <section class="col">
+          <div class="field" id="quickBox" hidden><span class="flabel">Dùng lại ca gần đây</span><div class="chips" id="quickChips"></div></div>
+          <div class="field"><span class="flabel">Loại trực</span><div class="pills" id="fTypePills"></div></div>
+          <div class="row2">
+            <div class="field"><span class="flabel">Ngày</span><div id="fDate"></div></div>
+            <div class="field"><span class="flabel">Cơ sở</span><div id="fBu"></div></div>
           </div>
-
-          <div class="field">
-            <span class="flabel">Ngày</span>
-            <input type="date" id="fDate" required>
+          <div class="field"><span class="flabel">Ca / Shift</span><div id="fShift"></div></div>
+          <div class="row2">
+            <div class="field"><span class="flabel">Bắt đầu</span><div id="fStart"></div></div>
+            <div class="field"><span class="flabel">Kết thúc</span><div id="fEnd"></div></div>
           </div>
-
-          <div class="field">
-            <span class="flabel">Cơ sở</span>
-            <div class="combo" id="fBu"></div>
+          <div class="student-row">
+            <div class="field">
+              <span class="flabel">Số học viên</span>
+              <div class="stepper">
+                <button type="button" id="fMinus" aria-label="Giảm">−</button>
+                <input type="number" id="fStudents" min="0" max="30" value="0">
+                <button type="button" id="fPlus" aria-label="Tăng">+</button>
+              </div>
+            </div>
+            <label class="switch" id="cancelWrap">
+              <input type="checkbox" id="fCancelled">
+              <span class="slider"></span>
+              <span>Cancel</span>
+            </label>
           </div>
-
-          <div class="field full">
-            <span class="flabel">Ca / Shift</span>
-            <div class="combo" id="fShift"></div>
-          </div>
-
-          <div class="field">
-            <span class="flabel">Bắt đầu</span>
-            <input type="time" id="fStart" required>
-          </div>
-
-          <div class="field">
-            <span class="flabel">Kết thúc</span>
-            <input type="time" id="fEnd" required>
-          </div>
-
-          <!-- Chỉ hiện khi THÊM / NHÂN ĐÔI: tạo hàng loạt ca lẻ từ ngày → đến ngày -->
-          <div class="field full repeat-box" id="repeatBox">
+        </section>
+        <section class="col">
+          <div class="field"><span class="flabel">Link LMS</span><input type="url" id="fLink" placeholder="https://lms.mindx.edu.vn/..."></div>
+          <div class="field" id="noteField"><span class="flabel">Ghi chú</span><textarea id="fNote" rows="3" placeholder="Ghi chú..."></textarea></div>
+          <div class="field repeat-box" id="repeatBox">
             <label class="switch">
               <input type="checkbox" id="fRepeat">
               <span class="slider"></span>
-              <span>Cố định theo tuần (từ ngày → đến ngày)</span>
+              <span>Tạo lịch lớp học</span>
             </label>
             <div class="repeat-fields" id="repeatFields" hidden>
-              <div class="field">
-                <span class="flabel">Đến ngày</span>
-                <input type="date" id="fUntil">
+              <div class="row2">
+                <div class="field"><span class="flabel">Tên lớp</span><input type="text" id="fClass" placeholder="Tên lớp"></div>
+                <div class="field"><span class="flabel">Buổi bắt đầu</span><input type="number" id="fSess" min="1" max="999" value="1"></div>
               </div>
-              <div class="field">
-                <span class="flabel">Lặp vào các thứ</span>
-                <div class="pills" id="fDows"></div>
-              </div>
-              <p class="hint" id="repeatInfo"></p>
+              <div class="field"><span class="flabel">Đến ngày</span><div id="fUntil"></div></div>
+              <div class="field"><span class="flabel">Lặp vào các thứ</span><div class="pills" id="fDows"></div></div>
             </div>
           </div>
-
-          <!-- Hiện khi FIXED hoặc MAKEUP -->
-          <div class="field full student-box" id="studentFields" hidden>
-            <div class="student-row">
-              <div class="field">
-                <span class="flabel">Số học viên</span>
-                <div class="stepper">
-                  <button type="button" id="fMinus" aria-label="Giảm">−</button>
-                  <input type="number" id="fStudents" min="0" max="20" value="0">
-                  <button type="button" id="fPlus" aria-label="Tăng">+</button>
-                </div>
-              </div>
-              <label class="switch" id="cancelWrap">
-                <input type="checkbox" id="fCancelled">
-                <span class="slider"></span>
-                <span id="cancelText">Cancel</span>
-              </label>
-            </div>
-          </div>
-
-          <div class="field full">
-            <span class="flabel">Link LMS</span>
-            <input type="url" id="fLink" placeholder="https://lms.mindx.edu.vn/...">
-          </div>
-
-          <div class="field full">
-            <span class="flabel">Ghi chú</span>
-            <textarea id="fNote" rows="2" placeholder="Ghi chú thêm..."></textarea>
-          </div>
-        </div>
+        </section>
       </div>
-
       <div class="modal-foot">
         <div class="st-info">
           <span id="fSt">ST: 0,00 giờ</span>
@@ -237,7 +217,21 @@
     </form>
   </dialog>
 
-  <!-- CONFIRM -->
+  <dialog id="dupDlg">
+    <form id="dupForm" class="modal" novalidate>
+      <div class="modal-header"><h2 id="dupTitle">Nhân đôi ca</h2><button type="button" class="btn-close" id="dupClose" aria-label="Đóng">×</button></div>
+      <div class="modal-body"><div class="field"><span class="flabel">Ngày bắt đầu</span><div id="dupFrom"></div></div></div>
+      <div class="modal-foot end"><button type="submit" class="btn primary">Nhân đôi</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="keysDlg">
+    <div class="modal">
+      <div class="modal-header"><h2>Phím tắt</h2><button type="button" class="btn-close" id="keysClose" aria-label="Đóng">×</button></div>
+      <div class="modal-body keys-body" id="keysBody"></div>
+    </div>
+  </dialog>
+
   <dialog id="confirmDlg">
     <div class="modal">
       <div class="modal-header"><h2 id="confirmTitle">Xác nhận</h2></div>
@@ -262,6 +256,7 @@
 
   <div id="toast" role="status" aria-live="polite"></div>
   <script src="api-client.js"></script>
+  <script src="ui.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
