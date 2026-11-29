@@ -469,3 +469,65 @@ kbd{font:600 12px/1 ui-monospace,monospace;min-width:26px;text-align:center;padd
   .data th,.data td{padding:6px 8px}
   a.link-btn{color:#000}
 }
+
+
+/* ═════ THEME: nhiều màu + Neon dark + sidebar (trước đây là theme.css) ═════ */
+/* Giao diện nhiều màu — nạp SAU style.css */
+:root:not([data-theme=dark]){
+  --bg:#fff7fb;--card:#fff;--ink:#251a3a;--mut:#7a6f93;--line:#eadff5;--seg:#f1e9fb;
+  --pri:#7c3aed;--pri2:#6d28d9;--tint:#f5edff;--on-pri:#fff;
+  --ok:#059669;--bad:#e11d48;--warn:#d97706;
+  --th-bg:#faf5ff;--row-line:#f3ecfb;--ok-bg:#d9f8ea;--bad-bg:#ffe1e8;--warn-bg:#fff0cc;
+  --tag-s:85%;--tag-bg-l:90%;--tag-fg-l:26%;--r:16px;
+  --sh:0 4px 14px rgba(124,58,237,.10);--pop-sh:0 18px 44px rgba(124,58,237,.25)}
+:root:not([data-theme=light]){--grad:linear-gradient(135deg,#7c3aed,#ec4899 55%,#f59e0b)}
+html[data-theme=light]{--grad:linear-gradient(135deg,#7c3aed,#ec4899 55%,#f59e0b)}
+body{background:radial-gradient(circle at 8% 0,#ffe3f1 0,transparent 38%),radial-gradient(circle at 95% 8%,#e0ecff 0,transparent 36%),radial-gradient(circle at 50% 100%,#fff1cf 0,transparent 40%),var(--bg);background-attachment:fixed}
+.top{background:var(--top-bg,var(--grad))!important;color:var(--top-fg,#fff)!important}
+.top .btn-icon,.top .seg{background:var(--top-btn,rgba(255,255,255,.2));border-color:var(--top-bd,rgba(255,255,255,.35));color:var(--top-fg,#fff)}
+.top .seg button.on{background:#fff;color:var(--pri)}
+.btn.primary,.pill.on,.chip[aria-pressed=true]{background:var(--grad);border-color:transparent}
+.btn,.btn-sm,.chip,.pill{border-radius:99px}
+.rcard,.card,.stat,.data,.table-wrap{border-radius:var(--r);box-shadow:var(--sh)}
+.rcard{border-left:5px solid hsl(var(--h,280) 80% 60%)}
+.data th{background:linear-gradient(90deg,#f3e8ff,#ffe4f1,#fff1d6);color:#4c1d95}
+.data tr.row:nth-child(even){background:rgba(124,58,237,.04)}
+.bnav{background:var(--card);box-shadow:0 -6px 20px rgba(124,58,237,.15)}
+.bnav button.on{color:var(--pri)}
+dialog{border-radius:20px;box-shadow:var(--pop-sh)}
+/* Đối soát / Lịch sử */
+.rc{width:min(980px,96vw);padding:0;border:0;background:var(--card);color:var(--ink)}
+.rc::backdrop{background:rgba(60,20,100,.45)}
+.rc-h{display:flex;gap:10px;align-items:center;padding:14px 18px;background:var(--grad);color:#fff;flex-wrap:wrap}
+.rc-h h2{font-size:18px;flex:1}.rc-h .seg{background:rgba(255,255,255,.2)}.rc-h .seg button{color:#fff}.rc-h .seg button.on{background:#fff;color:var(--pri)}
+.rc-b{padding:16px 18px;max-height:78vh;overflow:auto;display:grid;gap:12px}
+.rc textarea{width:100%;min-height:120px;border:2px dashed var(--line);border-radius:12px;padding:10px;font:inherit;background:var(--tint);color:inherit}
+.rc-sum{display:flex;gap:8px;flex-wrap:wrap}
+.rc-sum b{padding:6px 14px;border-radius:99px;font-size:13px}
+.s-ok{background:var(--ok-bg);color:var(--ok)}.s-diff{background:var(--warn-bg);color:var(--warn)}.s-hr{background:var(--bad-bg);color:var(--bad)}.s-mine{background:#dbeafe;color:#1d4ed8}.s-all{background:var(--tint);color:var(--pri)}
+.rc table{width:100%;border-collapse:collapse;font-size:13px}.rc td,.rc th{padding:7px 9px;border-bottom:1px solid var(--row-line);text-align:left}
+.rc tr[data-s=ok]{background:rgba(5,150,105,.07)}.rc tr[data-s=diff]{background:rgba(217,119,6,.10)}.rc tr[data-s=hr]{background:rgba(225,29,72,.09)}.rc tr[data-s=mine]{background:rgba(37,99,235,.08)}
+.rc-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.rc input[type=month]{border:1px solid var(--line);border-radius:10px;padding:6px 10px;font:inherit;background:var(--card);color:inherit}
+
+/* ── Neon dark (mặc định) ── */
+:root[data-theme=dark]{--bg:#0e0f23;--card:#161833;--ink:#eef0ff;--mut:#9aa0c7;--line:#272a52;--seg:#1d2040;--pri:#818cf8;--pri2:#a5b4fc;--tint:#20234a;--on-pri:#fff;--th-bg:#1a1d3d;--row-line:#20244a;--ok:#34d399;--ok-bg:#0d3b2e;--bad:#fb7185;--bad-bg:#43182a;--warn:#fbbf24;--warn-bg:#40300e;--grad:linear-gradient(135deg,#6366f1,#8b5cf6 60%,#c084fc);--top-bg:transparent;--top-fg:var(--ink);--top-btn:var(--card);--top-bd:var(--line);--sh:0 4px 18px rgba(0,0,0,.35);--pop-sh:0 18px 50px rgba(0,0,0,.6)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0e0f23;--card:#161833;--ink:#eef0ff;--mut:#9aa0c7;--line:#272a52;--seg:#1d2040;--pri:#818cf8;--pri2:#a5b4fc;--tint:#20234a;--th-bg:#1a1d3d;--row-line:#20244a;--ok:#34d399;--ok-bg:#0d3b2e;--bad:#fb7185;--bad-bg:#43182a;--warn:#fbbf24;--warn-bg:#40300e;--grad:linear-gradient(135deg,#6366f1,#8b5cf6 60%,#c084fc);--top-bg:transparent;--top-fg:var(--ink);--top-btn:var(--card);--top-bd:var(--line)}}
+:root[data-theme=dark] body{background:radial-gradient(circle at 15% 0,rgba(99,102,241,.22),transparent 40%),radial-gradient(circle at 90% 90%,rgba(192,132,252,.16),transparent 40%),var(--bg)}
+:root[data-theme=dark] .data th{background:var(--th-bg);color:var(--pri2)}
+.login-card h1{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent;font-size:28px}
+.login-card label small{color:var(--mut);font-weight:400}
+.brand-by{margin-top:16px;font-size:12px;color:var(--mut)}.brand-by b{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.brand-head,.brand-foot{display:none}
+/* Desktop: thanh điều hướng thành sidebar */
+@media screen and (min-width:901px){
+  .bnav{display:flex!important;flex-direction:column;gap:6px;position:fixed;left:0;top:0;bottom:0;width:240px;z-index:55;background:var(--card);border-right:1px solid var(--line);padding:18px 14px;box-shadow:none}
+  .bnav button{display:flex;flex-direction:row;align-items:center;gap:12px;padding:11px 14px;border-radius:14px;font-size:14px;font-weight:600;color:var(--mut)}
+  .bnav button.on{background:var(--grad);color:#fff;box-shadow:0 6px 18px rgba(99,102,241,.4)}
+  .brand-head{display:block;font-size:20px;font-weight:700;padding:4px 12px 16px;margin-bottom:8px;border-bottom:1px solid var(--line);background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .brand-foot{display:block;margin-top:auto;padding:14px 8px 0;border-top:1px solid var(--line);text-align:center;font-size:12px;color:var(--mut)}
+  .brand-foot b{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .bnav svg{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .bnav button span{font-size:14px;line-height:1.2;white-space:nowrap}
+  .bnav button{justify-content:flex-start;text-align:left;min-height:46px;flex:none}
+  .app{margin-left:240px;max-width:none}
+}
