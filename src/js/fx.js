@@ -1,8 +1,6 @@
-/* Âm thanh nút bấm (chỉnh trong Cài đặt), hiệu ứng gợn sóng, thông tin bản quyền */
 (() => {
   const B = CONFIG.BRAND;
 
-  /* ── Bản quyền / thông tin app ── */
   const credit = '© ' + B.year + ' <b>' + esc(B.full || B.name) + '</b> · Design by <b>' + esc(B.author) + '</b> · v' + esc(B.version);
   const foot = $('appCredit');
   if (foot) foot.innerHTML = credit;
@@ -11,10 +9,8 @@
   const aName = $('aboutName');
   if (aName) aName.textContent = (B.full || B.name) + ' (' + B.name + ')';
 
-  /* ── Âm thanh: tổng hợp bằng WebAudio, mọi lựa chọn nằm ở trang Cài đặt ── */
   const SKEY = 'gv_snd_cfg';
   const GROUPS = [['tap', 'Bấm nút'], ['nav', 'Chuyển trang, đổi kiểu xem'], ['ok', 'Lưu, xác nhận'], ['check', 'Tick ô check'], ['del', 'Xóa']];
-  /* mỗi nốt: [tần số Hz, độ dài giây, dạng sóng, độ to 0-1] */
   const STYLES = {
     soft: { label: 'Nhẹ', s: {
       tap: [[880, 0.05, 'sine', 1]], nav: [[740, 0.06, 'sine', 1]], check: [[660, 0.05, 'sine', 1], [990, 0.06, 'sine', 0.9]],
@@ -30,7 +26,7 @@
       ok: [[600, 0.05, 'square', 0.45], [900, 0.05, 'square', 0.45], [1400, 0.08, 'square', 0.45]], del: [[300, 0.07, 'square', 0.5], [150, 0.1, 'square', 0.5]] } }
   };
   const GROUP_OF = { tap: 'tap', nav: 'nav', ok: 'ok', del: 'del', toggle: 'check' };
-  const PEAK = 0.5; /* đỉnh âm lượng ở mức 100% — chỉnh bằng thanh trượt */
+  const PEAK = 0.5; 
 
   const DEF = { on: true, vol: 60, style: 'soft', groups: { tap: true, nav: true, ok: true, check: true, del: true } };
   function load() {
@@ -95,7 +91,6 @@
     if (e.target.matches && e.target.matches('input[type=checkbox]') && !e.target.closest('#sndCard')) play(e.target.checked ? 'toggle' : 'tap');
   });
 
-  /* ── Điều khiển trong Cài đặt › Âm thanh ── */
   const sw = $('sndOn'), rg = $('sndVol'), sv = $('sndVal'), stylesBox = $('sndStyle'), groupsBox = $('sndGroups'), testBtn = $('sndTest'), hint = $('sndHint');
   if (sw && rg) {
     const paint = () => {
@@ -133,13 +128,11 @@
       save();
       if (e.target.checked) play(g === 'check' ? 'toggle' : g);
     };
-    /* nghe thử lần lượt từng nhóm */
     testBtn.onclick = () => {
       ['tap', 'nav', 'toggle', 'ok', 'del'].forEach((k, i) => setTimeout(() => play(k, true), i * 380));
     };
   }
 
-  /* ── Gợn sóng khi bấm ── */
   const calm = matchMedia('(prefers-reduced-motion:reduce)');
   document.addEventListener('pointerdown', e => {
     if (calm.matches) return;

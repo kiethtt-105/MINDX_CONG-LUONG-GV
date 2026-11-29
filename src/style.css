@@ -492,7 +492,6 @@ body{background:var(--bg)}
 .bnav{background:var(--card);box-shadow:0 -6px 20px rgba(124,58,237,.15)}
 .bnav button.on{color:var(--pri)}
 dialog{border-radius:20px;box-shadow:var(--pop-sh)}
-/* Đối soát / Lịch sử */
 .rc{width:min(980px,96vw);padding:0;border:0;background:var(--card);color:var(--ink)}
 .rc::backdrop{background:rgba(60,20,100,.45)}
 .rc-h{display:flex;gap:10px;align-items:center;padding:14px 18px;background:var(--grad);color:#fff;flex-wrap:wrap}
@@ -506,7 +505,6 @@ dialog{border-radius:20px;box-shadow:var(--pop-sh)}
 .rc tr[data-s=ok]{background:rgba(5,150,105,.07)}.rc tr[data-s=diff]{background:rgba(217,119,6,.10)}.rc tr[data-s=hr]{background:rgba(225,29,72,.09)}.rc tr[data-s=mine]{background:rgba(37,99,235,.08)}
 .rc-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.rc input[type=month]{border:1px solid var(--line);border-radius:10px;padding:6px 10px;font:inherit;background:var(--card);color:inherit}
 
-/* ── Neon dark (mặc định) ── */
 :root[data-theme=dark]{--bg:#0e0f23;--card:#161833;--ink:#eef0ff;--mut:#9aa0c7;--line:#272a52;--seg:#1d2040;--pri:#818cf8;--pri2:#a5b4fc;--tint:#20234a;--on-pri:#fff;--th-bg:#1a1d3d;--row-line:#20244a;--ok:#34d399;--ok-bg:#0d3b2e;--bad:#fb7185;--bad-bg:#43182a;--warn:#fbbf24;--warn-bg:#40300e;--grad:linear-gradient(135deg,#5b5bd6,#7a6ae6);--top-bg:transparent;--top-fg:var(--ink);--top-btn:var(--card);--top-bd:var(--line);--sh:0 4px 18px rgba(0,0,0,.35);--pop-sh:0 18px 50px rgba(0,0,0,.6)}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0e0f23;--card:#161833;--ink:#eef0ff;--mut:#9aa0c7;--line:#272a52;--seg:#1d2040;--pri:#818cf8;--pri2:#a5b4fc;--tint:#20234a;--th-bg:#1a1d3d;--row-line:#20244a;--ok:#34d399;--ok-bg:#0d3b2e;--bad:#fb7185;--bad-bg:#43182a;--warn:#fbbf24;--warn-bg:#40300e;--grad:linear-gradient(135deg,#5b5bd6,#7a6ae6);--top-bg:transparent;--top-fg:var(--ink);--top-btn:var(--card);--top-bd:var(--line)}}
 :root[data-theme=dark] body{background:radial-gradient(circle at 15% 0,rgba(99,102,241,.22),transparent 40%),radial-gradient(circle at 90% 90%,rgba(192,132,252,.16),transparent 40%),var(--bg)}
@@ -515,7 +513,6 @@ dialog{border-radius:20px;box-shadow:var(--pop-sh)}
 .login-card label small{color:var(--mut);font-weight:400}
 .brand-by{margin-top:16px;font-size:12px;color:var(--mut)}.brand-by b{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
 .brand-head,.brand-foot{display:none}
-/* Desktop: thanh điều hướng thành sidebar */
 @media screen and (min-width:901px){
   .bnav{display:flex!important;flex-direction:column;gap:6px;position:fixed;left:0;top:0;bottom:0;width:240px;z-index:55;background:var(--card);border-right:1px solid var(--line);padding:18px 14px;box-shadow:none}
   .bnav button{display:flex;flex-direction:row;align-items:center;gap:12px;padding:11px 14px;border-radius:14px;font-size:14px;font-weight:600;color:var(--mut)}
@@ -529,7 +526,6 @@ dialog{border-radius:20px;box-shadow:var(--pop-sh)}
   .app{margin-left:240px;max-width:none}
 }
 
-/* ═════ Gọn điều hướng + Ca tiếp theo ═════ */
 .data td,.stat strong,.next,.yc-plot{font-variant-numeric:tabular-nums}
 .bnav .desk-only{display:none}
 .next{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-left:5px solid var(--pri);border-radius:var(--r);padding:16px 20px;margin-bottom:14px;box-shadow:var(--sh)}
@@ -548,7 +544,6 @@ dialog{border-radius:20px;box-shadow:var(--pop-sh)}
   #scopeSeg,#btnRecon,.view-toggle [data-view=cal]{display:none!important}
 }
 
-/* Biểu đồ 6 tháng */
 .trend{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px 20px 12px;margin-bottom:14px;box-shadow:var(--sh)}
 .tr-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px}
 .tr-head h3{font-size:14px}.tr-head span{font-size:12px;color:var(--mut)}
@@ -558,7 +553,6 @@ dialog{border-radius:20px;box-shadow:var(--pop-sh)}
 .tr-col.on i{background:var(--grad)}
 .tr-v{font-size:11px;color:var(--mut);font-variant-numeric:tabular-nums;white-space:nowrap}.tr-col.on .tr-v{color:var(--pri);font-weight:600}
 .tr-col b{font-size:12px;color:var(--mut);font-weight:500}.tr-col.on b{color:var(--ink)}
-/* Nút "+" nổi + form dạng sheet trên điện thoại */
 #fab{display:none}
 @media(max-width:700px){
   #add{display:none}
@@ -568,11 +562,9 @@ dialog{border-radius:20px;box-shadow:var(--pop-sh)}
 }
 @keyframes sheet{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
 
-/* Dọn màn hình */
 .owner-link{justify-self:start;color:var(--pri);font-size:13px;text-decoration:underline;padding:2px 0}
 .is-empty .stats,.is-empty .view-toggle,.is-empty #fBtn,.is-empty #exWrap,.is-empty #qfBar,.is-empty #upBox{display:none!important}
 
-/* ═════ HIỆU ỨNG (Gói 1) ═════ */
 :root{--ease:cubic-bezier(.2,.8,.2,1)}
 .btn,.btn-sm,.btn-icon,.chip,.pill,.stat,.rcard,.next,.trend{transition:transform .18s var(--ease),box-shadow .18s var(--ease),background .15s,border-color .15s,color .15s}
 .btn:active,.btn-sm:active,.btn-icon:active,.chip:active,.pill:active,#fab:active{transform:scale(.96)}
@@ -584,7 +576,6 @@ dialog[open]{animation:dpop .2s var(--ease)}
 dialog[open]::backdrop{animation:dfade .2s ease-out}
 @keyframes dpop{from{opacity:0;transform:translateY(8px) scale(.97)}to{opacity:1;transform:none}}
 @keyframes dfade{from{opacity:0}to{opacity:1}}
-/* danh sách hiện lần lượt — chỉ khi đổi tháng/năm/kiểu xem, không lặp khi check ca */
 @keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 [data-anim] .data tr.row,[data-anim] .rcard,[data-anim] .up-it{animation:rise .3s var(--ease) backwards}
 [data-anim] .data tr.row:nth-child(1),[data-anim] .rcard:nth-child(1){animation-delay:0ms}
@@ -597,17 +588,13 @@ dialog[open]::backdrop{animation:dfade .2s ease-out}
 [data-anim] .data tr.row:nth-child(8),[data-anim] .rcard:nth-child(8){animation-delay:calc(var(--stagger)*7)}
 [data-anim] .data tr.row:nth-child(9),[data-anim] .rcard:nth-child(9){animation-delay:calc(var(--stagger)*8)}
 [data-anim] .data tr.row:nth-child(n+10),[data-anim] .rcard:nth-child(n+10){animation-delay:calc(var(--stagger)*9)}
-/* dấu tick nảy nhẹ */
 .ck input:checked+i{animation:tick .25s var(--ease)}
 @keyframes tick{0%{transform:scale(.7)}60%{transform:scale(1.15)}100%{transform:none}}
-/* skeleton khi tải lần đầu */
 .is-loading .stat strong,.is-loading .nx-time,.is-loading .nx-meta{color:transparent!important;border-radius:8px;background:linear-gradient(90deg,var(--seg) 25%,var(--line) 50%,var(--seg) 75%);background-size:200% 100%;animation:shimmer 1.2s linear infinite}
 .is-loading #tEmpty{visibility:hidden}
 @keyframes shimmer{to{background-position:-200% 0}}
-/* tôn trọng "giảm chuyển động" */
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 
-/* ═════ Gói 2 ═════ */
 .rcard{position:relative;touch-action:pan-y}
 .rcard[data-swipe]{transition:none}
 .rcard[data-swipe=okp],.rcard[data-swipe=ok]{background:var(--ok-bg)}

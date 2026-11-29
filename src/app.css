@@ -1,7 +1,4 @@
-/* ═════════════════════════════════════════════════════════════
-   BCC · Bảng Công Giáo Viên — một file CSS duy nhất
-   Ý tưởng: sổ chấm công. Giấy kẻ ô, mực xanh, bút dạ quang vàng.
-   ═════════════════════════════════════════════════════════════ */
+
 :root{
   --bg:#eef1f6;--card:#fff;--ink:#172033;--mut:#5d6a82;--line:#dde2ec;--seg:#e6eaf2;
   --pri:#2747c8;--pri2:#1c35a3;--tint:#eaeffc;--on-pri:#fff;--mark:#ffd84a;--mark-ink:#3a2f00;

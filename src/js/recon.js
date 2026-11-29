@@ -1,4 +1,3 @@
-/* Lịch sử ca + Đối soát bảng công HR (chỉ dùng khi HR gửi bảng công). Cấu hình ở config.js */
 (() => {
   const C = CONFIG.RECON;
   const norm = s => String(s ?? '').normalize('NFC').trim().toLowerCase();
@@ -52,7 +51,6 @@
     return out.sort((a, b) => a.h.date.localeCompare(b.h.date) || (a.h.start || '').localeCompare(b.h.start || ''));
   }
 
-  /* Hai trang nằm trong khung chính: #pgHist (Lịch sử ca) và #pgRecon (Đối soát HR) */
   let ym = '', result = [], hrText = '', pkYm = null;
   const badge = { ok: ['s-ok', 'Khớp'], diff: ['s-diff', 'Lệch'], hr: ['s-hr', 'Thiếu ở sổ'], mine: ['s-mine', 'Thừa ở sổ'] };
 
@@ -68,7 +66,7 @@
     const cnt = k => result.filter(x => x.s === k).length;
     const mineSum = result.filter(x => x.m && x.s !== 'mine').reduce((s, x) => s + x.m.salary, 0), hrSum = result.reduce((s, x) => s + (x.h.salary || 0), 0);
     const rowsHtml = result.map(x => `<tr data-s="${x.s}"><td class="nw">${fmtDate(x.h.date)}</td><td class="nw">${esc(x.h.start)} – ${esc(x.h.end)}</td><td>${esc(x.h.bu)}</td><td><span class="rc-badge ${badge[x.s][0]}">${badge[x.s][1]}</span></td><td class="rc-why">${x.why.map(esc).join('<br>')}</td></tr>`).join('');
-    return `<p class="page-note">Dán bảng công HR gửi (cả dòng tiêu đề) để so với sổ của bạn. Chỉ cần dùng khi HR gửi bảng công.</p><textarea id="rcText" placeholder="Dán bảng công HR vào đây (cả dòng tiêu đề)">${esc(hrText)}</textarea><div class="rc-row"><button class="btn primary" id="rcRun" type="button">So sánh</button>${cnt('ok') ? '<button class="btn" id="rcCheck" type="button">Check ' + cnt('ok') + ' ca khớp</button>' : ''}</div>`
+    return `<p class="page-note"></p><textarea id="rcText" placeholder="Dán bảng công HR">${esc(hrText)}</textarea><div class="rc-row"><button class="btn primary" id="rcRun" type="button">So sánh</button>${cnt('ok') ? '<button class="btn" id="rcCheck" type="button">Check ' + cnt('ok') + ' ca khớp</button>' : ''}</div>`
       + (result.length ? `<div class="rc-sum"><b class="s-ok">Khớp ${cnt('ok')}</b><b class="s-diff">Lệch ${cnt('diff')}</b><b class="s-hr">Thiếu ở sổ ${cnt('hr')}</b><b class="s-mine">Thừa ở sổ ${cnt('mine')}</b>${hrSum ? `<b class="s-all">HR ${mny(hrSum)} · Sổ ${mny(mineSum)}</b>` : ''}</div>`
         + `<div class="rc-table scroll-x"><table><thead><tr><th>Ngày</th><th>Giờ</th><th>Cơ sở</th><th>Kết quả</th><th>Chi tiết</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>` : '');
   }
@@ -83,7 +81,6 @@
     }
   }
   function renderReconPage() {
-    /* không vẽ lại khi đang gõ/dán vào ô bảng công (tránh mất chữ) */
     if (document.activeElement && document.activeElement.id === 'rcText') return;
     ym = ym || month;
     $('pgRecon').innerHTML = reconView();

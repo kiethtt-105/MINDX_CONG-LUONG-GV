@@ -1,4 +1,3 @@
-/* Thương hiệu, thẻ "Ca tiếp theo", so sánh tháng trước, hiệu ứng nhẹ */
 (() => {
   const { name, author } = CONFIG.BRAND;
   const by = '<p class="brand-by">Design by <b>' + esc(author) + '</b></p>';
@@ -6,7 +5,6 @@
   document.title = CONFIG.BRAND.full || name;
 })();
 
-/* ═════ Thẻ "Ca tiếp theo" (trang Bảng công) ═════ */
 (() => {
   const card = $('nextCard');
   const when = (r, now) => new Date(r.date + 'T' + r.start + ':00') - now;
@@ -35,7 +33,6 @@
       + (url ? '<a class="btn" href="' + esc(url) + '" target="_blank" rel="noopener">Mở LMS</a>' : '') + '</div>';
   }
 
-  /* So với tháng trước: chỉ hiện khi tháng trước thật sự có dữ liệu để so */
   function renderDelta() {
     const el = $('sCaDelta');
     if (page !== 'work' && page !== 'cal') { el.textContent = ''; return; }
@@ -55,7 +52,6 @@
   renderNext();
 })();
 
-/* ═════ Màn hình trống ═════ */
 (() => {
   const base = window.renderAll;
   window.renderAll = function () {
@@ -65,7 +61,6 @@
   };
 })();
 
-/* ═════ Hiệu ứng: số chạy, danh sách hiện lần lượt, skeleton ═════ */
 (() => {
   const M = CONFIG.MOTION, app = $('app');
   const calm = matchMedia('(prefers-reduced-motion:reduce)');
@@ -122,7 +117,6 @@
   });
 })();
 
-/* ═════ Vuốt thẻ ca (phải = check, trái = xóa), dán nhanh khi thêm ca ═════ */
 (() => {
   const cards = $('tCards'), fine = matchMedia('(pointer:fine)');
   const TH = 90;

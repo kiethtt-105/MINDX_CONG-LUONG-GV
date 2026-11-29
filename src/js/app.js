@@ -54,7 +54,6 @@ const byDateAsc = (a, b) => a.date.localeCompare(b.date) || (a.start || '').loca
 const byDateDesc = (a, b) => b.date.localeCompare(a.date) || (a.start || '').localeCompare(b.start || '');
 
 let rows = [], ranks = [], cfg = {}, BUS = [], TYPES = [], shifts = [];
-/* Mỗi lần mở: tháng hiện tại + dạng thẻ (không nhớ lại lần trước) */
 let scope = 'month';
 let view = 'cards';
 let lastListView = 'cards';
@@ -196,7 +195,6 @@ function ping() {
   Api.session().catch(() => {});
 }
 
-/* Lương chỉ ẩn/hiện khi tự bấm — không tự ẩn khi đổi tab hay để yên */
 function hideSal() {
   if (!showSal) return;
   showSal = false;
@@ -204,7 +202,6 @@ function hideSal() {
 }
 const bumpIdle = () => {};
 document.addEventListener('visibilitychange', () => { if (!document.hidden) ping(); });
-/* Cảnh báo khi đóng tab mà còn thay đổi chưa đồng bộ lên Sheet */
 window.addEventListener('beforeunload', e => {
   if (queue.length || flushing) {
     e.preventDefault();
@@ -599,7 +596,6 @@ function renderYear() {
   $('yearEmpty').hidden = have.length > 0;
   $('yearEmpty').innerHTML = have.length ? '' : '<b>Năm ' + year + ' chưa có ca nào</b><p>Biểu đồ và bảng tổng kết sẽ xuất hiện khi có dữ liệu.</p>';
   $('yearTable').hidden = !have.length;
-  /* Biểu đồ chỉ khi có từ 2 tháng dữ liệu; chỉ vẽ các tháng nằm giữa tháng đầu và tháng cuối có dữ liệu */
   const showChart = have.length >= 2;
   $('yearBox').hidden = !showChart;
   const val = x => (showSal ? x.sal : x.st);
@@ -620,7 +616,6 @@ function renderYear() {
         + `<span class="yc-m">T${x.i}</span><span class="yc-s${x.ca && x.chk < x.ca ? ' todo' : ''}">${x.ca ? x.chk + '/' + x.ca : ''}</span></button>`;
     }).join('');
   }
-  /* Bảng theo tháng: chỉ các tháng có ca */
   $('yearTable').innerHTML = have.length
     ? `<table class="data"><thead><tr><th>Tháng</th><th class="n">Số ca</th><th class="n">Giờ</th><th class="n sal">Lương</th><th class="n">Đã check</th></tr></thead><tbody>${have.map(x => `<tr class="row" data-m="${x.key}"><td class="nw"><b>Tháng ${x.i}</b></td><td class="n">${x.ca}</td><td class="n">${fmtSt(x.st)}</td><td class="n nw sal">${mny(x.sal)}</td><td class="n nw">${x.chk}/${x.ca}${x.chk < x.ca ? ' <span class="tag todo">còn ' + (x.ca - x.chk) + '</span>' : ''}</td></tr>`).join('')}</tbody><tfoot><tr><td><strong>Cả năm</strong></td><td class="n"><strong>${have.reduce((a, x) => a + x.ca, 0)}</strong></td><td class="n"><strong>${fmtSt(have.reduce((a, x) => a + x.st, 0))}</strong></td><td class="n nw sal"><strong>${mny(have.reduce((a, x) => a + x.sal, 0))}</strong></td><td></td></tr></tfoot></table>`
     : '';
@@ -813,8 +808,6 @@ function lastBu() {
 
 const nBu = x => String(x || '').normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim();
 const reEsc = x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-/* Cơ sở lấy từ sheet RANK_LUONG (cột header "BU" + tên) và các ca đã có.
-   Khớp: nguyên dòng -> mã đứng riêng trong dòng (vd "01TK - Tân Kỳ") -> tên cơ sở */
 function matchBu(text) {
   const t = nBu(text);
   if (!t) return '';
@@ -1614,7 +1607,6 @@ document.addEventListener('keydown', e => {
 window.addEventListener('load', async () => {
   loadQueue();
   setSync('busy');
-  /* Tab mới / mở lại web: luôn hỏi PIN (không lưu đăng nhập). Tải lại trang (F5) thì giữ phiên. */
   let fresh = false;
   try { fresh = !sessionStorage.getItem(TAB_KEY); } catch {}
   if (fresh) {
