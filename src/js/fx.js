@@ -70,19 +70,23 @@
   });
 
   /* Điều khiển trong Hồ sơ */
-  const sw = $('sndOn'), rg = $('sndVol');
+  const sw = $('sndOn'), rg = $('sndVol'), sv = $('sndVal');
+  const showVol = () => { if (sv) sv.textContent = (on ? vol : 0) + '%'; };
   if (sw && rg) {
     sw.checked = on;
     rg.value = vol;
     rg.disabled = !on;
+    showVol();
     sw.onchange = () => {
       on = sw.checked;
       rg.disabled = !on;
+      showVol();
       try { localStorage.setItem(KEY_ON, on ? '1' : '0'); } catch {}
       if (on) play('ok');
     };
     rg.oninput = () => {
       vol = Number(rg.value);
+      showVol();
       try { localStorage.setItem(KEY_VOL, String(vol)); } catch {}
     };
     rg.onchange = () => play('toggle');

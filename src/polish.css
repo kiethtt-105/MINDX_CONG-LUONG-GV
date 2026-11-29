@@ -176,3 +176,19 @@ dialog{max-height:min(94vh,94dvh)}
 @media screen and (max-width:900px){.ex-menu .m-only{display:block}}
 /* Vùng bấm đủ lớn trên màn cảm ứng */
 @media(pointer:coarse){.ex-menu button{padding:13px 14px}.ck{width:30px;height:30px}.ck i{width:22px;height:22px}.btn-eye{width:42px;height:42px}}
+
+/* ═════ Rà soát lần 3: Hồ sơ chỉ 1 thanh cuộn dọc, thanh âm lượng rõ ràng ═════ */
+dialog{overflow:hidden}
+dialog .modal{max-height:inherit;min-height:0;overflow:hidden}
+dialog .modal-body{min-height:0;overflow-x:hidden;overflow-y:auto;scrollbar-width:thin}
+.scroll-x{max-width:100%;overflow-x:auto;scrollbar-width:thin}
+.prof-grid .data{min-width:0;width:100%}
+.prof-grid .data th,.prof-grid .data td{white-space:normal}
+.snd-row{display:flex;align-items:center;gap:12px}
+.snd-row input[type=range]{flex:1;min-width:0;height:28px;-webkit-appearance:none;appearance:none;background:transparent}
+.snd-row input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:99px;background:var(--seg)}
+.snd-row input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;margin-top:-7px;border-radius:50%;background:var(--pri);border:3px solid var(--card);box-shadow:0 1px 4px rgba(0,0,0,.35)}
+.snd-row input[type=range]::-moz-range-track{height:6px;border-radius:99px;background:var(--seg)}
+.snd-row input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:var(--pri);border:3px solid var(--card)}
+.snd-row input[type=range]:disabled{opacity:.4}
+.snd-val{min-width:44px;text-align:right;font-weight:600;color:var(--mut);font-variant-numeric:tabular-nums}
