@@ -23,7 +23,6 @@ const MAX_REPEAT = 120;
 const MAX_STUDENTS = 30;
 const CACHE_KEY = 'gv_cache_v4';
 const QUEUE_KEY = 'gv_queue_v1';
-const SAL_OK = 'gv_sal_ok';
 const VIEWS = ['table', 'cards', 'cal'];
 const KEYS = [
   ['Chung', [['N', 'Thêm ca'], ['T', 'Về hiện tại'], ['← →', 'Tháng / năm trước · sau'], ['1 2', 'Tháng · Năm'], ['V', 'Đổi kiểu xem'], ['S', 'Xem / ẩn lương'], ['F', 'Tìm kiếm'], ['E', 'Xuất dữ liệu'], ['R', 'Làm mới'], ['P', 'Hồ sơ'], ['?', 'Bảng phím tắt']]],
@@ -1163,7 +1162,6 @@ async function applyRank() {
 
 function showLogin(errorMsg = '') {
   showSal = false;
-  sessionStorage.removeItem(SAL_OK);
   document.querySelectorAll('dialog[open]').forEach(d => d.close());
   closeFloats();
   $('loginScreen').hidden = false;
@@ -1190,47 +1188,11 @@ function bootDone() {
   setTimeout(() => { b.hidden = true; }, 320);
 }
 
-function askPin() {
-  return new Promise(resolve => {
-    const dlg = $('pinDlg');
-    $('pinAsk').value = '';
-    $('pinErr').hidden = true;
-    dlg.showModal();
-    $('pinAsk').focus();
-    const done = v => {
-      dlg.onclose = null;
-      if (dlg.open) dlg.close();
-      resolve(v);
-    };
-    dlg.onclose = () => done(false);
-    $('pinX').onclick = $('pinCancel').onclick = () => done(false);
-    $('pinForm').onsubmit = async e => {
-      e.preventDefault();
-      const pin = $('pinAsk').value.trim();
-      if (!pin) return;
-      $('pinOk').disabled = true;
-      try {
-        await Api.login(pin);
-        sessionStorage.setItem(SAL_OK, '1');
-        done(true);
-      } catch (err) {
-        $('pinErr').textContent = err.code === 'NETWORK' ? 'Đang offline — chưa kiểm tra được PIN' : (err.message || 'Sai mã PIN');
-        $('pinErr').hidden = false;
-        $('pinAsk').select();
-      } finally {
-        $('pinOk').disabled = false;
-      }
-    };
-  });
-}
-
-async function toggleSal() {
+function toggleSal() {
   if (showSal) return hideSal();
-  if (sessionStorage.getItem(SAL_OK) || await askPin()) {
-    showSal = true;
-    bumpIdle();
-    renderAll();
-  }
+  showSal = true;
+  bumpIdle();
+  renderAll();
 }
 
 on('btnLogin', 'click', async () => {
@@ -1245,7 +1207,6 @@ on('btnLogin', 'click', async () => {
   $('loginError').hidden = true;
   try {
     await Api.login(pin);
-    sessionStorage.setItem(SAL_OK, '1');
     hideLogin();
     loadAll();
   } catch (err) {
@@ -1505,7 +1466,6 @@ on('logout', 'click', async () => {
   const msg = queue.length ? 'Còn ' + queue.length + ' thay đổi chưa đồng bộ. Đăng xuất?' : 'Bạn chắc chắn muốn đăng xuất?';
   if (!(await showConfirm(msg, 'Đăng xuất'))) return;
   await Api.logout().catch(() => {});
-  sessionStorage.removeItem(SAL_OK);
   clearCache();
   rows = [];
   showLogin();
