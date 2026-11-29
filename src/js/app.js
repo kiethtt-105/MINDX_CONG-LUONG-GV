@@ -21,9 +21,12 @@ const MAX_REPEAT = 120;
 const MAX_STUDENTS = 30;
 const CACHE_KEY = 'gv_cache_v4';
 const QUEUE_KEY = 'gv_queue_v1';
-const VIEWS = ['table', 'cards', 'cal'];
+const VIEWS = ['table', 'cards'];
+const PAGE_TITLES = { work: 'Bảng công', cal: 'Lịch tháng', up: 'Dự kiến', year: 'Tổng kết năm', hist: 'Lịch sử ca', recon: 'Đối soát HR', profile: 'Hồ sơ', settings: 'Cài đặt' };
+const PERIOD_PAGES = ['work', 'cal', 'year'];
+const pageRenderers = {};
 const KEY_DEFS = [
-  ['Chung', [['add', 'Thêm ca', 'n'], ['today', 'Về hiện tại', 't'], ['prev', 'Tháng / năm trước', 'ArrowLeft'], ['next', 'Tháng / năm sau', 'ArrowRight'], ['month', 'Xem theo tháng', '1'], ['year', 'Xem theo năm', '2'], ['view', 'Đổi kiểu xem', 'v'], ['sal', 'Xem / ẩn lương', 's'], ['find', 'Tìm kiếm', 'f'], ['menu', 'Mở menu ⋯', 'e'], ['refresh', 'Làm mới', 'r'], ['profile', 'Hồ sơ', 'p'], ['help', 'Bảng phím tắt', '?']]],
+  ['Chung', [['add', 'Thêm ca', 'n'], ['today', 'Về hiện tại', 't'], ['prev', 'Tháng / năm trước', 'ArrowLeft'], ['next', 'Tháng / năm sau', 'ArrowRight'], ['month', 'Bảng công', '1'], ['cal', 'Lịch tháng', '2'], ['up', 'Dự kiến', '3'], ['year', 'Tổng kết năm', '4'], ['view', 'Đổi Bảng / Thẻ', 'v'], ['sal', 'Xem / ẩn lương', 's'], ['find', 'Tìm kiếm', 'f'], ['print', 'In / lưu PDF', 'e'], ['refresh', 'Làm mới', 'r'], ['profile', 'Hồ sơ', 'p'], ['help', 'Cài đặt & phím tắt', '?']]],
   ['Ca đã chọn', [['all', 'Chọn tất cả', 'a'], ['check', 'Check / bỏ check', 'c'], ['dup', 'Nhân đôi', 'd'], ['del', 'Xóa', 'Delete']]]
 ];
 const KEYMAP_KEY = 'gv_keymap';
@@ -31,7 +34,6 @@ const keyDefaults = () => Object.fromEntries(KEY_DEFS.flatMap(([, l]) => l.map((
 let keymap = keyDefaults();
 try { Object.assign(keymap, JSON.parse(localStorage.getItem(KEYMAP_KEY) || '{}')); } catch {}
 let keyCapture = '';
-const QF = [['week', 'ca tuần này'], ['uncheck', 'ca chưa check'], ['nolms', 'ca thiếu link LMS'], ['zero', 'ca lương = 0'], ['clash', 'ca trùng giờ'], ['cancel', 'ca đã cancel']];
 
 const on = (id, ev, fn) => { $(id)['on' + ev] = fn; };
 const stOf = (s, e) => {
@@ -56,11 +58,11 @@ let rows = [], ranks = [], cfg = {}, BUS = [], TYPES = [], shifts = [];
 let scope = 'month';
 let view = 'cards';
 let lastListView = 'cards';
-let navDlg = '';
+let page = 'work';
 let editId = null, formType = '', showSal = false, fopen = false;
 let year = new Date().getFullYear(), month = ymOf(new Date());
 let repeatDows = new Set(), dowAuto = true, quick = [], queue = [], flushing = false;
-const flt = { quick: new Set(), q: '' };
+const flt = { q: '' };
 const sel = new Set();
 const hiding = new Set();
 const upOpen = new Set();
@@ -348,7 +350,7 @@ function deleteRows(list) {
 
 const scopeRows = () => rows.filter(r => r.date.startsWith(scope === 'month' ? month : String(year)));
 const baseRows = () => scopeRows().filter(r => r.date <= today());
-const filterCount = () => flt.quick.size + (flt.q.trim() ? 1 : 0);
+const filterCount = () => (flt.q.trim() ? 1 : 0);
 
 function clashIds(list) {
   const byDay = {}, out = new Set();
@@ -368,28 +370,12 @@ function clashIds(list) {
   return out;
 }
 
-function qfTests(list) {
-  const cl = clashIds(list);
-  const w0 = addDays(today(), -((new Date().getDay() + 6) % 7)), w1 = addDays(w0, 6);
-  return {
-    week: r => r.date >= w0 && r.date <= w1,
-    uncheck: r => !r.check,
-    nolms: r => !r.cancel && !safeUrl(r.link),
-    cancel: r => !!r.cancel,
-    zero: r => !r.salary,
-    clash: r => cl.has(r.id)
-  };
-}
-
 function basicOk(r) {
   const q = flt.q.trim().toLowerCase();
   return !q || [r.id, r.note, r.link, r.shift, r.bu, r.type].some(v => String(v || '').toLowerCase().includes(q));
 }
 
-function applyFilter(list) {
-  const t = flt.quick.size ? qfTests(list) : null;
-  return list.filter(r => basicOk(r) && (!t || [...flt.quick].every(k => t[k](r))));
-}
+const applyFilter = list => list.filter(basicOk);
 
 const visibleList = () => applyFilter(baseRows()).sort(byDateDesc);
 const upcomingList = () => rows.filter(r => r.date > today() && basicOk(r)).sort(byDateAsc);
@@ -399,22 +385,6 @@ function updateBadges() {
   b.setAttribute('aria-pressed', fopen);
   bd.hidden = !n;
   bd.textContent = n;
-}
-
-function renderQuickBar() {
-  const box = $('qfBar');
-  box.hidden = scope === 'year' || view === 'cal';
-  if (box.hidden) return;
-  const base = baseRows(), t = qfTests(base);
-  const items = QF.map(([k, l]) => ({ k, l, n: base.filter(t[k]).length })).filter(x => x.n || flt.quick.has(x.k));
-  if (!items.length) {
-    box.innerHTML = '';
-    box.hidden = true;
-    return;
-  }
-  box.innerHTML = '<div class="todo"><span class="todo-ico" aria-hidden="true">!</span><div class="todo-items" role="group" aria-label="Cần xử lý">'
-    + items.map(x => `<button type="button" class="todo-b${x.k === 'cancel' ? ' muted' : ''}" data-qf="${x.k}" aria-pressed="${flt.quick.has(x.k)}">${x.n} ${x.l}</button>`).join('<span class="todo-sep">·</span>')
-    + '</div>' + (flt.quick.size ? '<button type="button" class="todo-clear" data-qclear>Bỏ lọc</button>' : '') + '</div>';
 }
 
 function renderFilter() {
@@ -429,28 +399,30 @@ function renderFilter() {
   if (document.activeElement !== inp) inp.value = flt.q;
 }
 
+const initials = n => String(n || '').trim().split(/\s+/).filter(Boolean).slice(-2).map(w => w[0]).join('').toUpperCase() || 'GV';
 function renderHeader() {
-  $('hName').textContent = APP_NAME;
-  $('hSub').textContent = [cfg[CODE_KEY], cfg.hoTen].filter(Boolean).join(' - ');
-  document.title = APP_NAME;
+  const full = CONFIG.BRAND.full || APP_NAME;
+  $('brandName').textContent = full;
+  $('uName').textContent = cfg.hoTen || 'Chưa nhập họ tên';
+  $('uCode').textContent = cfg[CODE_KEY] ? 'Mã LMS ' + cfg[CODE_KEY] : 'Chưa có mã LMS';
+  $('uAv').textContent = initials(cfg.hoTen);
+  $('pageTitle').textContent = PAGE_TITLES[page];
+  $('pageSub').textContent = '';
+  document.title = (PAGE_TITLES[page] ? PAGE_TITLES[page] + ' · ' : '') + full;
 }
 
 function renderScope() {
   document.body.classList.toggle('no-sal', !showSal);
-  document.querySelectorAll('[data-scope]').forEach(b => {
-    const isOn = b.dataset.scope === scope;
-    b.classList.toggle('on', isOn);
-    b.setAttribute('aria-selected', isOn);
-  });
-  $('monthCtl').hidden = scope !== 'month';
-  $('yearCtl').hidden = $('yearBox').hidden = scope !== 'year';
+  $('monthCtl').hidden = page === 'year';
+  $('yearCtl').hidden = page !== 'year';
   pkMonth.setValue(month);
-  $('yLbl').textContent = year;
-  $('tTitle').textContent = scope === 'month' ? monthLabel(month) : 'Năm ' + year;
+  $('yLbl').textContent = 'Năm ' + year;
   const sb = $('salBtn');
   sb.setAttribute('aria-pressed', showSal);
   sb.setAttribute('aria-label', showSal ? 'Ẩn lương' : 'Xem lương');
   sb.title = (showSal ? 'Ẩn lương' : 'Xem lương') + ' (S)';
+  $('fab').hidden = !['work', 'cal', 'up'].includes(page);
+  document.querySelectorAll('[data-pg]').forEach(el => { el.hidden = !el.dataset.pg.split(' ').includes(page); });
 }
 
 const ck = (attr, on, cls = '') => `<label class="ck ${cls}"><input type="checkbox" ${attr} ${on ? 'checked' : ''}><i></i></label>`;
@@ -588,17 +560,18 @@ function renderList() {
 
 function renderUpcoming() {
   const up = upcomingList();
-  const box = $('upBox');
-  const show = view !== 'cal' && up.length > 0;
-  box.hidden = !show;
-  $('split').classList.toggle('solo', !show);
-  if (!show) return;
-  $('upCount').textContent = up.length + ' ca';
+  const n = $('navUpN');
+  n.hidden = !up.length;
+  n.textContent = up.length;
+  $('upCount').textContent = up.length ? up.length + ' ca' : '';
+  $('upEmpty').hidden = up.length > 0;
+  $('upEmpty').innerHTML = up.length ? '' : (flt.q.trim() ? 'Không có ca nào khớp từ khóa tìm kiếm' : '<b>Chưa có ca sắp tới</b><p>Các ca có ngày sau hôm nay sẽ hiện ở đây.</p><div class="empty-act"><button type="button" class="btn primary" data-empty="add">+ Thêm ca</button></div>');
+  if (!up.length) { $('upList').innerHTML = ''; return; }
   const groups = {};
   up.forEach(r => (groups[r.date.slice(0, 7)] = groups[r.date.slice(0, 7)] || []).push(r));
   const keys = Object.keys(groups);
   if (!upInit) {
-    upOpen.add(keys[0]);
+    keys.slice(0, 2).forEach(k => upOpen.add(k));
     upInit = true;
   }
   $('upList').innerHTML = keys.map(k => `
@@ -608,7 +581,7 @@ function renderUpcoming() {
         <div class="up-it${r.cancel ? ' is-cancel' : ''}${sel.has(r.id) ? ' picked' : ''}" data-id="${esc(r.id)}" style="--th:${hue(r.type)}">
           ${ck('data-sel', sel.has(r.id))}
           <div class="up-d"><b>${r.date.slice(8)}/${r.date.slice(5, 7)}</b><small>${DAYS[parseYmd(r.date).getDay()]}</small></div>
-          <div class="up-b"><div class="up-t"><span class="tag" style="--th:${hue(r.type)}">${esc(r.type)}</span><span>${esc(r.bu)}</span><span>${r.start || r.end ? esc(r.start) + '-' + esc(r.end) : ''}</span></div>${r.note ? `<div class="up-n">${esc(r.note)}</div>` : ''}</div>
+          <div class="up-b"><div class="up-t"><span class="tag" style="--th:${hue(r.type)}">${esc(r.type)}</span><span>${esc(r.bu)}</span><span>${r.start || r.end ? esc(r.start) + ' – ' + esc(r.end) : ''}</span></div>${r.note ? `<div class="up-n">${esc(r.note)}</div>` : ''}</div>
         </div>`).join('')}
       </div>
     </details>`).join('');
@@ -622,20 +595,35 @@ function renderYear() {
     const l = yr.filter(r => r.date.startsWith(key));
     return { key, i: i + 1, ca: l.length, chk: l.filter(r => r.check).length, st: l.reduce((s, r) => s + stOf(r.start, r.end), 0), sal: l.reduce((s, r) => s + (r.salary || 0), 0) };
   });
+  const have = ms.filter(x => x.ca);
+  $('yearEmpty').hidden = have.length > 0;
+  $('yearEmpty').innerHTML = have.length ? '' : '<b>Năm ' + year + ' chưa có ca nào</b><p>Biểu đồ và bảng tổng kết sẽ xuất hiện khi có dữ liệu.</p>';
+  $('yearTable').hidden = !have.length;
+  /* Biểu đồ chỉ khi có từ 2 tháng dữ liệu; chỉ vẽ các tháng nằm giữa tháng đầu và tháng cuối có dữ liệu */
+  const showChart = have.length >= 2;
+  $('yearBox').hidden = !showChart;
   const val = x => (showSal ? x.sal : x.st);
-  const max = Math.max(0, ...ms.map(val));
-  const total = ms.reduce((s, x) => s + val(x), 0);
-  const short = v => (!v ? '' : showSal ? (v / 1e6).toFixed(1).replace('.', ',') + 'tr' : String(Math.round(v * 10) / 10).replace('.', ',') + 'h');
-  $('ycTitle').textContent = (showSal ? 'Lương theo tháng · ' : 'Giờ trực theo tháng · ') + year;
-  $('ycTotal').textContent = showSal ? money(total) : fmtSt(total) + ' giờ';
-  $('ycHint').hidden = showSal;
-  $('ycPlot').innerHTML = ms.map(x => {
-    const v = val(x);
-    const tip = 'Tháng ' + x.i + ': ' + x.ca + ' ca · ' + fmtSt(x.st) + ' giờ' + (showSal ? ' · ' + money(x.sal) : '');
-    return `<button type="button" class="yc-col${x.key === month ? ' cur' : ''}${x.key === nowKey ? ' now' : ''}${x.key > nowKey ? ' fut' : ''}" data-m="${x.key}" title="${esc(tip)}" aria-label="${esc(tip)}">`
-      + `<span class="yc-val">${short(v)}</span><span class="yc-bar"><i style="height:${max ? (v / max * 100).toFixed(1) : 0}%${v ? ';min-height:3px' : ''}"></i></span>`
-      + `<span class="yc-m">T${x.i}</span><span class="yc-s${x.ca && x.chk < x.ca ? ' todo' : ''}">${x.ca ? x.chk + '/' + x.ca : ''}</span></button>`;
-  }).join('');
+  if (showChart) {
+    const span = ms.slice(ms.indexOf(have[0]), ms.indexOf(have[have.length - 1]) + 1);
+    const max = Math.max(0, ...span.map(val));
+    const total = span.reduce((s, x) => s + val(x), 0);
+    const short = v => (!v ? '' : showSal ? (v / 1e6).toFixed(1).replace('.', ',') + 'tr' : String(Math.round(v * 10) / 10).replace('.', ',') + 'h');
+    $('ycTitle').textContent = (showSal ? 'Lương theo tháng · ' : 'Giờ trực theo tháng · ') + year;
+    $('ycTotal').textContent = showSal ? money(total) : fmtSt(total) + ' giờ';
+    $('ycHint').hidden = showSal;
+    $('ycPlot').style.setProperty('--cols', span.length);
+    $('ycPlot').innerHTML = span.map(x => {
+      const v = val(x);
+      const tip = 'Tháng ' + x.i + ': ' + x.ca + ' ca · ' + fmtSt(x.st) + ' giờ' + (showSal ? ' · ' + money(x.sal) : '');
+      return `<button type="button" class="yc-col${x.key === month ? ' cur' : ''}${x.key === nowKey ? ' now' : ''}" data-m="${x.key}" title="${esc(tip)}" aria-label="${esc(tip)}">`
+        + `<span class="yc-val">${short(v)}</span><span class="yc-bar"><i style="height:${max ? (v / max * 100).toFixed(1) : 0}%${v ? ';min-height:3px' : ''}"></i></span>`
+        + `<span class="yc-m">T${x.i}</span><span class="yc-s${x.ca && x.chk < x.ca ? ' todo' : ''}">${x.ca ? x.chk + '/' + x.ca : ''}</span></button>`;
+    }).join('');
+  }
+  /* Bảng theo tháng: chỉ các tháng có ca */
+  $('yearTable').innerHTML = have.length
+    ? `<table class="data"><thead><tr><th>Tháng</th><th class="n">Số ca</th><th class="n">Giờ</th><th class="n sal">Lương</th><th class="n">Đã check</th></tr></thead><tbody>${have.map(x => `<tr class="row" data-m="${x.key}"><td class="nw"><b>Tháng ${x.i}</b></td><td class="n">${x.ca}</td><td class="n">${fmtSt(x.st)}</td><td class="n nw sal">${mny(x.sal)}</td><td class="n nw">${x.chk}/${x.ca}${x.chk < x.ca ? ' <span class="tag todo">còn ' + (x.ca - x.chk) + '</span>' : ''}</td></tr>`).join('')}</tbody><tfoot><tr><td><strong>Cả năm</strong></td><td class="n"><strong>${have.reduce((a, x) => a + x.ca, 0)}</strong></td><td class="n"><strong>${fmtSt(have.reduce((a, x) => a + x.st, 0))}</strong></td><td class="n nw sal"><strong>${mny(have.reduce((a, x) => a + x.sal, 0))}</strong></td><td></td></tr></tfoot></table>`
+    : '';
 }
 
 function renderSel() {
@@ -734,14 +722,15 @@ function renderAll() {
   syncShifts();
   updateBadges();
   renderScope();
-  renderQuickBar();
   renderFilter();
   renderList();
   renderUpcoming();
   renderSel();
-  if (scope === 'year') renderYear();
+  renderYear();
   renderNav();
-  if ($('profileDlg').open) renderProfile();
+  renderHeader();
+  if (page === 'profile') renderProfile();
+  if (pageRenderers[page]) pageRenderers[page]();
 }
 
 function readForm() {
@@ -1099,18 +1088,32 @@ function shiftYear(n) {
   renderAll();
 }
 function goToday() {
-  if (scope === 'year') shiftYear(new Date().getFullYear() - year);
+  if (!PERIOD_PAGES.includes(page)) return;
+  if (page === 'year') shiftYear(new Date().getFullYear() - year);
   else goMonth(ymOf(new Date()));
 }
-function setScope(s) {
-  scope = s;
-  localStorage.setItem('gv_scope', s);
+function setPage(p) {
+  if (!PAGE_TITLES[p]) p = 'work';
+  page = p;
+  if (p === 'work') {
+    scope = 'month';
+    if (view === 'cal') view = lastListView;
+  } else if (p === 'cal') {
+    scope = 'month';
+    view = 'cal';
+  } else if (p === 'year') scope = 'year';
+  closeFloats();
+  $('moreMenu').hidden = true;
+  $('navMore').setAttribute('aria-expanded', 'false');
   renderAll();
+  window.scrollTo({ top: 0 });
 }
 function setView(v) {
+  if (v === 'cal') return setPage('cal');
   view = v;
-  if (v !== 'cal') lastListView = v;
-  localStorage.setItem('gv_view', v);
+  lastListView = v;
+  try { localStorage.setItem('gv_view', v); } catch {}
+  if (page !== 'work') return setPage('work');
   renderAll();
 }
 
@@ -1212,7 +1215,6 @@ on('fBtn', 'click', () => {
 });
 $('filter').addEventListener('click', e => {
   if (!e.target.closest('[data-clear]')) return;
-  flt.quick.clear();
   flt.q = '';
   renderAll();
 });
@@ -1220,36 +1222,10 @@ $('filter').addEventListener('input', e => {
   if (!e.target.matches('[data-q]')) return;
   flt.q = e.target.value;
   updateBadges();
-  renderQuickBar();
   renderList();
   renderUpcoming();
 });
-$('qfBar').onclick = e => {
-  if (e.target.closest('[data-qclear]')) flt.quick.clear();
-  else {
-    const c = e.target.closest('[data-qf]');
-    if (!c) return;
-    flt.quick.has(c.dataset.qf) ? flt.quick.delete(c.dataset.qf) : flt.quick.add(c.dataset.qf);
-  }
-  updateBadges();
-  renderQuickBar();
-  renderList();
-};
-
-on('exBtn', 'click', () => {
-  $('exMenu').hidden = !$('exMenu').hidden;
-});
-document.addEventListener('click', e => {
-  if (!$('exWrap').contains(e.target)) $('exMenu').hidden = true;
-});
-$('exMenu').onclick = async e => {
-  const b = e.target.closest('[data-ex]');
-  if (!b) return;
-  $('exMenu').hidden = true;
-  if (b.dataset.ex === 'hist' || b.dataset.ex === 'recon') return openRecon(b.dataset.ex);
-  if (b.dataset.ex === 'print') return window.print();
-  if (b.dataset.ex === 'keys') return $('keysDlg').showModal();
-};
+on('btnPrint', 'click', () => window.print());
 window.addEventListener('beforeprint', () => {
   if (scope !== 'year') {
     $('tWrap').hidden = false;
@@ -1264,6 +1240,7 @@ on('mNext', 'click', () => shiftMonth(1));
 on('mToday', 'click', goToday);
 on('yPrev', 'click', () => shiftYear(-1));
 on('yNext', 'click', () => shiftYear(1));
+on('yToday', 'click', goToday);
 pkMonth.onChange = v => v && goMonth(v);
 
 const openRow = e => {
@@ -1305,14 +1282,16 @@ $('calBox').onclick = e => {
   const cell = e.target.closest('.cal-cell[data-date]');
   if (cell) openForm(null, { date: cell.dataset.date });
 };
-on('ycPlot', 'click', e => {
+const openMonthFrom = e => {
   const c = e.target.closest('[data-m]');
-  if (c) {
-    scope = 'month';
-    localStorage.setItem('gv_scope', scope);
-    goMonth(c.dataset.m);
-  }
-});
+  if (!c) return;
+  month = c.dataset.m;
+  year = Number(month.slice(0, 4));
+  setPage('work');
+};
+on('ycPlot', 'click', openMonthFrom);
+on('yearTable', 'click', openMonthFrom);
+$('upEmpty').onclick = e => { if (e.target.closest('[data-empty]')) openForm(); };
 $('tEmpty').onclick = e => {
   const b = e.target.closest('[data-empty]');
   if (!b) return;
@@ -1327,16 +1306,7 @@ on('selClear', 'click', () => {
   renderAll();
 });
 
-on('btnProfile', 'click', () => {
-  document.querySelectorAll('dialog[open]').forEach(d => d.close());
-  navDlg = 'profile';
-  renderNav();
-  renderProfile();
-  $('profileDlg').showModal();
-});
-$('profileDlg').addEventListener('close', () => { navDlg = ''; renderNav(); });
-on('pClose', 'click', () => $('profileDlg').close());
-on('keysClose', 'click', () => $('keysDlg').close());
+on('btnProfile', 'click', () => setPage('profile'));
 const keyLabel = k => ({ ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', Delete: 'Del', ' ': 'Space' }[k] || (k.length === 1 ? k.toUpperCase() : k));
 function renderKeys() {
   $('keysBody').innerHTML = KEY_DEFS.map(([t, l]) => `<div class="keys-grp"><h4>${t}</h4>${l.map(([id, d]) => `<div class="keys-row"><span>${d}</span><button type="button" class="keys-edit${keyCapture === id ? ' cap' : ''}" data-a="${id}">${keyCapture === id ? 'Nhấn phím…' : `<kbd>${esc(keyLabel(keymap[id]))}</kbd>`}</button></div>`).join('')}</div>`).join('')
@@ -1349,7 +1319,7 @@ $('keysBody').onclick = e => {
   keyCapture = keyCapture === b.dataset.a ? '' : b.dataset.a;
   renderKeys();
 };
-$('keysDlg').addEventListener('keydown', e => {
+document.addEventListener('keydown', e => {
   if (!keyCapture) return;
   e.preventDefault();
   e.stopPropagation();
@@ -1364,8 +1334,6 @@ $('keysDlg').addEventListener('keydown', e => {
   renderKeys();
   toast(other ? 'Đã đổi phím (hoán đổi với phím trùng)' : 'Đã đổi phím tắt');
 }, true);
-$('keysDlg').addEventListener('cancel', e => { if (keyCapture) e.preventDefault(); });
-$('keysDlg').addEventListener('close', () => { keyCapture = ''; renderKeys(); });
 on('keysReset', 'click', () => {
   keymap = keyDefaults();
   keyCapture = '';
@@ -1494,8 +1462,8 @@ document.querySelectorAll('.view-toggle').forEach(seg => {
 const THEME_KEY = 'gv_theme';
 const THEME_ICONS = {"auto": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 3a9 9 0 0 1 0 18z\" fill=\"currentColor\"/></svg>", "light": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4\"/></svg>", "dark": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z\"/></svg>"};
 const THEME_NAMES = { auto: 'Tự động', light: 'Sáng', dark: 'Tối' };
-const THEME_COLOR = { light: '#0f766e', dark: '#0d1117' };
-let theme = ['light', 'dark', 'auto'].includes(localStorage.getItem(THEME_KEY)) ? localStorage.getItem(THEME_KEY) : 'dark';
+const THEME_COLOR = { light: '#2747c8', dark: '#0f1420' };
+let theme = ['light', 'dark', 'auto'].includes(localStorage.getItem(THEME_KEY)) ? localStorage.getItem(THEME_KEY) : 'auto';
 function applyTheme() {
   const root = document.documentElement;
   if (theme === 'auto') root.removeAttribute('data-theme');
@@ -1507,43 +1475,56 @@ function applyTheme() {
   });
   $('btnTheme').innerHTML = THEME_ICONS[theme];
   $('btnTheme').title = 'Giao diện: ' + THEME_NAMES[theme] + ' (bấm để đổi)';
+  document.querySelectorAll('[data-theme-set]').forEach(b => b.classList.toggle('on', b.dataset.themeSet === theme));
+}
+function setTheme(t) {
+  theme = t;
+  try { localStorage.setItem(THEME_KEY, theme); } catch {}
+  applyTheme();
 }
 on('btnTheme', 'click', () => {
-  theme = { auto: 'light', light: 'dark', dark: 'auto' }[theme];
-  try {
-    localStorage.setItem(THEME_KEY, theme);
-  } catch {}
-  applyTheme();
+  setTheme({ auto: 'light', light: 'dark', dark: 'auto' }[theme]);
   toast('Giao diện: ' + THEME_NAMES[theme]);
 });
+$('themeSeg').onclick = e => {
+  const b = e.target.closest('[data-theme-set]');
+  if (b) setTheme(b.dataset.themeSet);
+};
 applyTheme();
 
+const MORE_PAGES = ['hist', 'recon', 'profile', 'settings'];
 function renderNav() {
-  const k = navDlg || (scope === 'year' ? 'year' : scope === 'month' && view === 'cal' ? 'cal' : 'work');
-  document.querySelectorAll('#bnav button').forEach(b => {
-    const isOn = (b.dataset.nav || b.dataset.recon) === k;
+  document.querySelectorAll('#bnav [data-nav], #moreMenu [data-nav]').forEach(b => {
+    const isOn = b.dataset.nav === page;
     b.classList.toggle('on', isOn);
     if (isOn) b.setAttribute('aria-current', 'page');
     else b.removeAttribute('aria-current');
   });
+  $('btnProfile').classList.toggle('on', page === 'profile');
+  $('navMore').classList.toggle('on', MORE_PAGES.includes(page));
+}
+function toggleMore(force) {
+  const m = $('moreMenu');
+  const open = force === undefined ? m.hidden : force;
+  if (open) {
+    m.innerHTML = [...document.querySelectorAll('#bnav .sec[data-nav]')].map(b => `<button type="button" data-nav="${b.dataset.nav}" class="${b.dataset.nav === page ? 'on' : ''}">${b.innerHTML}</button>`).join('');
+  }
+  m.hidden = !open;
+  $('navMore').setAttribute('aria-expanded', open);
 }
 $('bnav').onclick = e => {
+  if (e.target.closest('#navMore')) return toggleMore();
   const b = e.target.closest('[data-nav]');
-  if (!b) return;
-  const k = b.dataset.nav;
-  if (k === 'profile') return $('btnProfile').click();
-  if (k === 'year') scope = 'year';
-  else if (k === 'cal') {
-    scope = 'month';
-    view = 'cal';
-  } else {
-    if (scope === 'year') scope = 'month';
-    if (view === 'cal') view = lastListView;
-  }
-  localStorage.setItem('gv_scope', scope);
-  localStorage.setItem('gv_view', view);
-  renderAll();
+  if (b) setPage(b.dataset.nav);
 };
+$('moreMenu').onclick = e => {
+  const b = e.target.closest('[data-nav]');
+  if (b) setPage(b.dataset.nav);
+};
+document.addEventListener('pointerdown', e => {
+  if (!$('moreMenu').hidden && !e.target.closest('#moreMenu,#navMore')) toggleMore(false);
+});
+on('fab', 'click', () => openForm());
 
 function swipeFx(n) {
   const m = document.querySelector('.main');
@@ -1557,7 +1538,7 @@ function swipeFx(n) {
   const app = $('app');
   app.addEventListener('touchstart', e => {
     const t = e.touches[0];
-    ok = e.touches.length === 1 && matchMedia('(pointer:coarse)').matches
+    ok = e.touches.length === 1 && matchMedia('(pointer:coarse)').matches && PERIOD_PAGES.includes(page)
       && !e.target.closest('.table-wrap,.scroll-x,input,textarea') && !document.querySelector('dialog[open]');
     sx = t.clientX;
     sy = t.clientY;
@@ -1569,13 +1550,13 @@ function swipeFx(n) {
     const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
     if (Math.abs(dx) < 70 || Math.abs(dy) > 45 || Math.abs(dx) < Math.abs(dy) * 2 || Date.now() - t0 > 600) return;
     const n = dx < 0 ? 1 : -1;
-    if (scope === 'month') shiftMonth(n);
-    else shiftYear(n);
+    if (page === 'year') shiftYear(n);
+    else shiftMonth(n);
     swipeFx(n);
   }, { passive: true });
 })();
 
-['dlg', 'profileDlg', 'dupDlg', 'keysDlg'].forEach(id => {
+['dlg', 'dupDlg'].forEach(id => {
   $(id).addEventListener('mousedown', e => { if (e.target === $(id)) $(id).close(); });
 });
 document.querySelectorAll('dialog').forEach(d => d.addEventListener('close', closeFloats));
@@ -1592,23 +1573,27 @@ document.addEventListener('keydown', e => {
   if (document.querySelector('dialog[open]')) return;
   if (e.target.closest && e.target.closest('input:not([type=checkbox]),textarea,select,[contenteditable]')) return;
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  const period = PERIOD_PAGES.includes(page);
   const fns = {
     add: () => openForm(),
     today: goToday,
-    month: () => setScope('month'),
-    year: () => setScope('year'),
+    month: () => setPage('work'),
+    cal: () => setPage('cal'),
+    up: () => setPage('up'),
+    year: () => setPage('year'),
     view: () => setView(VIEWS[(VIEWS.indexOf(view) + 1) % VIEWS.length]),
     sal: toggleSal,
     find: () => {
+      if (page !== 'work') setPage('work');
       fopen = true;
       renderAll();
       const q = $('filter').querySelector('[data-q]');
       if (q) q.focus();
     },
-    menu: () => { $('exMenu').hidden = !$('exMenu').hidden; },
+    print: () => window.print(),
     refresh: () => $('refresh').click(),
-    profile: () => $('btnProfile').click(),
-    help: () => $('keysDlg').showModal(),
+    profile: () => setPage('profile'),
+    help: () => setPage('settings'),
     all: () => {
       visibleList().forEach(r => sel.add(r.id));
       renderAll();
@@ -1616,8 +1601,8 @@ document.addEventListener('keydown', e => {
     check: () => sel.size && bulkCheck(),
     dup: () => sel.size && openDup(),
     del: () => sel.size && bulkDelete(),
-    prev: () => (scope === 'month' ? shiftMonth(-1) : shiftYear(-1)),
-    next: () => (scope === 'month' ? shiftMonth(1) : shiftYear(1))
+    prev: () => period && (page === 'year' ? shiftYear(-1) : shiftMonth(-1)),
+    next: () => period && (page === 'year' ? shiftYear(1) : shiftMonth(1))
   };
   const act = Object.keys(keymap).find(a => keymap[a] === k);
   if (act && fns[act]) {

@@ -52,18 +52,9 @@
     return out.sort((a, b) => a.h.date.localeCompare(b.h.date) || (a.h.start || '').localeCompare(b.h.start || ''));
   }
 
-  const dlg = document.createElement('dialog');
-  dlg.className = 'rc';
-  dlg.innerHTML = '<div class="rc-h"><h2 id="rcTitle">Lịch sử ca</h2><div class="seg" id="rcTabs"><button data-t="hist" class="on">Lịch sử ca</button><button data-t="recon">Đối soát HR</button></div><button class="btn-sm" id="rcSal" type="button"></button><button class="btn-close" id="rcX" type="button" aria-label="Đóng">×</button></div><div class="rc-b" id="rcBody"></div>';
-  document.body.appendChild(dlg);
-  const btn = document.createElement('button');
-  btn.className = 'btn-icon'; btn.id = 'btnRecon'; btn.title = 'Lịch sử & Đối soát công'; btn.setAttribute('aria-label', 'Lịch sử & Đối soát công');
-  btn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>';
-  $('refresh').before(btn);
-
-  let tab = 'hist', ym = '', result = [], hrText = '';
+  /* Hai trang nằm trong khung chính: #pgHist (Lịch sử ca) và #pgRecon (Đối soát HR) */
+  let ym = '', result = [], hrText = '', pkYm = null;
   const badge = { ok: ['s-ok', 'Khớp'], diff: ['s-diff', 'Lệch'], hr: ['s-hr', 'Thiếu ở sổ'], mine: ['s-mine', 'Thừa ở sổ'] };
-  let pkYm = null;
 
   function histView() {
     const list = rows.filter(r => r.date.startsWith(ym)).sort((a, b) => a.date.localeCompare(b.date) || (a.start || '').localeCompare(b.start || ''));
@@ -77,51 +68,43 @@
     const cnt = k => result.filter(x => x.s === k).length;
     const mineSum = result.filter(x => x.m && x.s !== 'mine').reduce((s, x) => s + x.m.salary, 0), hrSum = result.reduce((s, x) => s + (x.h.salary || 0), 0);
     const rowsHtml = result.map(x => `<tr data-s="${x.s}"><td class="nw">${fmtDate(x.h.date)}</td><td class="nw">${esc(x.h.start)} – ${esc(x.h.end)}</td><td>${esc(x.h.bu)}</td><td><span class="rc-badge ${badge[x.s][0]}">${badge[x.s][1]}</span></td><td class="rc-why">${x.why.map(esc).join('<br>')}</td></tr>`).join('');
-    return `<textarea id="rcText" placeholder="Dán bảng công HR vào đây (cả dòng tiêu đề)">${esc(hrText)}</textarea><div class="rc-row"><button class="btn primary" id="rcRun" type="button">So sánh</button>${cnt('ok') ? '<button class="btn" id="rcCheck" type="button">Check ' + cnt('ok') + ' ca khớp</button>' : ''}</div>`
+    return `<p class="page-note">Dán bảng công HR gửi (cả dòng tiêu đề) để so với sổ của bạn. Chỉ cần dùng khi HR gửi bảng công.</p><textarea id="rcText" placeholder="Dán bảng công HR vào đây (cả dòng tiêu đề)">${esc(hrText)}</textarea><div class="rc-row"><button class="btn primary" id="rcRun" type="button">So sánh</button>${cnt('ok') ? '<button class="btn" id="rcCheck" type="button">Check ' + cnt('ok') + ' ca khớp</button>' : ''}</div>`
       + (result.length ? `<div class="rc-sum"><b class="s-ok">Khớp ${cnt('ok')}</b><b class="s-diff">Lệch ${cnt('diff')}</b><b class="s-hr">Thiếu ở sổ ${cnt('hr')}</b><b class="s-mine">Thừa ở sổ ${cnt('mine')}</b>${hrSum ? `<b class="s-all">HR ${mny(hrSum)} · Sổ ${mny(mineSum)}</b>` : ''}</div>`
         + `<div class="rc-table scroll-x"><table><thead><tr><th>Ngày</th><th>Giờ</th><th>Cơ sở</th><th>Kết quả</th><th>Chi tiết</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>` : '');
   }
 
-  function render() {
-    document.querySelectorAll('#rcTabs button').forEach(b => b.classList.toggle('on', b.dataset.t === tab));
-    $('rcTitle').textContent = tab === 'hist' ? 'Lịch sử ca' : 'Đối soát công HR';
-    $('rcSal').textContent = showSal ? 'Ẩn lương' : 'Hiện lương';
-    $('rcBody').innerHTML = tab === 'hist' ? histView() : reconView();
+  function renderHistPage() {
+    ym = ym || month;
+    $('pgHist').innerHTML = histView();
     const host = $('rcMonth');
     if (host) {
-      pkYm = Pick(host, { mode: 'month', onChange: v => { if (v) { ym = v; render(); } } });
+      pkYm = Pick(host, { mode: 'month', onChange: v => { if (v) { ym = v; renderHistPage(); } } });
       pkYm.setValue(ym);
     }
   }
-
-  window.openRecon = t => {
-    if (t) tab = t;
-    document.querySelectorAll('dialog[open]').forEach(d => { if (d !== dlg) d.close(); });
+  function renderReconPage() {
+    /* không vẽ lại khi đang gõ/dán vào ô bảng công (tránh mất chữ) */
+    if (document.activeElement && document.activeElement.id === 'rcText') return;
     ym = ym || month;
-    navDlg = tab;
-    renderNav();
-    render();
-    if (!dlg.open) dlg.showModal();
+    $('pgRecon').innerHTML = reconView();
+  }
+  pageRenderers.hist = renderHistPage;
+  pageRenderers.recon = renderReconPage;
+
+  $('pgHist').onchange = e => {
+    if (e.target.dataset.c) setChecked([e.target.dataset.c], e.target.checked);
   };
-  dlg.addEventListener('close', () => { navDlg = ''; renderNav(); });
-  btn.onclick = () => openRecon();
-  $('rcX').onclick = () => dlg.close();
-  $('rcSal').onclick = () => { toggleSal(); render(); };
-  $('rcTabs').onclick = e => { const b = e.target.closest('[data-t]'); if (b) { tab = b.dataset.t; navDlg = tab; renderNav(); render(); } };
-  dlg.onchange = e => {
-    if (e.target.dataset.c) { setChecked([e.target.dataset.c], e.target.checked); render(); }
-  };
-  dlg.onclick = e => {
-    if (e.target === dlg) return dlg.close();
+  $('pgRecon').addEventListener('input', e => { if (e.target.id === 'rcText') hrText = e.target.value; });
+  $('pgRecon').onclick = e => {
     if (e.target.id === 'rcRun') {
       hrText = $('rcText').value;
       try { result = compare(parseHr(hrText, (ym || month).slice(0, 4))); if (!result.length) toast('Không đọc được dòng dữ liệu nào'); }
       catch (er) { result = []; toast(er.message, { ms: 4500 }); }
-      render();
+      $('rcText').blur();
+      renderReconPage();
     } else if (e.target.id === 'rcCheck') {
       setChecked(result.filter(x => x.s === 'ok').map(x => x.m.id), true);
       toast('Đã check các ca khớp');
-      render();
     }
   };
 })();

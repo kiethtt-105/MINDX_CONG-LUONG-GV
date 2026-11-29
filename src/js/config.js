@@ -4,8 +4,8 @@ const CONFIG = {
   TYPE_HUES: { FIXED: 245, MAKEUP: 28 },
   HUE_POOL: [160, 330, 190, 48, 280, 8, 215, 100],
   MOTION: { countMs: 600, staggerMs: 30, staggerMax: 10 },
-  /* Đổi tên app: sửa name ở đây (và "name" trong manifest.json) */
-  BRAND: { name: 'BCC', tagline: 'Bảng chấm công & lương giáo viên', author: 'Tuấn Kiệt', year: 2026, version: '2.0' },
+  /* name = tên ngắn khi cài lên màn hình (khớp manifest.json); full = tên hiển thị trong web */
+  BRAND: { name: 'BCC', full: 'Bảng Công Giáo Viên', tagline: 'Bảng chấm công & lương giáo viên', author: 'Tuấn Kiệt', year: 2026, version: '2.0' },
   PAY: {
     FIXED: { base: 80000, perStudent: 30000, cap: 300000, cancel: 50000 },
     MAKEUP: { moreThan: 3, fullPct: 100, partialPct: 75 }
