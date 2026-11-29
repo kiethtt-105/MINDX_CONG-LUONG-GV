@@ -66,6 +66,7 @@
     const pm = new Date(y, m - 2, 1), key = pm.getFullYear() + '-' + pad(pm.getMonth() + 1);
     const cnt = k => rows.filter(r => r.date.startsWith(k) && !r.cancel).length;
     const d = cnt(month) - cnt(key);
+    if (!cnt(month) && !d) { el.textContent = ''; return; }
     el.textContent = (d > 0 ? '+' : '') + d + ' so với Th' + (pm.getMonth() + 1);
     el.dataset.d = d > 0 ? 'up' : d < 0 ? 'down' : 'eq';
   }
@@ -74,4 +75,52 @@
   window.renderAll = function () { base.apply(this, arguments); renderNext(); renderDelta(); };
   setInterval(renderNext, 60000);
   renderNext();
+})();
+
+/* ═════ Biểu đồ 6 tháng + nút "+" nổi trên điện thoại ═════ */
+(() => {
+  const box = document.createElement('section');
+  box.className = 'trend'; box.id = 'trendBox'; box.hidden = true;
+  document.querySelector('.stats').after(box);
+
+  const fab = document.createElement('button');
+  fab.type = 'button'; fab.id = 'fab'; fab.setAttribute('aria-label', 'Thêm ca'); fab.textContent = '+';
+  fab.onclick = () => $('add').click();
+  document.body.appendChild(fab);
+
+  function renderTrend() {
+    if (scope !== 'month' || !rows.length) { box.hidden = true; return; }
+    const [y, m] = month.split('-').map(Number), items = [];
+    for (let i = 5; i >= 0; i--) {
+      const d = new Date(y, m - 1 - i, 1), k = d.getFullYear() + '-' + pad(d.getMonth() + 1);
+      const list = rows.filter(r => r.date.startsWith(k) && !r.cancel);
+      items.push({ k, lbl: 'Th' + (d.getMonth() + 1), n: list.length, v: showSal ? list.reduce((s, r) => s + r.salary, 0) : list.reduce((s, r) => s + stOf(r.start, r.end), 0) });
+    }
+    if (!items.some(i => i.v)) { box.hidden = true; return; }
+    const max = Math.max(...items.map(i => i.v), 1);
+    box.hidden = false;
+    box.innerHTML = '<div class="tr-head"><h3>6 tháng gần nhất</h3><span>' + (showSal ? 'Lương' : 'Số giờ · đang ẩn lương') + '</span></div><div class="tr-bars">'
+      + items.map(i => '<div class="tr-col' + (i.k === month ? ' on' : '') + '" title="' + i.lbl + ': ' + i.n + ' ca"><span class="tr-v">' + (i.v ? (showSal ? (i.v / 1e6).toFixed(1) + 'tr' : fmtSt(i.v)) : '') + '</span><i style="height:' + Math.max(4, i.v / max * 100) + '%"></i><b>' + i.lbl + '</b></div>').join('') + '</div>';
+  }
+  const base = window.renderAll;
+  window.renderAll = function () { base.apply(this, arguments); renderTrend(); };
+  renderTrend();
+})();
+
+/* ═════ Dọn màn hình: ẩn mọi thứ vô nghĩa khi chưa có dữ liệu; PIN chỉ hiện khi bấm "Tôi là chủ web" ═════ */
+(() => {
+  const pin = $('pinInput'), lbl = $('pinLbl');
+  const link = document.createElement('button');
+  link.type = 'button'; link.className = 'owner-link'; link.textContent = 'Tôi là chủ web';
+  pin.before(link);
+  const setOwner = on => { pin.hidden = lbl.hidden = !on; link.hidden = on; if (on) pin.focus(); };
+  link.onclick = () => setOwner(true);
+  setOwner(false);
+
+  const base = window.renderAll;
+  window.renderAll = function () {
+    base.apply(this, arguments);
+    const key = scope === 'year' ? String(year) : month;
+    $('app').classList.toggle('is-empty', !rows.some(r => r.date.startsWith(key)));
+  };
 })();

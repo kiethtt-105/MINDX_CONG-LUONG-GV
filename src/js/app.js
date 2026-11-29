@@ -1227,7 +1227,7 @@ on('btnLogin', 'click', async () => {
     if (r.role === 'guest') {
       $('loginError').hidden = false;
       $('loginError').style.color = 'var(--ok)';
-      $('loginError').textContent = 'Xin chào ' + code + '! Mã của bạn đã được ghi nhận. Dữ liệu công & lương là riêng tư nên cần PIN của chủ web để xem.';
+      $('loginError').textContent = 'Xin chào ' + code + '! Mã của bạn đã được ghi nhận.';
       return;
     }
     hideLogin();
