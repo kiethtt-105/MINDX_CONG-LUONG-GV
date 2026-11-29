@@ -107,16 +107,8 @@
   renderTrend();
 })();
 
-/* ═════ Dọn màn hình: ẩn mọi thứ vô nghĩa khi chưa có dữ liệu; PIN chỉ hiện khi bấm "Tôi là chủ web" ═════ */
+/* ═════ Dọn màn hình: ẩn mọi thứ vô nghĩa khi chưa có dữ liệu; ═════ */
 (() => {
-  const pin = $('pinInput'), lbl = $('pinLbl');
-  const link = document.createElement('button');
-  link.type = 'button'; link.className = 'owner-link'; link.textContent = 'Tôi là chủ web';
-  pin.before(link);
-  const setOwner = on => { pin.hidden = lbl.hidden = !on; link.hidden = on; if (on) pin.focus(); };
-  link.onclick = () => setOwner(true);
-  setOwner(false);
-
   const base = window.renderAll;
   window.renderAll = function () {
     base.apply(this, arguments);

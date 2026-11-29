@@ -42,7 +42,7 @@ const Api = (() => {
   return {
     ApiError,
     onExpired: fn => { expiredHandler = fn; },
-    login: (pin, code) => request('POST', '/api/auth?action=login', { pin, code }),
+    login: pin => request('POST', '/api/auth?action=login', { pin }),
     logout: () => request('POST', '/api/auth?action=logout', {}, { silent: true }),
     session: (silent = false) => request('GET', '/api/auth?action=session', undefined, { silent }),
     bootstrap: year => call('bootstrap', { year }),

@@ -17,18 +17,14 @@ const ACTIONS = {
   login: route(['POST'], async (req, res) => {
     limiter.check(req);
     const { APP_PIN } = getEnv();
-    const b = readBody(req);
-    const code = str(b.code, 40);
-    const pin = String(b.pin || '');
-    if (!code) throw new HttpError(400, 'NO_CODE', 'Vui lòng nhập mã giáo viên');
-    const owner = !!pin && crypto.timingSafeEqual(sha(pin), sha(APP_PIN));
-    if (pin && !owner) {
+    const pin = String(readBody(req).pin || '');
+    if (!pin) throw new HttpError(400, 'NO_PIN', 'Vui lòng nhập mã PIN');
+    if (!crypto.timingSafeEqual(sha(pin), sha(APP_PIN))) {
       limiter.fail(req);
-      await logVisit(req, code, 'sai_pin');
+      await logVisit(req, '', 'sai_pin');
       throw new HttpError(401, 'BAD_PIN', 'Sai mã PIN');
     }
-    await logVisit(req, code, owner ? 'chu_web' : 'khach');
-    if (!owner) return { role: 'guest', code };  // khách: chỉ được ghi nhận, KHÔNG cấp phiên xem dữ liệu
+    await logVisit(req, '', 'chu_web');
     limiter.reset(req);
     return { role: 'owner', expiresAt: session.start(req, res).exp };
   }, { auth: false }),

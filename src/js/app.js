@@ -1179,11 +1179,10 @@ function showLogin(errorMsg = '') {
   $('loginScreen').hidden = false;
   $('app').hidden = true;
   $('pinInput').value = '';
-  $('codeInput').value = localStorage.getItem('gv_code') || '';
   $('loginError').style.color = '';
   $('loginError').hidden = !errorMsg;
   $('loginError').textContent = errorMsg || '';
-  setTimeout(() => ($('codeInput').value ? $('pinInput') : $('codeInput')).focus(), 80);
+  setTimeout(() => $('pinInput').focus(), 80);
 }
 
 function hideLogin() {
@@ -1211,25 +1210,16 @@ function toggleSal() {
 
 on('btnLogin', 'click', async () => {
   const pin = $('pinInput').value.trim();
-  const code = $('codeInput').value.trim();
-  if (!code) {
+  if (!pin) {
     $('loginError').hidden = false;
-    $('loginError').style.color = '';
-    $('loginError').textContent = 'Vui lòng nhập mã giáo viên';
+    $('loginError').textContent = 'Vui lòng nhập mã PIN';
     return;
   }
-  try { localStorage.setItem('gv_code', code); } catch {}
   $('btnLogin').disabled = true;
   $('btnLogin').textContent = 'Đang kiểm tra...';
   $('loginError').hidden = true;
   try {
-    const r = await Api.login(pin, code);
-    if (r.role === 'guest') {
-      $('loginError').hidden = false;
-      $('loginError').style.color = 'var(--ok)';
-      $('loginError').textContent = 'Xin chào ' + code + '! Mã của bạn đã được ghi nhận.';
-      return;
-    }
+    await Api.login(pin);
     hideLogin();
     loadAll();
   } catch (err) {
@@ -1239,7 +1229,6 @@ on('btnLogin', 'click', async () => {
     $('btnLogin').textContent = 'Đăng nhập';
   }
 });
-on('codeInput', 'keydown', e => { if (e.key === 'Enter') $('btnLogin').click(); });
 on('pinInput', 'keydown', e => { if (e.key === 'Enter') $('btnLogin').click(); });
 
 on('salBtn', 'click', toggleSal);
