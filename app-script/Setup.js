@@ -6,7 +6,7 @@ function setup() {
   if (cf.getLastRow() === 0) cf.getRange(1, 1, 1, 2).setValues([['KEY', 'VALUE']]).setFontWeight('bold');
 
   formatDataSheet_(dataSheet_());
-  normalizeStatus_();
+  normalizeCancel_();
 
   const p = PropertiesService.getScriptProperties();
   if (!p.getProperty('TOKEN')) p.setProperty('TOKEN', Utilities.getUuid() + Utilities.getUuid());
@@ -38,7 +38,7 @@ function migrateMonthSheets() {
           Number(r[6]) || 0, String(r[7] || ''),
           (r[8] === '' || r[8] == null) ? '' : Number(r[8]),
           String(r[9] || ''), Number(r[10]) || 0,
-          statusOf_(r[2], r[11]),
+          cancelOf_(r[2], r[11]),
           false
         ]);
       });

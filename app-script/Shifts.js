@@ -7,7 +7,7 @@ function dataSheet_() {
   HEAD.forEach((h, i) => {
     if (!String(head[i]).trim()) s.getRange(1, i + 1).setValue(h).setFontWeight('bold');
   });
-  if (/^(cancel|confirmed)$/i.test(String(head[COL.STATUS - 1]).trim())) s.getRange(1, COL.STATUS).setValue('STATUS');
+  if (/^(status|confirmed)$/i.test(String(head[COL.CANCEL - 1]).trim())) s.getRange(1, COL.CANCEL).setValue('CANCEL');
   if (isNew) formatDataSheet_(s);
   return s;
 }
@@ -26,7 +26,7 @@ function formatDataSheet_(s) {
     s.getRange(2, col, rows, 1).setDataValidation(dv);
   });
   s.getRange(2, COL.CHECK, rows, 1).insertCheckboxes();
-  s.getRange(2, COL.STATUS, rows, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(['APPROVED', 'CONFIRMED'], true).setAllowInvalid(true).build());
+  s.getRange(2, COL.CANCEL, rows, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(['CANCEL'], true).setAllowInvalid(true).build());
   const f = s.getFilter();
   if (f && f.getRange().getNumColumns() < NCOL) f.remove();
   if (!s.getFilter()) s.getRange(1, 1, s.getMaxRows(), NCOL).createFilter();
@@ -79,12 +79,9 @@ function nextRow_(s) {
 
 const isFixed_ = t => /fixed|cố định/i.test(String(t || ''));
 
-function statusOf_(type, v) {
-  if (!isFixed_(type)) return '';
-  return /cancel|confirmed/i.test(String(v == null ? '' : v)) ? 'CONFIRMED' : 'APPROVED';
-}
+const isCancel_ = (type, v) => isFixed_(type) && /cancel|confirmed/i.test(String(v == null ? '' : v));
 
-const isCancel_ = (type, v) => statusOf_(type, v) === 'CONFIRMED';
+const cancelOf_ = (type, v) => (isCancel_(type, v) ? 'CANCEL' : '');
 
 function isChecked_(v) {
   return v === true || /^(true|x|✓)$/i.test(String(v == null ? '' : v).trim());
@@ -118,8 +115,7 @@ function listShifts(b) {
       pct: (r[COL.PCT - 1] === '' || r[COL.PCT - 1] == null) ? '' : Number(r[COL.PCT - 1]),
       note: String(r[COL.NOTE - 1] || ''),
       students: Number(r[COL.STUDENTS - 1]) || 0,
-      status: statusOf_(r[COL.TYPE - 1], r[COL.STATUS - 1]),
-      cancel: isCancel_(r[COL.TYPE - 1], r[COL.STATUS - 1]),
+      cancel: isCancel_(r[COL.TYPE - 1], r[COL.CANCEL - 1]),
       check: isChecked_(r[COL.CHECK - 1])
     });
   });
@@ -147,7 +143,7 @@ function rowVals_(r, id) {
     (r.pct === '' || r.pct == null) ? '' : Number(r.pct),
     r.note || '',
     Number(r.students) || 0,
-    statusOf_(r.type, r.cancel === true ? 'CONFIRMED' : ''),
+    cancelOf_(r.type, r.cancel === true ? 'CANCEL' : ''),
     r.check === true
   ];
 }
@@ -227,15 +223,15 @@ function checkShifts(b) {
   });
 }
 
-function normalizeStatus_() {
+function normalizeCancel_() {
   return locked_(() => {
     const s = dataSheet_();
     const n = s.getLastRow() - 1;
     if (n < 1) return 0;
     const types = s.getRange(2, COL.TYPE, n, 1).getValues();
-    const rng = s.getRange(2, COL.STATUS, n, 1);
+    const rng = s.getRange(2, COL.CANCEL, n, 1);
     const v = rng.getValues();
-    rng.setValues(v.map((r, i) => [statusOf_(types[i][0], r[0])]));
+    rng.setValues(v.map((r, i) => [cancelOf_(types[i][0], r[0])]));
     return n;
   });
 }

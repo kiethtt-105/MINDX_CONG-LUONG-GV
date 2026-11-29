@@ -8,7 +8,7 @@ const HHMM = /^\d{2}:\d{2}$/;
 
 function parseYear(v) {
   const y = String(v || '').trim();
-  return /^\d{4}$/.test(y) ? y : String(new Date().getFullYear());
+  return /^\d{4}$/.test(y) ? y : '';
 }
 
 function cleanRow(r) {

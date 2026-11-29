@@ -240,9 +240,13 @@ async function pull() {
     cfg = d.cfg || {};
     BUS = d.bus || [];
     shifts = d.shifts || [];
+    const stale = queue.length ? [] : rows.filter(r => r.type === 'FIXED' && r.salary !== calcSalary(r));
+    stale.forEach(r => { r.salary = calcSalary(r); });
+    chunk(stale, 100).forEach(c => enqueue({ k: 'save', rows: c.map(wire) }));
     saveCache();
     renderAll();
     setSync(queue.length ? 'off' : 'ok');
+    if (stale.length) flush();
     return true;
   } catch (e) {
     if (e.code !== 'SESSION_EXPIRED') setSync(navigator.onLine ? 'err' : 'off');
@@ -428,8 +432,6 @@ function renderScope() {
 
 const ck = (attr, on, cls = '') => `<label class="ck ${cls}"><input type="checkbox" ${attr} ${on ? 'checked' : ''}><i></i></label>`;
 
-const shiftSub = r => (r.shift && r.shift.replace(/\s/g, '') !== (r.start || '') + '-' + (r.end || '') ? `<small class="sub">${esc(r.shift)}</small>` : '');
-
 function rowTr(r) {
   const url = safeUrl(r.link);
   const exp = calcSalary(r);
@@ -439,16 +441,18 @@ function rowTr(r) {
   return `
     <tr class="row${r.cancel ? ' is-cancel' : ''}${sel.has(r.id) ? ' picked' : ''}" data-id="${esc(r.id)}" style="--th:${hue(r.type)}">
       <td class="c-sel">${ck('data-sel', sel.has(r.id))}</td>
-      <td class="nw">${fmtDate(r.date)}</td>
       <td><span class="code">${esc(r.id)}</span></td>
-      <td class="nw"><span class="tag" style="--th:${hue(r.type)}">${esc(r.type)}</span>${r.cancel ? '<span class="tag cancel">CANCEL</span>' : ''}</td>
+      <td class="nw">${fmtDate(r.date)}</td>
+      <td class="nw"><span class="tag" style="--th:${hue(r.type)}">${esc(r.type)}</span></td>
       <td>${esc(r.bu)}</td>
-      <td class="nw">${r.start || r.end ? esc(r.start) + ' - ' + esc(r.end) : '<span class="dash">—</span>'}${shiftSub(r)}</td>
-      <td class="n">${r.students ? r.students : '<span class="dash">—</span>'}</td>
-      <td class="n">${pc || '<span class="dash">—</span>'}</td>
-      <td>${url ? `<a class="link-btn" href="${esc(url)}" target="_blank" rel="noopener">Mở LMS ↗</a>` : '<span class="dash">—</span>'}</td>
-      <td class="note" title="${esc(r.note)}">${esc(r.note)}</td>
+      <td class="nw">${esc(r.shift) || '<span class="dash">—</span>'}</td>
+      <td class="nw">${r.start || r.end ? esc(r.start) + ' - ' + esc(r.end) : '<span class="dash">—</span>'}</td>
       <td class="n nw sal">${money(r.salary)}${warn}</td>
+      <td>${url ? `<a class="link-btn" href="${esc(url)}" target="_blank" rel="noopener">Mở LMS ↗</a>` : '<span class="dash">—</span>'}</td>
+      <td class="n">${pc || '<span class="dash">—</span>'}</td>
+      <td class="note" title="${esc(r.note)}">${esc(r.note)}</td>
+      <td class="n">${r.students ? r.students : '<span class="dash">—</span>'}</td>
+      <td class="nw">${r.cancel ? '<span class="tag cancel">CANCEL</span>' : '<span class="dash">—</span>'}</td>
       <td class="c-chk">${ck('data-chk', r.check, 'ok')}</td>
     </tr>`;
 }
@@ -502,7 +506,7 @@ function renderList() {
   $('tCards').innerHTML = Object.keys(byDay).map(d => `
     <div class="day-grp"><div class="day-head"><b>${fmtDate(d)}${d === t ? ' <span class="tag">Hôm nay</span>' : ''}</b><span>${byDay[d].length} ca</span></div>
     <div class="day-items">${byDay[d].map(rowCard).join('')}</div></div>`).join('');
-  $('tFoot').innerHTML = `<tr><td colspan="10"><strong>Tổng (${list.length} ca · ${fmtSt(st)} giờ)</strong></td><td class="n nw sal"><strong>${money(sal)}</strong></td><td></td></tr>`;
+  $('tFoot').innerHTML = `<tr><td colspan="7"><strong>Tổng (${list.length} ca · ${fmtSt(st)} giờ)</strong></td><td class="n nw sal"><strong>${money(sal)}</strong></td><td colspan="6"></td></tr>`;
   $('tWrap').hidden = v !== 'table' || !list.length;
   $('tCards').hidden = v !== 'cards' || !list.length;
   $('calBox').hidden = v !== 'cal';
@@ -964,13 +968,14 @@ function setView(v) {
 }
 
 function exportTable() {
-  const head = ['Ngày', 'Code', 'Loại trực', 'Cơ sở', 'Shift', 'Bắt đầu', 'Kết thúc', 'Giờ', 'Học viên', '%', 'Cancel', 'Check', 'Link LMS', 'Ghi chú'];
-  if (showSal) head.push('Lương');
-  const out = visibleList().map(r => {
-    const a = [fmtFull(r.date), r.id, r.type, r.bu, r.shift, r.start, r.end, fmtSt(stOf(r.start, r.end)), r.students || 0, r.pct === '' || r.pct == null ? '' : r.pct, r.cancel ? 'CANCEL' : '', r.check ? 'x' : '', r.link, r.note];
-    if (showSal) a.push(r.salary || 0);
-    return a;
-  });
+  const head = ['CODE', 'DATE', 'THÁNG', 'LOẠI TRỰC', 'CƠ SỞ', 'SHIFT', 'TIME', 'SALARY', 'LINK LMS', '%', 'GHI CHÚ', 'HỌC VIÊN', 'CANCEL', 'CHECK'];
+  const out = visibleList().map(r => [
+    r.id, fmtFull(r.date), monthLabel(r.date), r.type, r.bu, r.shift,
+    r.start || r.end ? r.start + ' - ' + r.end : '',
+    showSal ? r.salary || 0 : '',
+    r.link, r.pct === '' || r.pct == null ? '' : r.pct, r.note, r.students || 0,
+    r.cancel ? 'CANCEL' : '', r.check ? 'TRUE' : 'FALSE'
+  ]);
   return [head, ...out];
 }
 
