@@ -88,7 +88,8 @@ const ACTIONS_ = {
   save: b => saveShifts(b),
   remove: b => removeShifts(b),
   getConfig: () => getConfig(),
-  saveConfig: b => saveConfig(b)
+  saveConfig: b => saveConfig(b),
+  logVisit: b => logVisit(b)
 };
 
 function doPost(e) {

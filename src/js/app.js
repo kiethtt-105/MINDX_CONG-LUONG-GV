@@ -12,10 +12,7 @@ const FIELDS = [
   ['ngayVao', 'Ngày vào', 'date'],
   ['maHr', 'Mã HR']
 ];
-const PAY = {
-  FIXED: { base: 80000, perStudent: 30000, cap: 300000, cancel: 50000 },
-  MAKEUP: { moreThan: 3, fullPct: 100, partialPct: 75 }
-};
+const PAY = CONFIG.PAY;
 const SEED_FROM = '2000-01-01';
 const SAL_IDLE_MS = 2 * 60 * 1000;
 const DOW_PILLS = [[1, 'T2'], [2, 'T3'], [3, 'T4'], [4, 'T5'], [5, 'T6'], [6, 'T7'], [0, 'CN']];
@@ -814,23 +811,38 @@ function lastBu() {
   return BUS.some(b => b.bu === v) ? v : (BUS[0]?.bu || '');
 }
 
+const nBu = x => String(x || '').normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim();
+const reEsc = x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/* Cơ sở lấy từ sheet RANK_LUONG (cột header "BU" + tên) và các ca đã có.
+   Khớp: nguyên dòng -> mã đứng riêng trong dòng (vd "01TK - Tân Kỳ") -> tên cơ sở */
+function matchBu(text) {
+  const t = nBu(text);
+  if (!t) return '';
+  const all = [...BUS.map(b => ({ code: b.bu, name: b.name })), ...rows.filter(r => r.bu).map(r => ({ code: r.bu, name: '' }))];
+  const exact = all.find(b => nBu(b.code) === t || (b.name && nBu(b.name) === t));
+  if (exact) return exact.code;
+  const hits = all.filter(b => b.code && (new RegExp('(^|[^\\p{L}\\d])' + reEsc(nBu(b.code)) + '($|[^\\p{L}\\d])', 'u').test(t) || (b.name && t.includes(nBu(b.name)))));
+  hits.sort((x, y) => y.code.length - x.code.length);
+  return hits[0] ? hits[0].code : '';
+}
+
 function parseMail(raw) {
   const t = String(raw || '').normalize('NFC');
   const field = name => {
     const m = t.match(new RegExp('(?:^|\\n)[ \\t]*' + name + '[ \\t]*:[ \\t]*([^\\r\\n]*)', 'i'));
     return m ? m[1].trim() : '';
   };
-  const when = field('Thời gian');
+  const when = field(CONFIG.MAIL.labels.time);
   const d = when.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
   const h = when.match(/từ\s*(\d{1,2})(?::(\d{1,2}))?\s*đến\s*(\d{1,2})(?::(\d{1,2}))?/i);
   const hm = (a, b) => pad(a) + ':' + pad(b || 0);
-  const link = (field('Links?').match(/https?:\/\/\S+/) || t.match(/https?:\/\/lms\.mindx\.edu\.vn\S*/i) || [''])[0];
+  const link = (field(CONFIG.MAIL.labels.link).match(/https?:\/\/\S+/) || t.match(/https?:\/\/lms\.mindx\.edu\.vn\S*/i) || [''])[0];
   return {
-    bu: field('Địa điểm'),
+    bu: field(CONFIG.MAIL.labels.bu),
     date: d ? d[3] + '-' + pad(d[2]) + '-' + pad(d[1]) : '',
     start: h ? hm(h[1], h[2]) : '',
     end: h ? hm(h[3], h[4]) : '',
-    type: field('Loại').split(/\s+/)[0],
+    type: field(CONFIG.MAIL.labels.type).split(/\s+/)[0],
     link
   };
 }
@@ -855,11 +867,11 @@ function applyMail() {
     got.push(p.start + '–' + p.end);
   }
   if (p.bu) {
-    const known = [...BUS.map(b => b.bu), ...rows.map(r => r.bu)].find(b => b && b.toLowerCase() === p.bu.toLowerCase());
+    const known = matchBu(p.bu);
     if (known) {
       cmbBu.setValue(known);
       got.push(known);
-    } else miss.push('cơ sở ' + p.bu);
+    } else miss.push('cơ sở "' + p.bu + '" (kiểm tra cột BU ở sheet RANK_LUONG, rồi tải lại Rank/Cơ sở)');
   }
   if (p.type) {
     const t = TYPES.find(x => x.toLowerCase() === p.type.toLowerCase());
@@ -1167,9 +1179,11 @@ function showLogin(errorMsg = '') {
   $('loginScreen').hidden = false;
   $('app').hidden = true;
   $('pinInput').value = '';
+  $('codeInput').value = localStorage.getItem('gv_code') || '';
+  $('loginError').style.color = '';
   $('loginError').hidden = !errorMsg;
   $('loginError').textContent = errorMsg || '';
-  setTimeout(() => $('pinInput').focus(), 80);
+  setTimeout(() => ($('codeInput').value ? $('pinInput') : $('codeInput')).focus(), 80);
 }
 
 function hideLogin() {
@@ -1197,16 +1211,25 @@ function toggleSal() {
 
 on('btnLogin', 'click', async () => {
   const pin = $('pinInput').value.trim();
-  if (!pin) {
+  const code = $('codeInput').value.trim();
+  if (!code) {
     $('loginError').hidden = false;
-    $('loginError').textContent = 'Vui lòng nhập mã PIN';
+    $('loginError').style.color = '';
+    $('loginError').textContent = 'Vui lòng nhập mã giáo viên';
     return;
   }
+  try { localStorage.setItem('gv_code', code); } catch {}
   $('btnLogin').disabled = true;
   $('btnLogin').textContent = 'Đang kiểm tra...';
   $('loginError').hidden = true;
   try {
-    await Api.login(pin);
+    const r = await Api.login(pin, code);
+    if (r.role === 'guest') {
+      $('loginError').hidden = false;
+      $('loginError').style.color = 'var(--ok)';
+      $('loginError').textContent = 'Xin chào ' + code + '! Mã của bạn đã được ghi nhận. Dữ liệu công & lương là riêng tư nên cần PIN của chủ web để xem.';
+      return;
+    }
     hideLogin();
     loadAll();
   } catch (err) {
@@ -1216,6 +1239,7 @@ on('btnLogin', 'click', async () => {
     $('btnLogin').textContent = 'Đăng nhập';
   }
 });
+on('codeInput', 'keydown', e => { if (e.key === 'Enter') $('btnLogin').click(); });
 on('pinInput', 'keydown', e => { if (e.key === 'Enter') $('btnLogin').click(); });
 
 on('salBtn', 'click', toggleSal);
@@ -1486,7 +1510,7 @@ const THEME_KEY = 'gv_theme';
 const THEME_ICONS = {"auto": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 3a9 9 0 0 1 0 18z\" fill=\"currentColor\"/></svg>", "light": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4\"/></svg>", "dark": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z\"/></svg>"};
 const THEME_NAMES = { auto: 'Tự động', light: 'Sáng', dark: 'Tối' };
 const THEME_COLOR = { light: '#0f766e', dark: '#0d1117' };
-let theme = ['light', 'dark'].includes(localStorage.getItem(THEME_KEY)) ? localStorage.getItem(THEME_KEY) : 'auto';
+let theme = ['light', 'dark', 'auto'].includes(localStorage.getItem(THEME_KEY)) ? localStorage.getItem(THEME_KEY) : 'dark';
 function applyTheme() {
   const root = document.documentElement;
   if (theme === 'auto') root.removeAttribute('data-theme');
@@ -1502,8 +1526,7 @@ function applyTheme() {
 on('btnTheme', 'click', () => {
   theme = { auto: 'light', light: 'dark', dark: 'auto' }[theme];
   try {
-    if (theme === 'auto') localStorage.removeItem(THEME_KEY);
-    else localStorage.setItem(THEME_KEY, theme);
+    localStorage.setItem(THEME_KEY, theme);
   } catch {}
   applyTheme();
   toast('Giao diện: ' + THEME_NAMES[theme]);

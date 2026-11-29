@@ -238,4 +238,4 @@ function cleanConfig(c) {
   return out;
 }
 
-module.exports = { HttpError, getEnv, session, limiter, route, readBody, gas, parseYear, cleanRows, cleanIds, cleanConfig };
+module.exports = { str, HttpError, getEnv, session, limiter, route, readBody, gas, parseYear, cleanRows, cleanIds, cleanConfig };

@@ -296,3 +296,18 @@ function saveConfig(b) {
     return true;
   });
 }
+
+/* ═════════ NHẬT KÝ TRUY CẬP (sheet LUOT_TRUY_CAP) ═════════ */
+function logVisit(b) {
+  const safe = (v, n) => { const t = String(v == null ? '' : v).slice(0, n); return /^[=+\-@]/.test(t) ? "'" + t : t; };
+  return locked_(() => {
+    let s = ss_().getSheetByName('LUOT_TRUY_CAP');
+    if (!s) {
+      s = ss_().insertSheet('LUOT_TRUY_CAP');
+      s.getRange(1, 1, 1, 5).setValues([['THỜI GIAN', 'MÃ GIÁO VIÊN', 'KẾT QUẢ', 'NƠI TRUY CẬP', 'THIẾT BỊ']]).setFontWeight('bold');
+      s.setFrozenRows(1);
+    }
+    s.appendRow([new Date(), safe(b.code, 40), safe(b.role, 20), safe(b.geo, 60), safe(b.ua, 120)]);
+    return true;
+  });
+}

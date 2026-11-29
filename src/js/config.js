@@ -1,0 +1,26 @@
+/* ═════ CÀI ĐẶT TẬP TRUNG — sửa ở đây, không cần đụng app.js ═════ */
+const CONFIG = {
+  BRAND: { name: 'Sổ công', author: 'Tuấn Kiệt' },
+  PAY: {
+    FIXED: { base: 80000, perStudent: 30000, cap: 300000, cancel: 50000 },
+    MAKEUP: { moreThan: 3, fullPct: 100, partialPct: 75 }
+  },
+  /* Tin nhắn / mail ca trực: tên nhãn đứng trước dấu ":" */
+  MAIL: {
+    labels: { bu: 'Địa điểm', time: 'Thời gian', type: 'Loại', link: 'Links?' }
+  },
+  /* Đối soát bảng công HR: tên cột (không phân biệt hoa thường, chứa là khớp) */
+  RECON: {
+    aliases: {
+      date: ['ngày', 'date'],
+      start: ['giờ bắt đầu', 'bắt đầu', 'start'],
+      end: ['giờ kết thúc', 'kết thúc', 'end'],
+      time: ['time', 'giờ', 'thời gian', 'ca'],
+      bu: ['cơ sở', 'bu', 'địa điểm'],
+      type: ['loại trực', 'loại', 'type'],
+      salary: ['salary', 'lương', 'thành tiền', 'số tiền']
+    },
+    timeToleranceMin: 0,   // lệch giờ bắt đầu tối đa (phút) vẫn coi là cùng ca
+    salaryTolerance: 0     // lệch lương tối đa (đ) vẫn coi là khớp
+  }
+};
