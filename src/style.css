@@ -532,3 +532,22 @@ dialog{border-radius:20px;box-shadow:var(--pop-sh)}
   .bnav button{justify-content:flex-start;text-align:left;min-height:46px;flex:none}
   .app{margin-left:240px;max-width:none}
 }
+
+/* ═════ Gọn điều hướng + Ca tiếp theo ═════ */
+.data td,.stat strong,.next,.yc-plot{font-variant-numeric:tabular-nums}
+.bnav .desk-only{display:none}
+.next{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-left:5px solid var(--pri);border-radius:var(--r);padding:16px 20px;margin-bottom:14px;box-shadow:var(--sh)}
+.nx-main{display:grid;gap:2px}
+.nx-tag{font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--pri)}
+.nx-time{font-size:28px;line-height:1.2;letter-spacing:-.01em}
+.nx-empty{font-size:18px}
+.nx-meta{color:var(--mut)}
+.nx-side{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.nx-left{background:var(--tint);color:var(--pri2);font-weight:600;border-radius:99px;padding:4px 14px}
+.nx-sal{font-weight:600}
+.delta{display:block;font-size:12px;color:var(--mut)}
+.delta[data-d=up]{color:var(--ok)}.delta[data-d=down]{color:var(--bad)}
+@media screen and (min-width:901px){
+  .bnav .desk-only{display:flex}
+  #scopeSeg,#btnRecon,.view-toggle [data-view=cal]{display:none!important}
+}

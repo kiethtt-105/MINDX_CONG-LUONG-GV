@@ -84,7 +84,8 @@
     $('rcBody').innerHTML = tab === 'hist' ? histView() : reconView();
   }
 
-  btn.onclick = () => { ym = ym || month; render(); dlg.showModal(); };
+  window.openRecon = t => { if (t) tab = t; ym = ym || month; render(); if (!dlg.open) dlg.showModal(); };
+  btn.onclick = () => openRecon();
   $('rcX').onclick = () => dlg.close();
   $('rcSal').onclick = () => { toggleSal(); render(); };
   $('rcTabs').onclick = e => { const b = e.target.closest('[data-t]'); if (b) { tab = b.dataset.t; render(); } };
