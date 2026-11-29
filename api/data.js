@@ -1,9 +1,6 @@
-const { route, readBody } = require('./_lib/http');
-const { HttpError } = require('./_lib/errors');
-const { gas } = require('./_lib/gas');
-const { parseYear, cleanRows, cleanIds, cleanConfig } = require('./_lib/validate');
+const { HttpError, route, readBody, gas, parseYear, cleanRows, cleanIds, cleanConfig } = require('./_lib');
 
-// POST /api/data  { action, ...params }  — MỘT endpoint cho mọi dữ liệu (đăng nhập vẫn ở /api/auth/*)
+// POST /api/data  { action, ...params }  — MỘT endpoint cho mọi dữ liệu (đăng nhập ở /api/auth)
 //   bootstrap   { year }      → { rows, ranks, cfg, bus, shifts }
 //   catalog                   → { ranks, bus, shifts }
 //   list        { year }      → rows của năm

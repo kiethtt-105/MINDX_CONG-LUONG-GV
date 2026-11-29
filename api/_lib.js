@@ -1,0 +1,248 @@
+const crypto = require('crypto');
+
+/* ───────── Lỗi ───────── */
+class HttpError extends Error {
+  constructor(status, code, message) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+const bad = msg => new HttpError(400, 'BAD_REQUEST', msg);
+
+/* ───────── Cấu hình ───────── */
+const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+const maxDays = process.env.SESSION_MAX_DAYS === undefined ? 30 : Number(process.env.SESSION_MAX_DAYS);
+const SESSION_MAX_MS = maxDays > 0 ? maxDays * 24 * 60 * 60 * 1000 : Infinity;
+const COOKIE_NAME = 'gv_session';
+const CFG_KEYS = ['maLms', 'hoTen', 'username', 'emailMindx', 'emailCaNhan', 'chiNhanh', 'khoi', 'viTri', 'ngayVao', 'maHr', 'rank', 'rankHistory'];
+
+function getEnv() {
+  const { GAS_URL, GAS_TOKEN, APP_PIN } = process.env;
+  if (!GAS_URL || !GAS_TOKEN || !APP_PIN) {
+    throw new HttpError(500, 'MISSING_ENV', 'Thiếu biến môi trường (GAS_URL, GAS_TOKEN, APP_PIN)');
+  }
+  return { GAS_URL, GAS_TOKEN, APP_PIN };
+}
+
+function getSecret() {
+  const { GAS_TOKEN, APP_PIN } = getEnv();
+  return (process.env.SESSION_SECRET || GAS_TOKEN) + '|' + APP_PIN;
+}
+
+/* ───────── Phiên đăng nhập (cookie ký HMAC) ───────── */
+const hmac = data => crypto.createHmac('sha256', getSecret()).update(data).digest('base64url');
+
+function sign(payload) {
+  const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  return body + '.' + hmac(body);
+}
+
+function verify(token) {
+  if (!token || typeof token !== 'string') return null;
+  const [body, sig] = token.split('.');
+  if (!body || !sig) return null;
+  const a = Buffer.from(sig);
+  const b = Buffer.from(hmac(body));
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  let p;
+  try {
+    p = JSON.parse(Buffer.from(body, 'base64url').toString());
+  } catch {
+    return null;
+  }
+  if (!p || !p.iat || !p.exp) return null;
+  const now = Date.now();
+  if (p.exp <= now || p.iat + SESSION_MAX_MS <= now) return null;
+  return p;
+}
+
+function readCookie(req) {
+  const raw = req.headers.cookie || '';
+  for (const part of raw.split(';')) {
+    const i = part.indexOf('=');
+    if (i > 0 && part.slice(0, i).trim() === COOKIE_NAME) return part.slice(i + 1).trim();
+  }
+  return '';
+}
+
+function writeCookie(req, res, token, maxAgeSec) {
+  const parts = [`${COOKIE_NAME}=${token}`, 'Path=/', 'HttpOnly', 'SameSite=Strict', `Max-Age=${maxAgeSec}`];
+  const https = String(req.headers['x-forwarded-proto'] || '').split(',')[0] === 'https';
+  if (https || process.env.NODE_ENV === 'production') parts.push('Secure');
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+
+function issue(req, res, iat) {
+  const now = Date.now();
+  const s = { iat, exp: Math.min(now + SESSION_TTL_MS, iat + SESSION_MAX_MS) };
+  writeCookie(req, res, sign(s), Math.max(1, Math.floor((s.exp - now) / 1000)));
+  return s;
+}
+
+const session = {
+  start: (req, res) => issue(req, res, Date.now()),
+  require(req, res) {
+    const p = verify(readCookie(req));
+    if (!p) throw new HttpError(401, 'SESSION_EXPIRED', 'Phiên đăng nhập đã hết hạn');
+    return issue(req, res, p.iat);
+  },
+  end: (req, res) => writeCookie(req, res, '', 0)
+};
+
+/* ───────── Giới hạn đăng nhập sai ───────── */
+const MAX_FAILS = 5;
+const WINDOW_MS = 15 * 60 * 1000;
+const hits = new Map();
+const keyOf = req => String(req.headers['x-forwarded-for'] || (req.socket && req.socket.remoteAddress) || 'unknown').split(',')[0].trim();
+
+const limiter = {
+  check(req) {
+    const h = hits.get(keyOf(req));
+    if (h && h.n >= MAX_FAILS && Date.now() - h.first < WINDOW_MS) {
+      const mins = Math.ceil((WINDOW_MS - (Date.now() - h.first)) / 60000);
+      throw new HttpError(429, 'TOO_MANY_ATTEMPTS', `Nhập sai quá nhiều lần, thử lại sau ${mins} phút`);
+    }
+  },
+  fail(req) {
+    const k = keyOf(req);
+    const now = Date.now();
+    const h = hits.get(k);
+    if (!h || now - h.first >= WINDOW_MS) hits.set(k, { n: 1, first: now });
+    else h.n++;
+    if (hits.size > 500) for (const [kk, v] of hits) if (now - v.first >= WINDOW_MS) hits.delete(kk);
+  },
+  reset: req => hits.delete(keyOf(req))
+};
+
+/* ───────── HTTP: đọc body + bọc route ───────── */
+function readBody(req) {
+  const b = req.body;
+  if (!b) return {};
+  if (typeof b === 'string') {
+    try {
+      return JSON.parse(b);
+    } catch {
+      throw new HttpError(400, 'BAD_JSON', 'JSON không hợp lệ');
+    }
+  }
+  return b;
+}
+
+function route(methods, handler, opts = {}) {
+  const needAuth = opts.auth !== false;
+  return async (req, res) => {
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      if (!methods.includes(req.method)) {
+        res.setHeader('Allow', methods.join(', '));
+        throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'Phương thức không được hỗ trợ');
+      }
+      if (needAuth) req.session = session.require(req, res);
+      const data = await handler(req, res);
+      res.status(200).json({ ok: true, data });
+    } catch (e) {
+      const status = e.status || 500;
+      if (status >= 500) console.error(e);
+      res.status(status).json({
+        ok: false,
+        code: e.code || 'INTERNAL',
+        error: e.status ? e.message : 'Lỗi máy chủ'
+      });
+    }
+  };
+}
+
+/* ───────── Gọi Apps Script ───────── */
+async function gas(action, payload = {}) {
+  const { GAS_URL, GAS_TOKEN } = getEnv();
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 25000);
+  let text;
+  try {
+    const r = await fetch(GAS_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ ...payload, action, token: GAS_TOKEN }),
+      redirect: 'follow',
+      signal: ctrl.signal
+    });
+    text = await r.text();
+  } catch (e) {
+    throw new HttpError(502, 'GAS_UNREACHABLE', e.name === 'AbortError' ? 'Apps Script phản hồi quá chậm' : 'Không gọi được Apps Script');
+  } finally {
+    clearTimeout(timer);
+  }
+
+  let json;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    throw new HttpError(502, 'GAS_BAD_RESPONSE', 'Apps Script trả về dữ liệu không hợp lệ (kiểm tra lại deploy / quyền truy cập)');
+  }
+  if (!json.ok) throw new HttpError(502, 'GAS_ERROR', json.error || 'Lỗi Apps Script');
+  return json.data;
+}
+
+/* ───────── Kiểm tra dữ liệu vào ───────── */
+const str = (v, max = 300) => String(v == null ? '' : v).trim().slice(0, max);
+const num = v => (Number.isFinite(Number(v)) ? Number(v) : 0);
+const HHMM = /^\d{2}:\d{2}$/;
+const MAX_BATCH = 200;
+const CFG_MAX = { rankHistory: 4000 };
+
+function parseYear(v) {
+  const y = String(v || '').trim();
+  return /^\d{4}$/.test(y) ? y : '';
+}
+
+function cleanRow(r) {
+  if (!r || typeof r !== 'object') throw bad('Thiếu dữ liệu ca');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(str(r.date))) throw bad('Ngày không hợp lệ');
+  if (!str(r.type)) throw bad('Thiếu loại trực');
+  const start = str(r.start, 5);
+  const end = str(r.end, 5);
+  const cancel = r.type === 'FIXED' && (r.cancel === true || String(r.cancel).toLowerCase() === 'true');
+  return {
+    id: str(r.id, 40),
+    date: str(r.date),
+    type: str(r.type, 40),
+    bu: str(r.bu, 40),
+    shift: str(r.shift, 60),
+    start: HHMM.test(start) ? start : '',
+    end: HHMM.test(end) ? end : '',
+    salary: Math.max(0, num(r.salary)),
+    link: str(r.link, 500),
+    pct: r.pct === '' || r.pct == null ? '' : num(r.pct),
+    note: str(r.note, 1000),
+    students: cancel ? 0 : Math.min(50, Math.max(0, Math.floor(num(r.students)))),
+    cancel,
+    check: r.check === true
+  };
+}
+
+const asList = (v, what) => {
+  if (!Array.isArray(v) || !v.length) throw bad('Thiếu ' + what);
+  if (v.length > MAX_BATCH) throw bad(`Tối đa ${MAX_BATCH} ca mỗi lần`);
+  return v;
+};
+
+const cleanRows = v => asList(v, 'dữ liệu ca').map(cleanRow);
+
+const cleanIds = v => {
+  const ids = [...new Set(asList(v, 'id ca').map(x => str(x, 40)).filter(Boolean))];
+  if (!ids.length) throw bad('Thiếu id ca');
+  return ids;
+};
+
+function cleanConfig(c) {
+  if (!c || typeof c !== 'object' || Array.isArray(c)) throw bad('Thiếu dữ liệu hồ sơ');
+  const out = {};
+  CFG_KEYS.forEach(k => {
+    if (k in c) out[k] = str(c[k], CFG_MAX[k] || 200);
+  });
+  return out;
+}
+
+module.exports = { HttpError, getEnv, session, limiter, route, readBody, gas, parseYear, cleanRows, cleanIds, cleanConfig };

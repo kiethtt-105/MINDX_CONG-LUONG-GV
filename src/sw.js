@@ -1,5 +1,5 @@
-const C = 'gv-shell-v3';
-const FILES = ['/', '/index.html', '/style.css', '/ui.js', '/app.js', '/api-client.js', '/logo.svg', '/manifest.json', '/icons/icon-192.png', '/icons/icon-512.png'];
+const C = 'gv-shell-v4';
+const FILES = ['/', '/index.html', '/style.css', '/js/ui.js', '/js/app.js', '/js/api-client.js', '/img/logo.svg', '/manifest.json', '/img/icons/icon-192.png', '/img/icons/icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(C).then(c => Promise.all(FILES.map(f => c.add(f).catch(() => {})))));
   self.skipWaiting();
