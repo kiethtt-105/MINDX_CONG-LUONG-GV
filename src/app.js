@@ -1,4 +1,3 @@
-/* ═══════════════ API CLIENT ═══════════════ */
 const Api = (() => {
   class ApiError extends Error {
     constructor(message, code, status) {
@@ -56,7 +55,6 @@ const Api = (() => {
   };
 })();
 
-/* ═══════════════ UI HELPERS ═══════════════ */
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const pad = n => String(n).padStart(2, '0');
@@ -472,8 +470,6 @@ function Pick(el, { mode = 'date', placeholder = '', clearable = false, onChange
   return P;
 }
 
-/* ═══════════════ CONFIG ═══════════════ */
-/* ═════ CÀI ĐẶT TẬP TRUNG */
 const CONFIG = {
   TYPE_HUES: { FIXED: 245, MAKEUP: 28 },
   HUE_POOL: [160, 330, 190, 48, 280, 8, 215, 100],
@@ -501,7 +497,6 @@ const CONFIG = {
   }
 };
 
-/* ═══════════════ APP ═══════════════ */
 const APP_NAME = CONFIG.BRAND.name;
 const TAB_KEY = 'gv_tab';
 const CODE_KEY = 'maLms';
@@ -525,7 +520,6 @@ const MAX_REPEAT = 120;
 const MAX_STUDENTS = 30;
 const CLASS_TYPES = ['TA', 'LEC', 'MAKEUP'];
 const needClass = t => CLASS_TYPES.includes(String(t || '').trim().toUpperCase());
-/* Thông tin bắt buộc khi tạo/sửa ca: [nhãn, id phần tử để tô đỏ] */
 function missingOf(r) {
   const m = [];
   if (!r.type) m.push(['Loại trực', 'fType']);
@@ -547,11 +541,11 @@ function markInvalid(m) {
 const CACHE_KEY = 'gv_cache_v4';
 const QUEUE_KEY = 'gv_queue_v1';
 const VIEWS = ['table', 'cards'];
-const PAGE_TITLES = { work: 'Bảng công', cal: 'Lịch tháng', up: 'Dự kiến', year: 'Tổng kết năm', hist: 'Lịch sử ca', recon: 'Đối soát HR', profile: 'Hồ sơ', settings: 'Cài đặt' };
+const PAGE_TITLES = { work: 'Bảng công', cal: 'Lịch tháng', up: 'Dự kiến', year: 'Tổng kết năm', hist: 'Lịch sử ca', recon: 'Đối soát HR', profile: 'Hồ sơ' };
 const PERIOD_PAGES = ['work', 'cal', 'year'];
 const pageRenderers = {};
 const KEY_DEFS = [
-  ['Chung', [['add', 'Thêm ca', 'n'], ['today', 'Về hiện tại', 't'], ['prev', 'Tháng / năm trước', 'ArrowLeft'], ['next', 'Tháng / năm sau', 'ArrowRight'], ['month', 'Bảng công', '1'], ['cal', 'Lịch tháng', '2'], ['up', 'Dự kiến', '3'], ['year', 'Tổng kết năm', '4'], ['view', 'Đổi Bảng / Thẻ', 'v'], ['sal', 'Xem / ẩn lương', 's'], ['find', 'Tìm kiếm', 'f'], ['print', 'In / lưu PDF', 'e'], ['refresh', 'Làm mới', 'r'], ['profile', 'Hồ sơ', 'p'], ['help', 'Cài đặt & phím tắt', '?']]],
+  ['Chung', [['add', 'Thêm ca', 'n'], ['today', 'Về hiện tại', 't'], ['prev', 'Tháng / năm trước', 'ArrowLeft'], ['next', 'Tháng / năm sau', 'ArrowRight'], ['month', 'Bảng công', '1'], ['cal', 'Lịch tháng', '2'], ['up', 'Dự kiến', '3'], ['year', 'Tổng kết năm', '4'], ['view', 'Đổi Bảng / Thẻ', 'v'], ['sal', 'Xem / ẩn lương', 's'], ['find', 'Tìm kiếm', 'f'], ['print', 'In / lưu PDF', 'e'], ['refresh', 'Làm mới', 'r'], ['profile', 'Hồ sơ', 'p'], ['help', 'Phím tắt', '?']]],
   ['Ca đã chọn', [['all', 'Chọn tất cả', 'a'], ['check', 'Check / bỏ check', 'c'], ['dup', 'Nhân đôi', 'd'], ['del', 'Xóa', 'Delete']]]
 ];
 const KEYMAP_KEY = 'gv_keymap';
@@ -1228,7 +1222,6 @@ function syncShifts() {
   cmbShift.setOptions([...(shifts || []).map(s => ({ value: s.shift, label: s.shift, sub: s.time && s.time !== s.shift ? s.time : '' }))]);
 }
 
-/* Giờ bắt đầu/kết thúc KHÔNG nhập riêng nữa: lấy hoàn toàn từ Shift đã chọn */
 function showShiftTime() {
   const s = pkStart.getValue(), e = pkEnd.getValue(), box = $('shiftTime');
   box.hidden = !cmbShift.getValue();
@@ -1855,7 +1848,14 @@ function renderKeys() {
   $('keysBody').innerHTML = KEY_DEFS.map(([t, l]) => `<div class="keys-grp"><h4>${t}</h4>${l.map(([id, d]) => `<div class="keys-row"><span>${d}</span><button type="button" class="keys-edit${keyCapture === id ? ' cap' : ''}" data-a="${id}">${keyCapture === id ? 'Nhấn phím…' : `<kbd>${esc(keyLabel(keymap[id]))}</kbd>`}</button></div>`).join('')}</div>`).join('')
     + '<div class="keys-grp"><h4>Cố định</h4><div class="keys-row"><span>Bỏ chọn / đóng</span><span class="keys-k"><kbd>Esc</kbd></span></div><div class="keys-row"><span>Lưu ca</span><span class="keys-k"><kbd>Ctrl</kbd><kbd>Enter</kbd></span></div></div>';
 }
-renderKeys();
+const openKeys = () => {
+  keyCapture = '';
+  renderKeys();
+  $('keysDlg').showModal();
+};
+on('btnKeys', 'click', openKeys);
+on('keysClose', 'click', () => $('keysDlg').close());
+$('keysDlg').addEventListener('close', () => { keyCapture = ''; });
 $('keysBody').onclick = e => {
   const b = e.target.closest('[data-a]');
   if (!b) return;
@@ -1875,14 +1875,12 @@ document.addEventListener('keydown', e => {
   keyCapture = '';
   try { localStorage.setItem(KEYMAP_KEY, JSON.stringify(keymap)); } catch {}
   renderKeys();
-  toast(other ? 'Đã đổi phím (hoán đổi với phím trùng)' : 'Đã đổi phím tắt');
 }, true);
 on('keysReset', 'click', () => {
   keymap = keyDefaults();
   keyCapture = '';
   try { localStorage.removeItem(KEYMAP_KEY); } catch {}
   renderKeys();
-  toast('Đã khôi phục phím tắt mặc định');
 });
 
 $('quickChips').onclick = e => {
@@ -2014,8 +2012,6 @@ function applyTheme() {
     const mq = m.getAttribute('media') || '';
     m.setAttribute('content', theme === 'auto' ? (mq.includes('dark') ? THEME_COLOR.dark : THEME_COLOR.light) : dark ? THEME_COLOR.dark : THEME_COLOR.light);
   });
-  $('btnTheme').innerHTML = THEME_ICONS[theme];
-  $('btnTheme').title = 'Giao diện: ' + THEME_NAMES[theme] + ' (bấm để đổi)';
   document.querySelectorAll('[data-theme-set]').forEach(b => b.classList.toggle('on', b.dataset.themeSet === theme));
 }
 function setTheme(t) {
@@ -2023,17 +2019,14 @@ function setTheme(t) {
   try { localStorage.setItem(THEME_KEY, theme); } catch {}
   applyTheme();
 }
-on('btnTheme', 'click', () => {
-  setTheme({ auto: 'light', light: 'dark', dark: 'auto' }[theme]);
-  toast('Giao diện: ' + THEME_NAMES[theme]);
-});
+$('themeSeg').innerHTML = Object.keys(THEME_ICONS).map(k => `<button type="button" data-theme-set="${k}" title="${THEME_NAMES[k]}" aria-label="${THEME_NAMES[k]}">${THEME_ICONS[k]}</button>`).join('');
 $('themeSeg').onclick = e => {
   const b = e.target.closest('[data-theme-set]');
   if (b) setTheme(b.dataset.themeSet);
 };
 applyTheme();
 
-const MORE_PAGES = ['hist', 'recon', 'profile', 'settings'];
+const MORE_PAGES = ['hist', 'recon', 'profile'];
 function renderNav() {
   document.querySelectorAll('#bnav [data-nav], #moreMenu [data-nav]').forEach(b => {
     const isOn = b.dataset.nav === page;
@@ -2097,7 +2090,7 @@ function swipeFx(n) {
   }, { passive: true });
 })();
 
-['dlg', 'dupDlg'].forEach(id => {
+['dlg', 'dupDlg', 'keysDlg'].forEach(id => {
   $(id).addEventListener('mousedown', e => { if (e.target === $(id)) $(id).close(); });
 });
 document.querySelectorAll('dialog').forEach(d => d.addEventListener('close', closeFloats));
@@ -2134,7 +2127,7 @@ document.addEventListener('keydown', e => {
     print: () => window.print(),
     refresh: () => $('refresh').click(),
     profile: () => setPage('profile'),
-    help: () => setPage('settings'),
+    help: openKeys,
     all: () => {
       visibleList().forEach(r => sel.add(r.id));
       renderAll();
@@ -2196,7 +2189,6 @@ window.addEventListener('load', async () => {
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 
-/* ═══════════════ ĐỐI SOÁT / LỊCH SỬ ═══════════════ */
 (() => {
   const C = CONFIG.RECON;
   const norm = s => String(s ?? '').normalize('NFC').trim().toLowerCase();
@@ -2305,7 +2297,6 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').cat
   };
 })();
 
-/* ═══════════════ EXTRAS ═══════════════ */
 (() => {
   const { name, author } = CONFIG.BRAND;
   const by = '<p class="brand-by">Design by <b>' + esc(author) + '</b></p>';
@@ -2484,19 +2475,13 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').cat
   };
 })();
 
-/* ═══════════════ FX (ÂM THANH, HIỆU ỨNG) ═══════════════ */
 (() => {
   const B = CONFIG.BRAND;
 
   const credit = '© ' + B.year + ' <b>' + esc(B.full || B.name) + '</b> · Design by <b>' + esc(B.author) + '</b> · v' + esc(B.version);
   const foot = $('appCredit');
   if (foot) foot.innerHTML = credit;
-  const about = $('aboutLine');
-  if (about) about.innerHTML = esc(B.tagline) + '<br>Thiết kế &amp; phát triển bởi <b>' + esc(B.author) + '</b><br>© ' + B.year + ' — phiên bản ' + esc(B.version) + '. Mọi quyền được bảo lưu.';
-  const aName = $('aboutName');
-  if (aName) aName.textContent = (B.full || B.name) + ' (' + B.name + ')';
 
-  /* ÂM THANH GÁN CỨNG (không có tùy chọn trên giao diện): kiểu "Chuông", âm lượng 65% */
   const MASTER = 0.65 * 0.5;
   const SOUND = {
     tap: [[1320, 0.1, 'sine', 0.9], [1980, 0.08, 'sine', 0.35]],

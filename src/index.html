@@ -13,7 +13,6 @@
   <meta name="theme-color" content="#0f1420" media="(prefers-color-scheme: dark)" />
   <meta name="color-scheme" content="light dark" />
   <script>try{var t=localStorage.getItem('gv_theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
-  <!-- Tên khi cài lên màn hình chính vẫn là BCC; trong web hiển thị "Bảng Công Giáo Viên" -->
   <meta name="apple-mobile-web-app-title" content="BCC" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="application-name" content="BCC" />
@@ -52,7 +51,6 @@
   </div>
 
   <div class="app" id="app" hidden>
-    <!-- Thanh bên (máy tính) / thanh dưới (điện thoại) -->
     <nav class="bnav" id="bnav" aria-label="Điều hướng">
       <div class="nav-brand">
         <img src="img/logo.svg" alt="" class="logo-img" />
@@ -67,8 +65,7 @@
         <button type="button" class="sec" data-nav="hist"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Lịch sử ca</span></button>
         <button type="button" class="sec" data-nav="recon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l4 4 10-10"/><rect x="3" y="3" width="18" height="18" rx="4"/></svg><span>Đối soát HR</span></button>
         <button type="button" class="sec m-only" data-nav="profile"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg><span>Hồ sơ</span></button>
-        <button type="button" class="sec" data-nav="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Cài đặt</span></button>
-        <button type="button" class="more-btn" id="navMore" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/></svg><span>Khác</span></button>
+                <button type="button" class="more-btn" id="navMore" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/></svg><span>Khác</span></button>
       </div>
       <div class="nav-user">
         <button type="button" class="user-chip" id="btnProfile" aria-label="Mở hồ sơ" title="Hồ sơ (P)">
@@ -85,14 +82,14 @@
         <div class="top-title"><h1 id="pageTitle">Bảng công</h1><p id="pageSub"></p></div>
         <div class="top-actions">
           <span class="sync" id="sync" data-s="ok" title="Đã đồng bộ"></span>
-          <button class="btn-icon" id="btnTheme" type="button" title="Giao diện" aria-label="Giao diện"></button>
+          <div class="seg theme-seg" id="themeSeg"></div>
+          <button class="btn-icon" id="btnKeys" type="button" title="Phím tắt (?)" aria-label="Phím tắt"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="3"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg></button>
           <button class="btn-icon" id="refresh" title="Làm mới (R)" aria-label="Làm mới"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button>
           <button class="btn primary" id="add" title="Thêm ca (N)">+ Thêm ca</button>
         </div>
       </header>
 
       <main class="main" id="main">
-        <!-- Chọn kỳ: tháng (Bảng công / Lịch) hoặc năm (Tổng kết) -->
         <div class="bar" data-pg="work cal year">
           <div class="ctl" id="monthCtl"><button class="btn-icon" id="mPrev" aria-label="Tháng trước">‹</button><div id="mPick"></div><button class="btn-icon" id="mNext" aria-label="Tháng sau">›</button><button class="btn-sm" id="mToday" type="button" title="Về tháng hiện tại (T)">Hôm nay</button></div>
           <div class="ctl" id="yearCtl" hidden><button class="btn-icon" id="yPrev" aria-label="Năm trước">‹</button><strong id="yLbl"></strong><button class="btn-icon" id="yNext" aria-label="Năm sau">›</button><button class="btn-sm" id="yToday" type="button">Năm nay</button></div>
@@ -107,7 +104,6 @@
           <div class="stat"><span class="label">Tổng lương</span><div class="stat-val"><strong id="sSal" class="salv">••••••</strong><button class="btn-eye" id="salBtn" type="button" aria-pressed="false" aria-label="Xem lương" title="Xem lương (S)"><svg class="i-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><svg class="i-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M10.6 6.1A9.8 9.8 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.2M6.6 6.7C3.9 8.4 2 12 2 12s3.5 7 10 7c1.6 0 3-.4 4.3-1M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg></button></div></div>
         </div>
 
-        <!-- Trang: Bảng công -->
         <section class="page" id="pgWork" data-pg="work">
           <div class="tools">
             <div class="seg view-toggle"><button type="button" data-view="table" title="Bảng" aria-label="Bảng"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 10h18M3 15h18M10 10v10"/></svg><span>Bảng</span></button><button type="button" data-view="cards" title="Thẻ" aria-label="Thẻ"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/></svg><span>Thẻ</span></button></div>
@@ -121,30 +117,25 @@
           <div class="empty" id="tEmpty" hidden></div>
         </section>
 
-        <!-- Trang: Lịch tháng -->
         <section class="page" id="pgCal" data-pg="cal">
           <div class="cal" id="calBox" hidden></div>
         </section>
 
-        <!-- Trang: Dự kiến (lịch các ca sắp tới) -->
         <section class="page" id="pgUp" data-pg="up">
           <div class="page-head"><h2>Các ca sắp tới</h2><span id="upCount"></span></div>
           <div id="upList" class="up-list"></div>
           <div class="empty" id="upEmpty" hidden></div>
         </section>
 
-        <!-- Trang: Tổng kết năm -->
         <section class="page" id="pgYear" data-pg="year">
           <section class="ychart" id="yearBox" aria-label="Biểu đồ theo tháng" hidden><div class="yc-head"><h3 id="ycTitle"></h3><strong id="ycTotal"></strong></div><div class="yc-plot" id="ycPlot"></div><p class="yc-hint" id="ycHint" hidden>Đang ẩn lương nên biểu đồ hiển thị số giờ. Bấm biểu tượng con mắt ở ô "Tổng lương" để xem lương.</p></section>
           <div class="table-wrap" id="yearTable"></div>
           <div class="empty" id="yearEmpty" hidden></div>
         </section>
 
-        <!-- Trang: Lịch sử ca / Đối soát (recon.js) -->
         <section class="page" id="pgHist" data-pg="hist"></section>
         <section class="page" id="pgRecon" data-pg="recon"></section>
 
-        <!-- Trang: Hồ sơ -->
         <section class="page" id="pgProfile" data-pg="profile">
           <div class="two-col">
             <div class="card">
@@ -171,28 +162,6 @@
           </div>
         </section>
 
-        <!-- Trang: Cài đặt (âm thanh, giao diện, phím tắt) -->
-        <section class="page" id="pgSettings" data-pg="settings">
-          <div class="two-col">
-            <div class="stack">
-              <div class="card">
-                <h3>Giao diện</h3>
-                <div class="seg" id="themeSeg"><button type="button" data-theme-set="auto">Tự động</button><button type="button" data-theme-set="light">Sáng</button><button type="button" data-theme-set="dark">Tối</button></div>
-              </div>
-            </div>
-            <div class="stack">
-              <div class="card">
-                <h3>Phím tắt</h3>
-                <div class="keys-body" id="keysBody"></div>
-                <div class="keys-foot"><span class="keys-hint" id="keysHint">Bấm vào phím để đổi, rồi nhấn phím mới. Esc để hủy.</span><button type="button" class="btn-sm" id="keysReset">Khôi phục mặc định</button></div>
-              </div>
-              <div class="card">
-                <h3 id="aboutName">Bảng Công Giáo Viên</h3>
-                <p class="about-line" id="aboutLine"></p>
-              </div>
-            </div>
-          </div>
-        </section>
       </main>
     </div>
   </div>
@@ -278,6 +247,14 @@
         </div>
       </div>
     </form>
+  </dialog>
+
+  <dialog id="keysDlg">
+    <div class="modal">
+      <div class="modal-header"><h2>Phím tắt</h2><button type="button" class="btn-close" id="keysClose" aria-label="Đóng">×</button></div>
+      <div class="modal-body keys-body" id="keysBody"></div>
+      <div class="modal-foot end"><button type="button" class="btn-sm" id="keysReset">Khôi phục mặc định</button></div>
+    </div>
   </dialog>
 
   <dialog id="dupDlg">
