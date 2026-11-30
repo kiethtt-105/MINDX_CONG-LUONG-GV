@@ -174,7 +174,7 @@ function missing_(r) {
   if (!ISO_RE.test(String(r.date || ''))) m.push('Ngày');
   if (!String(r.type || '').trim()) m.push('Loại trực');
   if (!String(r.bu || '').trim()) m.push('Cơ sở');
-  if (!String(r.shift || '').trim()) m.push('Shift');
+  if (!String(r.shift || '').trim() && !(r.start && r.end)) m.push('Shift');
   if (isClassType_(r.type)) {
     if (!String(r.classCode || '').trim()) m.push('Mã lớp');
     if (!(Number(r.students) >= 1)) m.push('Số học viên');
@@ -184,12 +184,12 @@ function missing_(r) {
 
 function saveShifts(b) {
   const rows = Array.isArray(b.rows) ? b.rows : [];
-  if (!rows.length) throw new Error('Thiếu dữ liệu ca');
-  if (rows.length > 200) throw new Error('Tối đa 200 ca mỗi lần');
+  if (!rows.length) throw badReq_('Thiếu dữ liệu ca');
+  if (rows.length > 200) throw badReq_('Tối đa 200 ca mỗi lần');
   rows.forEach(r => {
-    if (!r || typeof r !== 'object') throw new Error('Thiếu dữ liệu ca');
-    if (!ISO_RE.test(String(r.date || ''))) throw new Error('Ngày không hợp lệ');
-    if (!String(r.type || '').trim()) throw new Error('Thiếu loại trực');
+    if (!r || typeof r !== 'object') throw badReq_('Thiếu dữ liệu ca');
+    if (!ISO_RE.test(String(r.date || ''))) throw badReq_('Ngày không hợp lệ');
+    if (!String(r.type || '').trim()) throw badReq_('Thiếu loại trực');
   });
 
   return locked_(() => {
@@ -199,7 +199,7 @@ function saveShifts(b) {
       const id = String(r.id || '').trim();
       if (id && index[id]) return;
       const m = missing_(r);
-      if (m.length) throw new Error('Ca ' + (r.date || '(chưa có ngày)') + ' thiếu: ' + m.join(', '));
+      if (m.length) throw badReq_('Ca ' + (r.date || '(chưa có ngày)') + ' thiếu: ' + m.join(', '));
     });
     const adds = [], ids = [];
     rows.forEach(r => {
@@ -216,7 +216,7 @@ function saveShifts(b) {
 
 function removeShifts(b) {
   const ids = (Array.isArray(b.ids) ? b.ids : []).map(x => String(x).trim()).filter(Boolean);
-  if (!ids.length) throw new Error('Thiếu id ca');
+  if (!ids.length) throw badReq_('Thiếu id ca');
   return locked_(() => {
     const index = indexIds_();
     const hit = ids.map(id => index[id]).filter(Boolean).sort((a, c) => c.row - a.row);
@@ -363,7 +363,7 @@ function getKeys_() {
 
 function saveKeys_(b) {
   const list = Array.isArray(b.keys) ? b.keys : [];
-  if (!list.length) throw new Error('Thiếu dữ liệu phím tắt');
+  if (!list.length) throw badReq_('Thiếu dữ liệu phím tắt');
   return locked_(() => {
     const s = keysSheet_();
     if (s.getLastRow() > 1) s.getRange(2, 1, s.getLastRow() - 1, 3).clearContent();

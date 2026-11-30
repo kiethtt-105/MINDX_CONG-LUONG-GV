@@ -13,6 +13,8 @@ const FMTS = HEAD.map((_, i) => {
 });
 const CFG_KEYS = ['maLms', 'hoTen', 'username', 'emailMindx', 'emailCaNhan', 'chiNhanh', 'khoi', 'viTri', 'ngayVao', 'maHr', 'rank', 'rankHistory'];
 
+const badReq_ = msg => Object.assign(new Error(msg), { code: 'BAD_REQUEST' });
+
 const ss_ = () => SpreadsheetApp.getActive();
 const tz_ = () => ss_().getSpreadsheetTimeZone();
 const pad_ = n => ('0' + n).slice(-2);
@@ -70,6 +72,7 @@ function cached_(key, fn, fresh) {
 }
 
 const ACTIONS_ = {
+  ping: () => true,
   bootstrap: b => ({
     rows: listShifts(b),
     ranks: cached_('ranks', getRanks),
@@ -90,7 +93,7 @@ const ACTIONS_ = {
   saveConfig: b => saveConfig(b),
   saveKeys: b => saveKeys_(b),
   logVisit: b => logVisit(b),
-  /* giữ lại để bản Vercel cũ không lỗi; app dùng cá nhân nên không còn kiểm tra phiên ở đây */
+
   setSession: () => true,
   clearSession: () => true,
   checkSession: () => true
