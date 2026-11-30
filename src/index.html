@@ -10,8 +10,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Playfair+Display:wght@800&display=swap" onload="this.onload=null;this.rel='stylesheet'" />
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Playfair+Display:wght@800&display=swap" /></noscript>
-  <meta name="theme-color" content="#c4161c" media="(prefers-color-scheme: light)" />
-  <meta name="theme-color" content="#121011" media="(prefers-color-scheme: dark)" />
+  <meta name="theme-color" content="#5b5fe8" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0c0d1f" media="(prefers-color-scheme: dark)" />
   <meta name="color-scheme" content="light dark" />
   <script>try{var t=localStorage.getItem('gv_theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
   <meta name="apple-mobile-web-app-title" content="BCC" />
@@ -43,9 +43,9 @@
       <h1>Bảng Công Giáo Viên</h1>
       <div class="login-form">
         <label for="codeInput">Mã GV hoặc mã LMS</label>
-        <input type="text" id="codeInput" placeholder="Nhập mã GV hoặc mã LMS" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="40" />
+        <input type="text" id="codeInput" autofocus placeholder="Nhập mã GV hoặc mã LMS" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="40" />
         <label for="pinInput">Mật khẩu</label>
-        <input type="password" id="pinInput" placeholder="Nhập mật khẩu" autocomplete="current-password" />
+        <div class="pw-wrap"><input type="password" id="pinInput" placeholder="Nhập mật khẩu" autocomplete="current-password" /><button type="button" class="pw-eye" data-eye="pinInput" aria-pressed="false" aria-label="Hiện mật khẩu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
         <button class="btn primary full" id="btnLogin">Đăng nhập</button>
         <p id="loginError" class="login-error" hidden></p>
       </div>
@@ -99,7 +99,7 @@
 
         <section class="next" id="nextCard" data-pg="work"></section>
 
-        <div class="stats" data-pg="work cal year">
+        <div class="stats" data-pg="work cal year" aria-live="polite">
           <div class="stat"><span class="label">Số ca</span><strong id="sCa">0</strong><small class="delta" id="sCaDelta"></small></div>
           <div class="stat"><span class="label">Tổng giờ</span><strong id="sSt">0,00</strong></div>
           <div class="stat"><span class="label">Đã check</span><strong id="sChk">0/0</strong><div class="pbar"><i id="sChkBar"></i></div></div>
@@ -182,7 +182,7 @@
     <button class="btn-sm" id="selClear" type="button">Bỏ chọn</button>
   </div>
 
-  <dialog id="dlg" class="wide">
+  <dialog id="dlg" aria-labelledby="dTitle" class="wide">
     <form id="f" class="modal" novalidate>
       <div class="modal-header">
         <h2 id="dTitle">Thêm ca</h2>
@@ -256,7 +256,7 @@
     </form>
   </dialog>
 
-  <dialog id="keysDlg">
+  <dialog id="keysDlg" aria-label="Phím tắt">
     <div class="modal">
       <div class="modal-header"><h2>Phím tắt</h2><button type="button" class="btn-close" id="keysClose" aria-label="Đóng">×</button></div>
       <div class="modal-body keys-body" id="keysBody"></div>
@@ -264,7 +264,7 @@
     </div>
   </dialog>
 
-  <dialog id="dupDlg">
+  <dialog id="dupDlg" aria-labelledby="dupTitle">
     <form id="dupForm" class="modal" novalidate>
       <div class="modal-header"><h2 id="dupTitle">Nhân đôi ca</h2><button type="button" class="btn-close" id="dupClose" aria-label="Đóng">×</button></div>
       <div class="modal-body"><div class="field"><span class="flabel">Ngày bắt đầu</span><div id="dupFrom"></div></div></div>
@@ -272,7 +272,7 @@
     </form>
   </dialog>
 
-  <dialog id="confirmDlg">
+  <dialog id="confirmDlg" aria-labelledby="confirmTitle">
     <div class="modal">
       <div class="modal-header"><h2 id="confirmTitle">Xác nhận</h2></div>
       <div class="modal-body"><p id="confirmMsg"></p></div>
@@ -283,11 +283,11 @@
     </div>
   </dialog>
 
-  <dialog id="pinDlg">
+  <dialog id="pinDlg" aria-label="Nhập mật khẩu để xem lương">
     <form id="pinForm" class="modal" novalidate>
       <div class="modal-header"><h2>Nhập mật khẩu để xem lương</h2><button type="button" class="btn-close" id="pinX" aria-label="Đóng">×</button></div>
       <div class="modal-body">
-        <input type="password" id="pinAsk" placeholder="Mật khẩu" autocomplete="current-password">
+        <div class="pw-wrap"><input type="password" id="pinAsk" placeholder="Mật khẩu" autocomplete="current-password"><button type="button" class="pw-eye" data-eye="pinAsk" aria-pressed="false" aria-label="Hiện mật khẩu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
         <p id="pinErr" class="login-error" hidden></p>
       </div>
       <div class="modal-foot end"><button type="button" class="btn" id="pinCancel">Hủy</button><button type="submit" class="btn primary" id="pinOk">Xem lương</button></div>
@@ -297,5 +297,17 @@
   <footer class="app-credit" id="appCredit"></footer>
   <div id="toast" role="status" aria-live="polite"></div>
   <script src="app.js"></script>
+  <script>
+/* UX nhỏ: hiện/ẩn mật khẩu, ẩn FAB khi cuộn xuống, báo offline, báo có bản mới */
+(function(){
+  document.addEventListener('click',function(e){var b=e.target.closest('.pw-eye');if(!b)return;var i=document.getElementById(b.dataset.eye);if(!i)return;var show=i.type==='password';i.type=show?'text':'password';b.setAttribute('aria-pressed',show);b.setAttribute('aria-label',show?'Ẩn mật khẩu':'Hiện mật khẩu');});
+  var y=0,fab=document.getElementById('fab');
+  addEventListener('scroll',function(){var n=scrollY;if(fab)fab.classList.toggle('away',n>y&&n>200);y=n;},{passive:true});
+  var nb;function net(){if(!navigator.onLine){if(!nb){nb=document.createElement('div');nb.className='net-bar';nb.textContent='Đang offline, dữ liệu mới có thể chưa được đồng bộ';document.body.appendChild(nb);}}else if(nb){nb.remove();nb=null;}}
+  addEventListener('online',net);addEventListener('offline',net);net();
+  if('serviceWorker'in navigator){navigator.serviceWorker.addEventListener('message',function(e){if(e.data&&e.data.type==='UPDATED'&&!document.querySelector('.upd-bar')){var d=document.createElement('div');d.className='upd-bar';d.innerHTML='<span>Có bản mới</span><button type="button">Cập nhật</button>';d.querySelector('button').onclick=function(){location.reload()};document.body.appendChild(d);}});}
+})();
+</script>
+
 </body>
 </html>

@@ -1,13 +1,17 @@
-const C = 'gv-shell-v21';
+const C = 'gv-shell-v22';
 const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
 const FILES = ['/', '/index.html', '/app.css', '/app.js', '/img/logo.svg', '/manifest.json', '/favicon.png', '/img/icons/icon-192.png', '/img/icons/icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(C).then(c => Promise.all(FILES.map(f => c.add(new Request(f, { cache: 'reload' })).catch(() => {})))));
   self.skipWaiting();
 });
-self.addEventListener('activate', e => e.waitUntil(
-  caches.keys().then(ks => Promise.all(ks.filter(k => k !== C).map(k => caches.delete(k)))).then(() => clients.claim())
-));
+self.addEventListener('activate', e => e.waitUntil((async () => {
+  const ks = await caches.keys();
+  const old = ks.filter(k => k !== C);
+  await Promise.all(old.map(k => caches.delete(k)));
+  await clients.claim();
+  if (old.length) (await self.clients.matchAll()).forEach(c => c.postMessage({ type: 'UPDATED' }));
+})()));
 /* Font, ảnh, icon: trả bản đã lưu ngay, cập nhật ngầm cho lần sau */
 const swr = (e, c) => c.match(e.request).then(hit => {
   const net = fetch(e.request).then(r => {
