@@ -608,6 +608,7 @@ function saveNav() {
   try { if (location.hash !== '#' + page) history.replaceState(null, '', '#' + page); } catch {}
 }
 restoreNav();
+window.addEventListener('pagehide', () => { try { localStorage.setItem(NAV_STORE, JSON.stringify({ page, month, year })); } catch {} });
 let repeatDows = new Set(), dowAuto = true, quick = [], queue = [], flushing = false;
 const flt = { q: '', type: new Set(), bu: new Set(), shift: new Set(), st: new Set() };
 const FLT_KEYS = ['type', 'bu', 'shift', 'st'];
@@ -712,7 +713,7 @@ function setSync(st) {
   if (st === 'ok' && n) st = 'busy';
   e.dataset.s = st;
   const okTxt = 'Đã đồng bộ' + (lastSyncAt ? ' lúc ' + hhmm(lastSyncAt) : '');
-  e.title = n ? 'Chờ đồng bộ ' + n + ' thay đổi' : { ok: okTxt, busy: 'Đang đồng bộ...', off: 'Đang offline — dữ liệu được giữ trên máy', err: 'Chưa đồng bộ được — sẽ tự thử lại' }[st];
+  e.title = n ? 'Chờ đồng bộ ' + n + ' thay đổi' : { ok: okTxt, busy: 'Đang cập nhật ngầm...', off: 'Đang offline — dữ liệu được giữ trên máy', err: 'Chưa đồng bộ được — sẽ tự thử lại' }[st];
   e.classList.toggle('pending', n > 0);
 }
 
@@ -882,12 +883,19 @@ let loading = null;
 function loadAll(force = false) {
   if (!rows.length && loadCache()) renderAll();
   /* Dữ liệu trên máy còn mới (<20 giây) thì khỏi hỏi máy chủ; bấm "Làm mới" thì luôn tải */
-  if (!force && rows.length && !queue.length && Date.now() - lastPullAt < 20000) { setSync('ok'); return Promise.resolve(); }
+  if (!force && rows.length && !queue.length && Date.now() - lastPullAt < 45000) { setSync('ok'); return Promise.resolve(); }
   if (loading) return loading;
   loading = (async () => {
     try {
       await flush();
-      if (!queue.length) await pull();
+      if (!queue.length) {
+        try { await pull(); }
+        catch (e1) {
+          /* Apps Script khởi động nguội / chậm: có dữ liệu trên máy thì thử lại âm thầm một lần, không báo lỗi */
+          if (rows.length && e1.status >= 500 && navigator.onLine) { await new Promise(r => setTimeout(r, 1500)); await pull(); }
+          else throw e1;
+        }
+      }
     } catch (e) {
       if (e.code !== 'SESSION_EXPIRED') toast((rows.length ? 'Đang hiển thị dữ liệu đã lưu — ' : 'Lỗi tải dữ liệu: ') + e.message);
     } finally {
@@ -2400,6 +2408,7 @@ document.addEventListener('keydown', e => {
 document.addEventListener('DOMContentLoaded', async () => {
   loadQueue();
   setSync('busy');
+  fetch('/api/auth?action=warm', { cache: 'no-store' }).catch(() => {});
   let fresh = false;
   try { fresh = !localStorage.getItem(TAB_KEY); } catch {}
   if (fresh) {
@@ -2415,7 +2424,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     renderAll();
     bootStep(1, 'ok');
     bootDone();
-    loadAll();
+    /* Để trình duyệt vẽ xong dữ liệu đã lưu rồi mới làm mới ngầm */
+    setTimeout(loadAll, 0);
     return;
   }
   try {
