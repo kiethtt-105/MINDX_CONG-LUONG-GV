@@ -28,6 +28,17 @@ function formatDataSheet_(s) {
   });
   s.getRange(2, COL.CHECK, rows, 1).insertCheckboxes();
   s.getRange(2, COL.CANCEL, rows, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(['CANCEL'], true).setAllowInvalid(true).build());
+  /* Tô đỏ dòng thiếu thông tin bắt buộc (sửa tay trực tiếp trên sheet vẫn thấy ngay) */
+  const rule = SpreadsheetApp.newConditionalFormatRule()
+    .whenFormulaSatisfied('=AND(COUNTA($A2:$M2)>0,OR($B2="",$D2="",$E2="",$F2="",AND(OR($D2="TA",$D2="LEC",$D2="MAKEUP"),OR($O2="",N($L2)<1))))')
+    .setBackground('#fde2e4')
+    .setRanges([s.getRange(2, 1, rows, NCOL)])
+    .build();
+  const keep = s.getConditionalFormatRules().filter(r => {
+    const c = r.getBooleanCondition();
+    return !(c && String(c.getCriteriaValues()[0]).indexOf('COUNTA($A2:$M2)') >= 0);
+  });
+  s.setConditionalFormatRules(keep.concat(rule));
   const f = s.getFilter();
   if (f && f.getRange().getNumColumns() < NCOL) f.remove();
   if (!s.getFilter()) s.getRange(1, 1, s.getMaxRows(), NCOL).createFilter();
@@ -122,6 +133,7 @@ function listShifts(b) {
       link: String(r[COL.LINK - 1] || ''),
       pct: pct === '' || pct == null ? '' : Number(pct),
       note: String(r[COL.NOTE - 1] || ''),
+      classCode: String(r[COL.CLASS - 1] || '').trim(),
       students: Number(r[COL.STUDENTS - 1]) || 0,
       cancel: isCancel_(r[COL.TYPE - 1], r[COL.CANCEL - 1]),
       check: isChecked_(r[COL.CHECK - 1])
@@ -145,7 +157,8 @@ function rowVals_(r, id) {
     r.note || '',
     Number(r.students) || 0,
     cancelOf_(r.type, r.cancel === true ? 'CANCEL' : ''),
-    r.check === true
+    r.check === true,
+    String(r.classCode || '').trim()
   ];
 }
 
@@ -155,6 +168,23 @@ function writeRows_(s, at, items) {
   const range = s.getRange(at, 1, items.length, NCOL);
   range.setNumberFormats(items.map(() => FMTS));
   range.setValues(items);
+}
+
+const CLASS_TYPES_ = ['TA', 'LEC', 'MAKEUP'];
+const isClassType_ = t => CLASS_TYPES_.indexOf(String(t || '').trim().toUpperCase()) >= 0;
+
+/* Thông tin bắt buộc khi TẠO ca: DATE, LOẠI TRỰC, CƠ SỞ, SHIFT; TA/LEC/MAKEUP thêm MÃ LỚP + HỌC VIÊN ≥ 1 */
+function missing_(r) {
+  const m = [];
+  if (!ISO_RE.test(String(r.date || ''))) m.push('Ngày');
+  if (!String(r.type || '').trim()) m.push('Loại trực');
+  if (!String(r.bu || '').trim()) m.push('Cơ sở');
+  if (!String(r.shift || '').trim()) m.push('Shift');
+  if (isClassType_(r.type)) {
+    if (!String(r.classCode || '').trim()) m.push('Mã lớp');
+    if (!(Number(r.students) >= 1)) m.push('Số học viên');
+  }
+  return m;
 }
 
 function saveShifts(b) {
@@ -169,7 +199,14 @@ function saveShifts(b) {
 
   return locked_(() => {
     const s = dataSheet_();
-    const index = rows.some(r => String(r.id || '').trim()) ? indexIds_() : {};
+    const index = indexIds_();
+    /* Ca mới: bắt buộc đủ thông tin (ca cũ đang sửa/tick check thì không chặn, tránh kẹt dữ liệu cũ) */
+    rows.forEach(r => {
+      const id = String(r.id || '').trim();
+      if (id && index[id]) return;
+      const m = missing_(r);
+      if (m.length) throw new Error('Ca ' + (r.date || '(chưa có ngày)') + ' thiếu: ' + m.join(', '));
+    });
     const adds = [], ids = [];
     rows.forEach(r => {
       const id = String(r.id || '').trim() || newId_();

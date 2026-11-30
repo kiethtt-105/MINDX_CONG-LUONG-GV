@@ -162,7 +162,7 @@ async function gas(action, payload = {}, sid = '') {
     const r = await fetch(GAS_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ ...payload, action, sid, token: GAS_TOKEN }),
+      body: JSON.stringify({ ...payload, action, token: GAS_TOKEN, sid: sid || payload.sid || '' }),
       redirect: 'follow',
       signal: ctrl.signal
     });

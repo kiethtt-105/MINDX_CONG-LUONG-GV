@@ -1,3 +1,507 @@
+/* ═══════════════ API CLIENT ═══════════════ */
+const Api = (() => {
+  class ApiError extends Error {
+    constructor(message, code, status) {
+      super(message);
+      this.code = code;
+      this.status = status;
+    }
+  }
+
+  let expiredHandler = () => {};
+
+  async function request(method, url, body, { silent = false } = {}) {
+    let res;
+    try {
+      res = await fetch(url, {
+        method,
+        credentials: 'same-origin',
+        headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+        body: body === undefined ? undefined : JSON.stringify(body)
+      });
+    } catch {
+      throw new ApiError('Không kết nối được máy chủ', 'NETWORK', 0);
+    }
+
+    let json = null;
+    try {
+      json = await res.json();
+    } catch {}
+
+    if (!json) throw new ApiError('Phản hồi không hợp lệ từ máy chủ', 'BAD_RESPONSE', res.status);
+
+    if (!json.ok) {
+      const err = new ApiError(json.error || 'Lỗi không xác định', json.code || 'ERROR', res.status);
+      if (err.code === 'SESSION_EXPIRED' && !silent) expiredHandler(err.message);
+      throw err;
+    }
+    return json.data;
+  }
+
+  const call = (action, body = {}) => request('POST', '/api/data', { action, ...body });
+
+  return {
+    ApiError,
+    onExpired: fn => { expiredHandler = fn; },
+    login: (code, pin) => request('POST', '/api/auth?action=login', { code, pin }),
+    logout: () => request('POST', '/api/auth?action=logout', {}, { silent: true }),
+    session: (silent = false) => request('GET', '/api/auth?action=session', undefined, { silent }),
+    bootstrap: year => call('bootstrap', { year }),
+    catalog: () => call('catalog'),
+    listShifts: year => call('list', { year }),
+    saveShifts: rows => call('save', { rows }),
+    deleteShifts: ids => call('remove', { ids }),
+    getProfile: () => call('getProfile'),
+    saveProfile: config => call('saveProfile', { config })
+  };
+})();
+
+/* ═══════════════ UI HELPERS ═══════════════ */
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const pad = n => String(n).padStart(2, '0');
+const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const DAYS = ['CN', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
+const parseYmd = iso => {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d);
+};
+const fmtDate = iso => {
+  const d = parseYmd(iso);
+  return DAYS[d.getDay()] + ', ' + pad(d.getDate()) + '/' + pad(d.getMonth() + 1);
+};
+const fmtFull = iso => (iso ? iso.split('-').reverse().join('/') : '');
+const addDays = (iso, n) => {
+  const d = parseYmd(iso);
+  d.setDate(d.getDate() + n);
+  return ymd(d);
+};
+const daysBetween = (a, b) => Math.round((parseYmd(b) - parseYmd(a)) / 864e5);
+const monthLabel = ym => 'Tháng ' + Number(ym.slice(5, 7)) + '/' + ym.slice(0, 4);
+
+let tPend = null;
+function toast(m, o = {}) {
+  const t = $('toast');
+  clearTimeout(toast.h);
+  if (tPend) {
+    const p = tPend;
+    tPend = null;
+    p();
+  }
+  t.textContent = m;
+  if (o.label) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'toast-act';
+    b.textContent = o.label;
+    b.onclick = () => {
+      if (!tPend) return;
+      tPend = null;
+      clearTimeout(toast.h);
+      t.classList.remove('on', 'act');
+      if (o.onAction) o.onAction();
+    };
+    t.appendChild(b);
+  }
+  t.classList.toggle('act', !!o.label);
+  t.classList.add('on');
+  tPend = o.onEnd || (o.label ? () => {} : null);
+  toast.h = setTimeout(() => {
+    t.classList.remove('on', 'act');
+    if (tPend) {
+      const p = tPend;
+      tPend = null;
+      p();
+    }
+  }, o.ms || 2600);
+}
+
+function showConfirm(msg, title = 'Xác nhận') {
+  return new Promise(resolve => {
+    $('confirmTitle').textContent = title;
+    $('confirmMsg').textContent = msg;
+    $('confirmDlg').showModal();
+    $('confirmOk').focus();
+    const done = v => {
+      $('confirmDlg').close();
+      $('confirmOk').onclick = null;
+      $('confirmCancel').onclick = null;
+      resolve(v);
+    };
+    $('confirmOk').onclick = () => done(true);
+    $('confirmCancel').onclick = () => done(false);
+  });
+}
+
+const floats = new Set();
+const closeFloats = () => floats.forEach(f => f.close());
+
+function Float(root, anchor, pop, { sameWidth = false } = {}) {
+  const f = {
+    pop,
+    root,
+    place() {
+      const r = anchor.getBoundingClientRect();
+      pop.style.width = sameWidth ? r.width + 'px' : '';
+      const pw = pop.offsetWidth;
+      const below = innerHeight - r.bottom - 12;
+      const above = r.top - 12;
+      pop.style.left = Math.max(8, Math.min(r.left, innerWidth - pw - 8)) + 'px';
+      if (below >= Math.min(pop.scrollHeight, 300) || below >= above) {
+        pop.style.top = r.bottom + 4 + 'px';
+        pop.style.bottom = 'auto';
+        pop.style.maxHeight = Math.max(160, Math.min(440, below)) + 'px';
+      } else {
+        pop.style.bottom = innerHeight - r.top + 4 + 'px';
+        pop.style.top = 'auto';
+        pop.style.maxHeight = Math.max(160, Math.min(440, above)) + 'px';
+      }
+    },
+    open() {
+      floats.forEach(x => x !== f && x.close());
+      pop.hidden = false;
+      root.classList.add('open');
+      f.place();
+    },
+    close() {
+      pop.hidden = true;
+      root.classList.remove('open');
+    }
+  };
+  floats.add(f);
+  return f;
+}
+
+document.addEventListener('pointerdown', e => {
+  floats.forEach(f => {
+    if (!f.pop.hidden && !f.root.contains(e.target)) f.close();
+  });
+});
+window.addEventListener('resize', () => floats.forEach(f => { if (!f.pop.hidden) f.place(); }));
+window.addEventListener('scroll', e => {
+  if (e.target.nodeType === 1 && e.target.closest('.pop')) return;
+  closeFloats();
+}, true);
+
+function Combo(el, { placeholder = 'Chọn...', searchable = false, onChange = () => {} } = {}) {
+  let opts = [], val = '', hl = -1, shown = [];
+  el.classList.add('combo');
+  el.innerHTML = '<button type="button" class="combo-btn"><span class="combo-label"></span><span class="combo-caret">▾</span></button>';
+  const btn = el.firstElementChild;
+  const label = btn.querySelector('.combo-label');
+  const pop = document.createElement('div');
+  pop.className = 'pop combo-pop';
+  pop.hidden = true;
+  pop.innerHTML = (searchable ? '<input class="combo-search" placeholder="Tìm..." autocomplete="off">' : '') + '<ul class="combo-list"></ul>';
+  el.appendChild(pop);
+  const list = pop.querySelector('.combo-list');
+  const search = pop.querySelector('.combo-search');
+  const fl = Float(el, btn, pop, { sameWidth: true });
+
+  function paintLabel() {
+    const o = opts.find(x => x.value === val);
+    if (o && val !== '') {
+      label.classList.remove('ph');
+      label.innerHTML = esc(o.label) + (o.sub ? `<small>${esc(o.sub)}</small>` : '');
+    } else {
+      label.classList.add('ph');
+      label.textContent = placeholder;
+    }
+  }
+
+  function paint() {
+    const q = search ? search.value.trim().toLowerCase() : '';
+    shown = opts.filter(o => !q || (o.label + ' ' + (o.sub || '')).toLowerCase().includes(q));
+    list.innerHTML = shown.length
+      ? shown.map((o, i) => `<li data-i="${i}" class="${o.value === val ? 'sel' : ''}${i === hl ? ' hl' : ''}">${esc(o.label)}${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</li>`).join('')
+      : '<li class="none">Không có kết quả</li>';
+  }
+
+  function open() {
+    if (search) search.value = '';
+    shown = opts;
+    hl = Math.max(0, opts.findIndex(o => o.value === val));
+    paint();
+    fl.open();
+    const s = list.querySelector('.sel');
+    if (s) s.scrollIntoView({ block: 'nearest' });
+    if (search && matchMedia('(pointer:fine)').matches) search.focus();
+  }
+
+  function pick(i) {
+    const o = shown[i];
+    if (!o) return;
+    val = o.value;
+    paintLabel();
+    fl.close();
+    btn.focus();
+    onChange(val);
+  }
+
+  function move(d) {
+    if (!shown.length) return;
+    hl = (hl + d + shown.length) % shown.length;
+    paint();
+    const h = list.querySelector('.hl');
+    if (h) h.scrollIntoView({ block: 'nearest' });
+  }
+
+  const key = e => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (pop.hidden) open();
+      else move(e.key === 'ArrowDown' ? 1 : -1);
+    } else if (e.key === 'Enter' && !pop.hidden) {
+      e.preventDefault();
+      pick(hl);
+    } else if (e.key === 'Escape' && !pop.hidden) {
+      e.preventDefault();
+      e.stopPropagation();
+      fl.close();
+      btn.focus();
+    }
+  };
+
+  btn.onclick = () => (pop.hidden ? open() : fl.close());
+  btn.onkeydown = key;
+  if (search) {
+    search.onkeydown = key;
+    search.oninput = () => {
+      hl = 0;
+      paint();
+    };
+  }
+  list.onmousedown = e => {
+    e.preventDefault();
+    const li = e.target.closest('li[data-i]');
+    if (li) pick(Number(li.dataset.i));
+  };
+  list.onmousemove = e => {
+    const li = e.target.closest('li[data-i]');
+    if (li && Number(li.dataset.i) !== hl) {
+      hl = Number(li.dataset.i);
+      list.querySelectorAll('li').forEach(x => x.classList.toggle('hl', x === li));
+    }
+  };
+
+  paintLabel();
+  return {
+    setOptions(o) {
+      opts = o;
+      paintLabel();
+      if (!pop.hidden) paint();
+    },
+    setValue(v) {
+      val = v == null ? '' : v;
+      paintLabel();
+    },
+    getValue: () => val,
+    close: fl.close,
+    reposition: fl.place
+  };
+}
+
+const MONTHS = ['Th1', 'Th2', 'Th3', 'Th4', 'Th5', 'Th6', 'Th7', 'Th8', 'Th9', 'Th10', 'Th11', 'Th12'];
+const WD = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+const ICO_CAL = '<svg class="pick-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>';
+const ICO_CLOCK = '<svg class="pick-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+
+function Pick(el, { mode = 'date', placeholder = '', clearable = false, onChange = () => {} } = {}) {
+  const P = { onChange };
+  const ph = placeholder || (mode === 'time' ? '--:--' : mode === 'month' ? 'Chọn tháng' : 'Chọn ngày');
+  el.classList.add('pick');
+  el.innerHTML = `<button type="button" class="combo-btn pick-btn"><span class="pick-label"></span>${mode === 'time' ? ICO_CLOCK : ICO_CAL}</button>`;
+  const btn = el.firstElementChild;
+  const label = btn.firstElementChild;
+  const pop = document.createElement('div');
+  pop.className = 'pop pick-pop pick-' + mode;
+  pop.hidden = true;
+  el.appendChild(pop);
+  const fl = Float(el, btn, pop);
+  let val = '', cur = new Date(), sub = 'days';
+
+  const text = () => {
+    if (!val) return '';
+    if (mode === 'month') return 'Tháng ' + Number(val.slice(5)) + '/' + val.slice(0, 4);
+    return mode === 'date' ? fmtFull(val) : val;
+  };
+  const paintLabel = () => {
+    const t = text();
+    label.textContent = t || ph;
+    label.classList.toggle('ph', !t);
+  };
+  const commit = v => {
+    val = v;
+    paintLabel();
+    P.onChange(val);
+  };
+
+  function renderDays() {
+    const y = cur.getFullYear(), m = cur.getMonth();
+    const lead = (new Date(y, m, 1).getDay() + 6) % 7;
+    const t = ymd(new Date());
+    let cells = '';
+    for (let i = 0; i < 42; i++) {
+      const d = new Date(y, m, i - lead + 1);
+      const iso = ymd(d);
+      cells += `<button type="button" data-d="${iso}" class="pk-d${d.getMonth() !== m ? ' out' : ''}${iso === t ? ' today' : ''}${iso === val ? ' sel' : ''}">${d.getDate()}</button>`;
+    }
+    pop.innerHTML = `<div class="pk-head"><button type="button" data-nav="-1" aria-label="Tháng trước">‹</button><button type="button" class="pk-title" data-sub="months">Tháng ${m + 1}, ${y}</button><button type="button" data-nav="1" aria-label="Tháng sau">›</button></div>`
+      + `<div class="pk-wd">${WD.map(x => `<span>${x}</span>`).join('')}</div><div class="pk-days">${cells}</div>`
+      + `<div class="pk-foot"><button type="button" data-today>Hôm nay</button>${clearable ? '<button type="button" data-clear>Xóa</button>' : ''}</div>`;
+  }
+
+  function renderMonths() {
+    const y = cur.getFullYear(), m = cur.getMonth();
+    const selY = val ? Number(val.slice(0, 4)) : 0, selM = val ? Number(val.slice(5, 7)) - 1 : -1;
+    const nowM = new Date();
+    pop.innerHTML = `<div class="pk-head"><button type="button" data-nav="-12" aria-label="Năm trước">‹</button><b class="pk-title static">${y}</b><button type="button" data-nav="12" aria-label="Năm sau">›</button></div>`
+      + `<div class="pk-months">${MONTHS.map((n, i) => `<button type="button" data-m="${i}" class="${(mode === 'month' ? selY === y && selM === i : i === m) ? 'sel' : ''}${nowM.getFullYear() === y && nowM.getMonth() === i ? ' today' : ''}">${n}</button>`).join('')}</div>`
+      + (mode === 'month' ? '<div class="pk-foot"><button type="button" data-today>Tháng này</button></div>' : '');
+  }
+
+  function renderTime() {
+    const [h, m] = val ? val.split(':') : ['', ''];
+    const hs = Array.from({ length: 24 }, (_, i) => pad(i));
+    const ms = Array.from({ length: 12 }, (_, i) => pad(i * 5));
+    if (m && !ms.includes(m)) {
+      ms.push(m);
+      ms.sort();
+    }
+    pop.innerHTML = `<input class="pk-ti" value="${esc(val)}" placeholder="HH:mm" maxlength="5" inputmode="numeric" autocomplete="off">`
+      + `<div class="pk-cols"><div class="pk-col">${hs.map(x => `<button type="button" data-h="${x}" class="${x === h ? 'sel' : ''}">${x}</button>`).join('')}</div>`
+      + `<div class="pk-col">${ms.map(x => `<button type="button" data-mi="${x}" class="${x === m ? 'sel' : ''}">${x}</button>`).join('')}</div></div>`;
+    scrollCols();
+  }
+
+  function scrollCols() {
+    pop.querySelectorAll('.pk-col').forEach((c, i) => {
+      const s = c.querySelector('.sel');
+      if (s) c.scrollTop = s.offsetTop - c.clientHeight / 2 + s.offsetHeight / 2;
+      else if (i === 0) c.scrollTop = 7 * 36;
+    });
+  }
+
+  const render = () => (mode === 'time' ? renderTime() : mode === 'month' || sub === 'months' ? renderMonths() : renderDays());
+
+  pop.onclick = e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const d = b.dataset;
+    if (d.nav) {
+      cur = new Date(cur.getFullYear(), cur.getMonth() + Number(d.nav), 1);
+      render();
+    } else if (d.sub) {
+      sub = d.sub;
+      render();
+    } else if (d.d) {
+      commit(d.d);
+      fl.close();
+    } else if (d.m !== undefined) {
+      if (mode === 'month') {
+        commit(cur.getFullYear() + '-' + pad(Number(d.m) + 1));
+        fl.close();
+      } else {
+        cur = new Date(cur.getFullYear(), Number(d.m), 1);
+        sub = 'days';
+        render();
+      }
+    } else if (d.today !== undefined) {
+      const n = new Date();
+      commit(mode === 'month' ? n.getFullYear() + '-' + pad(n.getMonth() + 1) : ymd(n));
+      fl.close();
+    } else if (d.clear !== undefined) {
+      commit('');
+      fl.close();
+    } else if (d.h !== undefined) {
+      commit(d.h + ':' + (val ? val.slice(3) : '00'));
+      renderTime();
+    } else if (d.mi !== undefined) {
+      commit((val ? val.slice(0, 2) : '08') + ':' + d.mi);
+      fl.close();
+    }
+  };
+
+  pop.onkeydown = e => {
+    if (!e.target.matches('.pk-ti')) return;
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      e.stopPropagation();
+      const m = e.target.value.trim().match(/^(\d{1,2}):?(\d{2})$/);
+      if (m && Number(m[1]) < 24 && Number(m[2]) < 60) {
+        commit(pad(m[1]) + ':' + m[2]);
+        fl.close();
+        btn.focus();
+      } else e.target.select();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      fl.close();
+      btn.focus();
+    }
+  };
+
+  btn.onclick = () => {
+    if (!pop.hidden) return fl.close();
+    sub = 'days';
+    cur = val && mode !== 'time' ? (mode === 'month' ? new Date(Number(val.slice(0, 4)), Number(val.slice(5, 7)) - 1, 1) : parseYmd(val)) : new Date();
+    render();
+    fl.open();
+    if (mode === 'time') {
+      scrollCols();
+      if (matchMedia('(pointer:fine)').matches) pop.querySelector('.pk-ti').focus();
+    }
+  };
+  btn.onkeydown = e => {
+    if (e.key === 'Escape' && !pop.hidden) {
+      e.preventDefault();
+      e.stopPropagation();
+      fl.close();
+    }
+  };
+
+  P.setValue = v => {
+    val = v || '';
+    paintLabel();
+  };
+  P.getValue = () => val;
+  P.close = fl.close;
+  P.focus = () => btn.focus();
+  el._p = P;
+  paintLabel();
+  return P;
+}
+
+/* ═══════════════ CONFIG ═══════════════ */
+/* ═════ CÀI ĐẶT TẬP TRUNG */
+const CONFIG = {
+  TYPE_HUES: { FIXED: 245, MAKEUP: 28 },
+  HUE_POOL: [160, 330, 190, 48, 280, 8, 215, 100],
+  MOTION: { countMs: 600, staggerMs: 30, staggerMax: 10 },
+  BRAND: { name: 'BCC', full: 'Bảng Công Giáo Viên', tagline: 'Bảng chấm công & lương giáo viên', author: 'Tuấn Kiệt', year: 2026, version: '3.2' },
+  PAY: {
+    FIXED: { base: 80000, perStudent: 30000, cap: 300000, cancel: 50000 },
+    MAKEUP: { moreThan: 3, fullPct: 100, partialPct: 75 }
+  },
+  MAIL: {
+    labels: { bu: 'Địa điểm', time: 'Thời gian', type: 'Loại', link: 'Links?' }
+  },
+  RECON: {
+    aliases: {
+      date: ['ngày', 'date'],
+      start: ['giờ bắt đầu', 'bắt đầu', 'start'],
+      end: ['giờ kết thúc', 'kết thúc', 'end'],
+      time: ['time', 'giờ', 'thời gian', 'ca'],
+      bu: ['cơ sở', 'bu', 'địa điểm'],
+      type: ['loại trực', 'loại', 'type'],
+      salary: ['salary', 'lương', 'thành tiền', 'số tiền']
+    },
+    timeToleranceMin: 0,   
+    salaryTolerance: 0     
+  }
+};
+
+/* ═══════════════ APP ═══════════════ */
 const APP_NAME = CONFIG.BRAND.name;
 const TAB_KEY = 'gv_tab';
 const CODE_KEY = 'maLms';
@@ -19,6 +523,27 @@ const SAL_IDLE_MS = 2 * 60 * 1000;
 const DOW_PILLS = [[1, 'T2'], [2, 'T3'], [3, 'T4'], [4, 'T5'], [5, 'T6'], [6, 'T7'], [0, 'CN']];
 const MAX_REPEAT = 120;
 const MAX_STUDENTS = 30;
+const CLASS_TYPES = ['TA', 'LEC', 'MAKEUP'];
+const needClass = t => CLASS_TYPES.includes(String(t || '').trim().toUpperCase());
+/* Thông tin bắt buộc khi tạo/sửa ca: [nhãn, id phần tử để tô đỏ] */
+function missingOf(r) {
+  const m = [];
+  if (!r.type) m.push(['Loại trực', 'fTypePills']);
+  if (!r.date) m.push(['Ngày', 'fDate']);
+  if (!r.bu) m.push(['Cơ sở', 'fBu']);
+  if (!r.shift) m.push(['Shift', 'fShift']);
+  if (!r.start || !r.end) m.push(['Giờ bắt đầu/kết thúc', 'fStart']);
+  if (needClass(r.type)) {
+    if (!r.classCode) m.push(['Mã lớp', 'fClass']);
+    if (!(Number(r.students) >= 1)) m.push(['Số học viên', 'fStudents']);
+  }
+  return m;
+}
+const clearInvalid = () => document.querySelectorAll('#dlg .field.invalid').forEach(x => x.classList.remove('invalid'));
+function markInvalid(m) {
+  clearInvalid();
+  m.forEach(([, id]) => { const f = $(id) && $(id).closest('.field'); if (f) f.classList.add('invalid'); });
+}
 const CACHE_KEY = 'gv_cache_v4';
 const QUEUE_KEY = 'gv_queue_v1';
 const VIEWS = ['table', 'cards'];
@@ -293,7 +818,7 @@ async function loadAll() {
   }
 }
 
-const wire = r => ({ id: r.id, date: r.date, type: r.type, bu: r.bu, shift: r.shift, start: r.start, end: r.end, salary: r.salary, link: r.link, pct: r.pct, note: r.note, students: r.students, cancel: !!r.cancel, check: !!r.check });
+const wire = r => ({ id: r.id, date: r.date, type: r.type, bu: r.bu, shift: r.shift, start: r.start, end: r.end, salary: r.salary, link: r.link, pct: r.pct, note: r.note, students: r.students, classCode: r.classCode || '', cancel: !!r.cancel, check: !!r.check });
 
 function putLocal(list) {
   list.forEach(r => {
@@ -436,6 +961,7 @@ function rowTr(r) {
       <td class="nw"><span class="tag" style="--th:${hue(r.type)}">${esc(r.type)}</span></td>
       <td>${esc(r.bu)}</td>
       <td class="nw">${esc(r.shift) || '<span class="dash">—</span>'}</td>
+      <td class="nw">${r.classCode ? esc(r.classCode) + (r.students ? ' <small class="mut">· ' + r.students + ' HV</small>' : '') : '<span class="dash">—</span>'}</td>
       <td class="nw">${r.start || r.end ? esc(r.start) + ' - ' + esc(r.end) : '<span class="dash">—</span>'}</td>
       <td class="n nw sal">${mny(r.salary)}${warn}</td>
       <td>${url ? `<a class="link-btn" href="${esc(url)}" target="_blank" rel="noopener">LMS ↗</a>` : '<span class="dash">—</span>'}</td>
@@ -451,7 +977,7 @@ function rowCard(r) {
   return `
     <div class="rcard${r.cancel ? ' is-cancel' : ''}${sel.has(r.id) ? ' picked' : ''}" data-id="${esc(r.id)}" style="--th:${hue(r.type)}">
       <div class="rcard-top"><span class="rcard-l">${ck('data-sel', sel.has(r.id))}${r.start || r.end ? esc(r.start) + ' – ' + esc(r.end) : '—'}</span><span class="rcard-sal sal">${mny(r.salary)}</span></div>
-      <div class="rcard-mid"><span class="tag" style="--th:${hue(r.type)}">${esc(r.type)}</span>${r.cancel ? '<span class="tag cancel">CANCEL</span>' : ''}<span>${esc(r.bu)}</span>${shiftTxt ? '<span>· ' + esc(shiftTxt) + '</span>' : ''}${r.students ? `<span>· ${r.students} HV</span>` : ''}</div>
+      <div class="rcard-mid"><span class="tag" style="--th:${hue(r.type)}">${esc(r.type)}</span>${r.cancel ? '<span class="tag cancel">CANCEL</span>' : ''}<span>${esc(r.bu)}</span>${shiftTxt ? '<span>· ' + esc(shiftTxt) + '</span>' : ''}${r.classCode ? '<span>· ' + esc(r.classCode) + '</span>' : ''}${r.students ? `<span>· ${r.students} HV</span>` : ''}</div>
       <div class="rcard-mid rcard-foot">${url ? `<a class="link-btn" href="${esc(url)}" target="_blank" rel="noopener">Mở LMS ↗</a>` : '<span class="nolms">● Chưa có link LMS</span>'}<span class="grow"></span>${ck('data-chk', r.check, 'ok')}</div>
       ${r.note ? `<div class="rcard-note">${esc(r.note)}</div>` : ''}
     </div>`;
@@ -522,6 +1048,8 @@ async function copyPrevMonth() {
     n.salary = calcSalary(n);
     return n;
   });
+  const bad = out.filter(r => missingOf(r).length);
+  if (bad.length) return toast(bad.length + ' ca tháng trước thiếu thông tin bắt buộc (Shift / Mã lớp / Số HV) — hãy bổ sung trước khi nhân đôi', { ms: 5000 });
   commitRows(out, 'Đã nhân đôi ' + out.length + ' ca');
 }
 
@@ -531,14 +1059,14 @@ function renderList() {
   const sal = list.reduce((s, r) => s + (r.salary || 0), 0);
   const v = view === 'cal' && scope !== 'month' ? 'table' : view;
 
-  $('tBody').innerHTML = list.map(rowTr).join('');
   const byDay = {};
   list.forEach(r => (byDay[r.date] = byDay[r.date] || []).push(r));
   const t = today();
+  $('tBody').innerHTML = Object.keys(byDay).map(d => `<tr class="day-row"><td colspan="12"><div class="day-line"><b>${fmtDate(d)}</b>${d === t ? ' <span class="tag">Hôm nay</span>' : ''}<span class="day-meta">${byDay[d].length} ca · <span class="salv">${mny(byDay[d].reduce((x, r) => x + (r.salary || 0), 0))}</span></span></div></td></tr>` + byDay[d].map(rowTr).join('')).join('');
   $('tCards').innerHTML = Object.keys(byDay).map(d => `
     <div class="day-grp"><div class="day-head"><b>${fmtDate(d)}${d === t ? ' <span class="tag">Hôm nay</span>' : ''}</b><span>${byDay[d].length} ca · <span class="salv">${mny(byDay[d].reduce((s, r) => s + (r.salary || 0), 0))}</span></span></div>
     <div class="day-items">${byDay[d].map(rowCard).join('')}</div></div>`).join('');
-  $('tFoot').innerHTML = `<tr><td colspan="6"><strong>Tổng (${list.length} ca · ${fmtSt(st)} giờ)</strong></td><td class="n nw sal"><strong>${mny(sal)}</strong></td><td colspan="4"></td></tr>`;
+  $('tFoot').innerHTML = `<tr><td colspan="7"><strong>Tổng (${list.length} ca · ${fmtSt(st)} giờ)</strong></td><td class="n nw sal"><strong>${mny(sal)}</strong></td><td colspan="4"></td></tr>`;
   $('tWrap').hidden = v !== 'table' || !list.length;
   $('tCards').hidden = v !== 'cards' || !list.length;
   $('calBox').hidden = v !== 'cal';
@@ -694,7 +1222,7 @@ function syncBus() {
 }
 
 function syncShifts() {
-  cmbShift.setOptions([{ value: '', label: '— Không chọn —' }, ...(shifts || []).map(s => ({ value: s.shift, label: s.shift, sub: s.time && s.time !== s.shift ? s.time : '' }))]);
+  cmbShift.setOptions([...(shifts || []).map(s => ({ value: s.shift, label: s.shift, sub: s.time && s.time !== s.shift ? s.time : '' }))]);
 }
 
 function onShiftChange() {
@@ -742,6 +1270,7 @@ function readForm() {
     end: pkEnd.getValue(),
     cancel,
     students: cancel ? 0 : Number($('fStudents').value) || 0,
+    classCode: needClass(type) ? $('fClass').value.trim() : '',
     link: $('fLink').value.trim(),
     note: $('fNote').value.trim(),
     check: old ? !!old.check : false,
@@ -753,6 +1282,7 @@ function readForm() {
 }
 
 function toggleTypeFields() {
+  $('classWrap').hidden = !needClass(formType);
   $('cancelWrap').style.display = formType === 'FIXED' ? 'inline-flex' : 'none';
   if (formType !== 'FIXED') $('fCancelled').checked = false;
   syncStepper();
@@ -905,6 +1435,8 @@ function openForm(id = null, preset = null, isDup = false) {
   pkEnd.setValue(r.end || '');
   $('fCancelled').checked = !!r.cancel;
   $('fStudents').value = r.students || 0;
+  $('fClass').value = r.classCode || '';
+  clearInvalid();
   $('fLink').value = r.link || '';
   $('fNote').value = r.note || '';
   $('fDel').hidden = !id;
@@ -918,7 +1450,6 @@ function openForm(id = null, preset = null, isDup = false) {
 
   $('repeatBox').hidden = !!id;
   $('fRepeat').checked = false;
-  $('fClass').value = '';
   $('fSess').value = 1;
   pkUntil.setValue('');
   repeatDows = new Set();
@@ -987,10 +1518,9 @@ function onRepeatToggle() {
 }
 
 async function saveForm() {
-  if (!formType) return toast('Chọn loại trực');
-  if (!pkDate.getValue()) return toast('Chọn ngày');
-  if (!cmbBu.getValue()) return toast('Chọn cơ sở');
-  if (!pkStart.getValue() || !pkEnd.getValue()) return toast('Chọn giờ bắt đầu và kết thúc');
+  const miss = missingOf(readForm());
+  markInvalid(miss);
+  if (miss.length) return toast('Còn thiếu: ' + miss.map(x => x[0]).join(', '), { ms: 4500 });
   if (pkEnd.getValue() <= pkStart.getValue()) return toast('Giờ kết thúc phải sau giờ bắt đầu');
   const link = $('fLink').value.trim();
   if (link && !safeUrl(link)) return toast('Link LMS không hợp lệ');
@@ -1048,6 +1578,8 @@ on('dupForm', 'submit', e => {
     n.salary = calcSalary(n);
     return n;
   });
+  const bad = out.filter(r => missingOf(r).length);
+  if (bad.length) return toast(bad.length + ' ca gốc thiếu thông tin bắt buộc (Shift / Mã lớp / Số HV) — hãy mở ca đó và bổ sung trước', { ms: 5000 });
   $('dupDlg').close();
   sel.clear();
   commitRows(out, 'Đã nhân đôi ' + out.length + ' ca');
@@ -1143,10 +1675,11 @@ function showLogin(errorMsg = '') {
   $('loginScreen').hidden = false;
   $('app').hidden = true;
   $('pinInput').value = '';
+  try { $('codeInput').value = localStorage.getItem('gv_code') || ''; } catch {}
   $('loginError').style.color = '';
   $('loginError').hidden = !errorMsg;
   $('loginError').textContent = errorMsg || '';
-  setTimeout(() => $('pinInput').focus(), 80);
+  setTimeout(() => ($('codeInput').value ? $('pinInput') : $('codeInput')).focus(), 80);
 }
 
 function hideLogin() {
@@ -1173,17 +1706,21 @@ function toggleSal() {
 }
 
 on('btnLogin', 'click', async () => {
+  const code = $('codeInput').value.trim().toUpperCase();
   const pin = $('pinInput').value.trim();
-  if (!pin) {
+  const need = !code ? ['Vui lòng nhập mã giáo viên', 'codeInput'] : !pin ? ['Vui lòng nhập mã PIN', 'pinInput'] : null;
+  if (need) {
     $('loginError').hidden = false;
-    $('loginError').textContent = 'Vui lòng nhập mã PIN';
+    $('loginError').textContent = need[0];
+    $(need[1]).focus();
     return;
   }
   $('btnLogin').disabled = true;
   $('btnLogin').textContent = 'Đang kiểm tra...';
   $('loginError').hidden = true;
   try {
-    await Api.login(pin);
+    await Api.login(code, pin);
+    try { localStorage.setItem('gv_code', code); } catch {}
     try { sessionStorage.setItem(TAB_KEY, '1'); } catch {}
     hideLogin();
     loadAll();
@@ -1194,7 +1731,7 @@ on('btnLogin', 'click', async () => {
     $('btnLogin').textContent = 'Đăng nhập';
   }
 });
-on('pinInput', 'keydown', e => { if (e.key === 'Enter') $('btnLogin').click(); });
+['codeInput', 'pinInput'].forEach(id => on(id, 'keydown', e => { if (e.key === 'Enter') $('btnLogin').click(); }));
 
 on('salBtn', 'click', toggleSal);
 on('fBtn', 'click', () => {
@@ -1345,6 +1882,7 @@ $('quickChips').onclick = e => {
   pkEnd.setValue(r.end || '');
   $('fCancelled').checked = false;
   $('fStudents').value = r.students || 0;
+  $('fClass').value = r.classCode || '';
   setType(r.type);
 };
 
@@ -1647,3 +2185,442 @@ window.addEventListener('load', async () => {
 });
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+
+/* ═══════════════ ĐỐI SOÁT / LỊCH SỬ ═══════════════ */
+(() => {
+  const C = CONFIG.RECON;
+  const norm = s => String(s ?? '').normalize('NFC').trim().toLowerCase();
+  const toMin = t => { const [h, m] = String(t).split(':').map(Number); return h * 60 + (m || 0); };
+  const hm = (h, m) => pad(h) + ':' + pad(m || 0);
+  const parseTime = s => { const m = String(s).match(/(\d{1,2})\s*[:h]\s*(\d{0,2})\s*(?:-|–|đến|to)\s*(\d{1,2})\s*[:h]?\s*(\d{0,2})/i); return m ? { start: hm(m[1], m[2]), end: hm(m[3], m[4]) } : null; };
+  const parseOne = s => { const m = String(s).match(/(\d{1,2})\s*[:h]\s*(\d{0,2})/); return m ? hm(m[1], m[2]) : ''; };
+  const parseDate = (s, y) => {
+    s = String(s);
+    let m = s.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/); if (m) return m[3] + '-' + pad(m[2]) + '-' + pad(m[1]);
+    m = s.match(/(\d{4})-(\d{2})-(\d{2})/); if (m) return m[0];
+    m = s.match(/(\d{1,2})\/(\d{1,2})(?![\d/])/); return m ? y + '-' + pad(m[2]) + '-' + pad(m[1]) : '';
+  };
+  const num = v => Number(String(v ?? '').replace(/[^\d]/g, '')) || 0;
+
+  function parseHr(text, y) {
+    const lines = text.split(/\r?\n/).filter(l => l.trim());
+    if (lines.length < 2) throw new Error('Cần dán cả dòng tiêu đề + ít nhất 1 dòng dữ liệu');
+    const sep = lines[0].includes('\t') ? '\t' : lines[0].includes(';') ? ';' : ',';
+    const cells = l => l.split(sep).map(x => x.trim().replace(/^"|"$/g, ''));
+    const head = cells(lines[0]).map(norm), used = new Set(), idx = {};
+    ['date', 'start', 'end', 'time', 'bu', 'type', 'salary'].forEach(k => {
+      idx[k] = head.findIndex((h, i) => !used.has(i) && C.aliases[k].some(a => h === a || h.includes(a)));
+      if (idx[k] >= 0) used.add(idx[k]);
+    });
+    if (idx.date < 0) throw new Error('Không thấy cột ngày — sửa tên cột trong config.js › RECON.aliases.date');
+    return lines.slice(1).map(l => {
+      const c = cells(l), date = parseDate(c[idx.date], y);
+      if (!date) return null;
+      const t = idx.start >= 0 ? { start: parseOne(c[idx.start]), end: idx.end >= 0 ? parseOne(c[idx.end]) : '' } : idx.time >= 0 ? parseTime(c[idx.time]) : null;
+      return { date, start: t ? t.start : '', end: t ? t.end : '', bu: idx.bu >= 0 ? c[idx.bu] : '', type: idx.type >= 0 ? c[idx.type] : '', salary: idx.salary >= 0 ? num(c[idx.salary]) : 0 };
+    }).filter(Boolean);
+  }
+
+  function compare(hr) {
+    if (!hr.length) return [];
+    const dates = hr.map(h => h.date).sort(), lo = dates[0], hi = dates[dates.length - 1];
+    const pool = rows.filter(r => r.date >= lo && r.date <= hi), used = new Set(), out = [];
+    hr.forEach(h => {
+      const cand = pool.filter(r => !used.has(r.id) && r.date === h.date);
+      let m = h.start ? cand.find(r => r.start === h.start) || cand.find(r => r.start && Math.abs(toMin(r.start) - toMin(h.start)) <= C.timeToleranceMin) : (cand.length === 1 ? cand[0] : null);
+      if (!m) return out.push({ s: 'hr', h, why: ['HR có, sổ của bạn chưa có'] });
+      used.add(m.id);
+      const why = [];
+      if (h.end && m.end && h.end !== m.end) why.push('Giờ kết thúc: HR ' + h.end + ' ≠ ' + m.end);
+      if (h.bu && m.bu && !norm(h.bu).includes(norm(m.bu)) && !norm(m.bu).includes(norm(h.bu))) why.push('Cơ sở: HR ' + h.bu + ' ≠ ' + m.bu);
+      if (h.salary && Math.abs(h.salary - m.salary) > C.salaryTolerance) why.push('Lương: HR ' + h.salary.toLocaleString('vi-VN') + ' ≠ ' + m.salary.toLocaleString('vi-VN') + ' (lệch ' + (h.salary - m.salary).toLocaleString('vi-VN') + ')');
+      out.push({ s: why.length ? 'diff' : 'ok', h, m, why });
+    });
+    pool.filter(r => !used.has(r.id)).forEach(m => out.push({ s: 'mine', h: { date: m.date, start: m.start, end: m.end, bu: m.bu }, m, why: [m.cancel ? 'Ca cancel — HR không tính' : 'Sổ có, HR chưa tính'] }));
+    return out.sort((a, b) => a.h.date.localeCompare(b.h.date) || (a.h.start || '').localeCompare(b.h.start || ''));
+  }
+
+  let ym = '', result = [], hrText = '', pkYm = null;
+  const badge = { ok: ['s-ok', 'Khớp'], diff: ['s-diff', 'Lệch'], hr: ['s-hr', 'Thiếu ở sổ'], mine: ['s-mine', 'Thừa ở sổ'] };
+
+  function histView() {
+    const list = rows.filter(r => r.date.startsWith(ym)).sort((a, b) => a.date.localeCompare(b.date) || (a.start || '').localeCompare(b.start || ''));
+    const total = list.filter(r => !r.cancel || r.salary).reduce((s, r) => s + r.salary, 0), un = list.filter(r => !r.check).length;
+    const body = list.map(r => `<tr data-s="${r.check ? 'ok' : ''}"><td class="c-chk"><label class="ck ok"><input type="checkbox" data-c="${esc(r.id)}" ${r.check ? 'checked' : ''}><i></i></label></td><td class="nw">${fmtDate(r.date)}</td><td class="nw">${esc(r.start)} – ${esc(r.end)}</td><td>${esc(r.bu)}</td><td><span class="tag" style="--th:${hue(r.type)}">${esc(r.type)}</span>${r.cancel ? '<span class="tag cancel">CANCEL</span>' : ''}</td><td class="n">${r.students || '<span class="dash">—</span>'}</td><td class="n nw sal">${mny(r.salary)}</td></tr>`).join('');
+    return `<div class="rc-row"><div id="rcMonth" class="rc-month"></div><div class="rc-sum"><b class="s-all">${list.length} ca</b><b class="s-ok">Lương ${mny(total)}</b><b class="s-diff">${un} chưa check</b></div></div>`
+      + `<div class="rc-table scroll-x"><table><thead><tr><th class="c-chk"></th><th>Ngày</th><th>Giờ</th><th>Cơ sở</th><th>Loại</th><th class="n">HV</th><th class="n">Lương</th></tr></thead><tbody>${body || '<tr><td colspan="7" class="rc-none">Chưa có ca trong tháng này</td></tr>'}</tbody></table></div>`;
+  }
+
+  function reconView() {
+    const cnt = k => result.filter(x => x.s === k).length;
+    const mineSum = result.filter(x => x.m && x.s !== 'mine').reduce((s, x) => s + x.m.salary, 0), hrSum = result.reduce((s, x) => s + (x.h.salary || 0), 0);
+    const rowsHtml = result.map(x => `<tr data-s="${x.s}"><td class="nw">${fmtDate(x.h.date)}</td><td class="nw">${esc(x.h.start)} – ${esc(x.h.end)}</td><td>${esc(x.h.bu)}</td><td><span class="rc-badge ${badge[x.s][0]}">${badge[x.s][1]}</span></td><td class="rc-why">${x.why.map(esc).join('<br>')}</td></tr>`).join('');
+    return `<p class="page-note"></p><textarea id="rcText" placeholder="Dán bảng công HR">${esc(hrText)}</textarea><div class="rc-row"><button class="btn primary" id="rcRun" type="button">So sánh</button>${cnt('ok') ? '<button class="btn" id="rcCheck" type="button">Check ' + cnt('ok') + ' ca khớp</button>' : ''}</div>`
+      + (result.length ? `<div class="rc-sum"><b class="s-ok">Khớp ${cnt('ok')}</b><b class="s-diff">Lệch ${cnt('diff')}</b><b class="s-hr">Thiếu ở sổ ${cnt('hr')}</b><b class="s-mine">Thừa ở sổ ${cnt('mine')}</b>${hrSum ? `<b class="s-all">HR ${mny(hrSum)} · Sổ ${mny(mineSum)}</b>` : ''}</div>`
+        + `<div class="rc-table scroll-x"><table><thead><tr><th>Ngày</th><th>Giờ</th><th>Cơ sở</th><th>Kết quả</th><th>Chi tiết</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>` : '');
+  }
+
+  function renderHistPage() {
+    ym = ym || month;
+    $('pgHist').innerHTML = histView();
+    const host = $('rcMonth');
+    if (host) {
+      pkYm = Pick(host, { mode: 'month', onChange: v => { if (v) { ym = v; renderHistPage(); } } });
+      pkYm.setValue(ym);
+    }
+  }
+  function renderReconPage() {
+    if (document.activeElement && document.activeElement.id === 'rcText') return;
+    ym = ym || month;
+    $('pgRecon').innerHTML = reconView();
+  }
+  pageRenderers.hist = renderHistPage;
+  pageRenderers.recon = renderReconPage;
+
+  $('pgHist').onchange = e => {
+    if (e.target.dataset.c) setChecked([e.target.dataset.c], e.target.checked);
+  };
+  $('pgRecon').addEventListener('input', e => { if (e.target.id === 'rcText') hrText = e.target.value; });
+  $('pgRecon').onclick = e => {
+    if (e.target.id === 'rcRun') {
+      hrText = $('rcText').value;
+      try { result = compare(parseHr(hrText, (ym || month).slice(0, 4))); if (!result.length) toast('Không đọc được dòng dữ liệu nào'); }
+      catch (er) { result = []; toast(er.message, { ms: 4500 }); }
+      $('rcText').blur();
+      renderReconPage();
+    } else if (e.target.id === 'rcCheck') {
+      setChecked(result.filter(x => x.s === 'ok').map(x => x.m.id), true);
+      toast('Đã check các ca khớp');
+    }
+  };
+})();
+
+/* ═══════════════ EXTRAS ═══════════════ */
+(() => {
+  const { name, author } = CONFIG.BRAND;
+  const by = '<p class="brand-by">Design by <b>' + esc(author) + '</b></p>';
+  document.querySelector('.login-card')?.insertAdjacentHTML('beforeend', by);
+  document.title = CONFIG.BRAND.full || name;
+})();
+
+(() => {
+  const card = $('nextCard');
+  const when = (r, now) => new Date(r.date + 'T' + r.start + ':00') - now;
+  function left(ms) {
+    const m = Math.round(ms / 60000);
+    if (m < 60) return 'còn ' + m + ' phút';
+    if (m < 1440) return 'còn ' + Math.floor(m / 60) + ' giờ' + (m % 60 ? ' ' + (m % 60) + ' phút' : '');
+    const d = Math.floor(m / 1440);
+    return d === 1 ? 'ngày mai' : 'còn ' + d + ' ngày';
+  }
+  function renderNext() {
+    const now = new Date();
+    const live = rows.find(r => !r.cancel && r.start && r.end && when(r, now) <= 0 && new Date(r.date + 'T' + r.end + ':00') > now);
+    const nxt = live || rows.filter(r => !r.cancel && r.start && when(r, now) > 0).sort((a, b) => when(a, now) - when(b, now))[0];
+    if (!nxt) {
+      card.innerHTML = '<div class="nx-main"><span class="nx-tag">Ca tiếp theo</span><strong class="nx-empty">Chưa có ca sắp tới</strong></div><button class="btn primary" id="nxAdd" type="button">+ Thêm ca</button>';
+      $('nxAdd').onclick = () => $('add').click();
+      return;
+    }
+    const url = safeUrl(nxt.link);
+    card.innerHTML = '<div class="nx-main"><span class="nx-tag">' + (live ? 'Đang diễn ra' : 'Ca tiếp theo') + '</span>'
+      + '<strong class="nx-time">' + esc(nxt.start) + ' – ' + esc(nxt.end) + '</strong>'
+      + '<span class="nx-meta">' + fmtDate(nxt.date) + (nxt.bu ? ' · ' + esc(nxt.bu) : '') + (nxt.type ? ' · ' + esc(nxt.type) : '') + '</span></div>'
+      + '<div class="nx-side"><span class="nx-left">' + (live ? 'đang trực' : left(when(nxt, now))) + '</span>'
+      + '<span class="nx-sal salv">' + mny(nxt.salary) + '</span>'
+      + (url ? '<a class="btn" href="' + esc(url) + '" target="_blank" rel="noopener">Mở LMS</a>' : '') + '</div>';
+  }
+
+  function renderDelta() {
+    const el = $('sCaDelta');
+    if (page !== 'work' && page !== 'cal') { el.textContent = ''; return; }
+    const [y, m] = month.split('-').map(Number);
+    const pm = new Date(y, m - 2, 1), key = pm.getFullYear() + '-' + pad(pm.getMonth() + 1);
+    const cnt = k => rows.filter(r => r.date.startsWith(k) && !r.cancel && r.date <= today()).length;
+    const prev = cnt(key), cur = cnt(month);
+    if (!prev || !cur) { el.textContent = ''; return; }
+    const d = cur - prev;
+    el.textContent = (d > 0 ? '+' : '') + d + ' so với Th' + (pm.getMonth() + 1);
+    el.dataset.d = d > 0 ? 'up' : d < 0 ? 'down' : 'eq';
+  }
+
+  const base = window.renderAll;
+  window.renderAll = function () { base.apply(this, arguments); renderNext(); renderDelta(); };
+  setInterval(renderNext, 60000);
+  renderNext();
+})();
+
+(() => {
+  const base = window.renderAll;
+  window.renderAll = function () {
+    base.apply(this, arguments);
+    const key = scope === 'year' ? String(year) : month;
+    $('app').classList.toggle('is-empty', !rows.some(r => r.date.startsWith(key)));
+  };
+})();
+
+(() => {
+  const M = CONFIG.MOTION, app = $('app');
+  const calm = matchMedia('(prefers-reduced-motion:reduce)');
+  const fine = matchMedia('(pointer:fine)');
+  const cssvars = document.createElement('style');
+  cssvars.textContent = ':root{--stagger:' + M.staggerMs + 'ms}';
+  document.head.appendChild(cssvars);
+
+  const counters = [
+    ['sCa', t => Number(t.replace(/\D/g, '')), v => String(Math.round(v))],
+    ['sSt', t => Number(t.replace(/\./g, '').replace(',', '.')), v => v.toFixed(2).replace('.', ',')],
+    ['sSal', t => (/^[\d.]+ đ$/.test(t) ? Number(t.replace(/\D/g, '')) : NaN), v => money(Math.round(v))]
+  ];
+  function count(el, parse, fmt) {
+    const to = parse(el.textContent);
+    if (Number.isNaN(to) || calm.matches) { el._v = to; return; }
+    const from = el._v;
+    el._v = to;
+    if (from == null || Number.isNaN(from) || from === to) return;
+    const t0 = performance.now();
+    (function tick(now) {
+      const k = Math.min(1, (now - t0) / M.countMs), e = 1 - Math.pow(1 - k, 3);
+      el.textContent = k < 1 ? fmt(from + (to - from) * e) : fmt(to);
+      if (k < 1) requestAnimationFrame(tick);
+    })(t0);
+    el.textContent = fmt(from);
+  }
+
+  let lastKey = '', lastMonth = month, animT = 0;
+  const base = window.renderAll;
+  window.renderAll = function () {
+    base.apply(this, arguments);
+    counters.forEach(([id, p, f]) => count($(id), p, f));
+    const key = [page, month, year, view].join('|');
+    if (key !== lastKey) {
+      if (lastKey && !calm.matches) {
+        app.dataset.anim = '1';
+        clearTimeout(animT);
+        animT = setTimeout(() => delete app.dataset.anim, 700);
+        if (PERIOD_PAGES.includes(page) && page !== 'year' && month !== lastMonth && fine.matches) swipeFx(month > lastMonth ? 1 : -1);
+      }
+      lastKey = key;
+      lastMonth = month;
+    }
+  };
+
+  const sync = $('sync');
+  const setLoad = () => app.classList.toggle('is-loading', sync.dataset.s === 'busy' && !rows.length);
+  new MutationObserver(setLoad).observe(sync, { attributes: true, attributeFilter: ['data-s'] });
+  setLoad();
+
+  document.addEventListener('change', e => {
+    if (e.target.closest && e.target.closest('.ck') && navigator.vibrate) navigator.vibrate(10);
+  });
+})();
+
+(() => {
+  const cards = $('tCards'), fine = matchMedia('(pointer:fine)');
+  const TH = 90;
+  let el = null, sx = 0, sy = 0, dx = 0, lock = '';
+
+  cards.addEventListener('touchstart', e => {
+    el = e.target.closest('.rcard');
+    if (!el || e.touches.length !== 1) { el = null; return; }
+    e.stopPropagation();
+    sx = e.touches[0].clientX; sy = e.touches[0].clientY; dx = 0; lock = '';
+    el.style.transition = 'none';
+  }, { passive: true });
+
+  cards.addEventListener('touchmove', e => {
+    if (!el) return;
+    const x = e.touches[0].clientX - sx, y = e.touches[0].clientY - sy;
+    if (!lock) {
+      if (Math.abs(x) < 10 && Math.abs(y) < 10) return;
+      lock = Math.abs(x) > Math.abs(y) * 1.5 ? 'h' : 'v';
+    }
+    if (lock !== 'h') return;
+    dx = Math.max(-140, Math.min(140, x));
+    el.style.transform = 'translateX(' + dx + 'px)';
+    el.dataset.swipe = dx > TH ? 'ok' : dx < -TH ? 'del' : dx > 20 ? 'okp' : dx < -20 ? 'delp' : '';
+  }, { passive: true });
+
+  const end = () => {
+    if (!el) return;
+    const card = el, id = card.dataset.id, d = dx, was = lock;
+    el = null;
+    card.style.transition = 'transform .2s var(--ease)';
+    card.style.transform = '';
+    delete card.dataset.swipe;
+    if (was !== 'h') return;
+    const r = findRow(id);
+    if (!r) return;
+    if (d > TH) { if (navigator.vibrate) navigator.vibrate(10); setChecked([id], !r.check); toast(r.check ? 'Đã bỏ check' : 'Đã check'); }
+    else if (d < -TH) { if (navigator.vibrate) navigator.vibrate(10); deleteRows([r]); }
+  };
+  cards.addEventListener('touchend', end, { passive: true });
+  cards.addEventListener('touchcancel', end, { passive: true });
+
+  const mail = $('fMail');
+  const btn = document.createElement('button');
+  btn.type = 'button'; btn.className = 'btn-sm'; btn.id = 'mailPaste'; btn.textContent = '📋 Dán từ clipboard';
+  mail.after(btn);
+  btn.onclick = async () => {
+    try {
+      mail.value = await navigator.clipboard.readText();
+      mail.dispatchEvent(new Event('input'));
+    } catch { toast('Trình duyệt chưa cho đọc clipboard — hãy dán thủ công (Ctrl+V)'); }
+  };
+  const open0 = window.openForm;
+  window.openForm = function (id) {
+    open0.apply(this, arguments);
+    if (!id && fine.matches) mail.focus();
+  };
+})();
+
+/* ═══════════════ FX (ÂM THANH, HIỆU ỨNG) ═══════════════ */
+(() => {
+  const B = CONFIG.BRAND;
+
+  const credit = '© ' + B.year + ' <b>' + esc(B.full || B.name) + '</b> · Design by <b>' + esc(B.author) + '</b> · v' + esc(B.version);
+  const foot = $('appCredit');
+  if (foot) foot.innerHTML = credit;
+  const about = $('aboutLine');
+  if (about) about.innerHTML = esc(B.tagline) + '<br>Thiết kế &amp; phát triển bởi <b>' + esc(B.author) + '</b><br>© ' + B.year + ' — phiên bản ' + esc(B.version) + '. Mọi quyền được bảo lưu.';
+  const aName = $('aboutName');
+  if (aName) aName.textContent = (B.full || B.name) + ' (' + B.name + ')';
+
+  const SKEY = 'gv_snd_cfg';
+  const GROUPS = [['tap', 'Bấm nút'], ['nav', 'Chuyển trang, đổi kiểu xem'], ['ok', 'Lưu, xác nhận'], ['check', 'Tick ô check'], ['del', 'Xóa']];
+  const STYLES = {
+    soft: { label: 'Nhẹ', s: {
+      tap: [[880, 0.05, 'sine', 1]], nav: [[740, 0.06, 'sine', 1]], check: [[660, 0.05, 'sine', 1], [990, 0.06, 'sine', 0.9]],
+      ok: [[660, 0.07, 'sine', 1], [880, 0.07, 'sine', 1], [1320, 0.1, 'sine', 0.9]], del: [[320, 0.09, 'triangle', 1], [220, 0.12, 'triangle', 1]] } },
+    wood: { label: 'Gõ gỗ', s: {
+      tap: [[420, 0.03, 'triangle', 1.2]], nav: [[520, 0.03, 'triangle', 1.2]], check: [[460, 0.03, 'triangle', 1.2], [620, 0.04, 'triangle', 1.2]],
+      ok: [[520, 0.04, 'triangle', 1.2], [700, 0.05, 'triangle', 1.2]], del: [[260, 0.06, 'triangle', 1.3], [190, 0.08, 'triangle', 1.3]] } },
+    bell: { label: 'Chuông', s: {
+      tap: [[1320, 0.1, 'sine', 0.9], [1980, 0.08, 'sine', 0.35]], nav: [[1175, 0.1, 'sine', 0.9]], check: [[1047, 0.08, 'sine', 0.9], [1568, 0.12, 'sine', 0.8]],
+      ok: [[1047, 0.09, 'sine', 0.9], [1319, 0.09, 'sine', 0.9], [1760, 0.16, 'sine', 0.8]], del: [[523, 0.14, 'sine', 1], [392, 0.18, 'sine', 1]] } },
+    retro: { label: 'Điện tử', s: {
+      tap: [[1000, 0.04, 'square', 0.45]], nav: [[800, 0.04, 'square', 0.45]], check: [[800, 0.04, 'square', 0.45], [1200, 0.05, 'square', 0.45]],
+      ok: [[600, 0.05, 'square', 0.45], [900, 0.05, 'square', 0.45], [1400, 0.08, 'square', 0.45]], del: [[300, 0.07, 'square', 0.5], [150, 0.1, 'square', 0.5]] } }
+  };
+  const GROUP_OF = { tap: 'tap', nav: 'nav', ok: 'ok', del: 'del', toggle: 'check' };
+  const PEAK = 0.5; 
+
+  const DEF = { on: true, vol: 60, style: 'soft', groups: { tap: true, nav: true, ok: true, check: true, del: true } };
+  function load() {
+    const cfg = { ...DEF, groups: { ...DEF.groups } };
+    try {
+      const saved = JSON.parse(localStorage.getItem(SKEY) || 'null');
+      if (saved) {
+        if (typeof saved.on === 'boolean') cfg.on = saved.on;
+        if (Number.isFinite(saved.vol)) cfg.vol = Math.min(100, Math.max(0, saved.vol));
+        if (STYLES[saved.style]) cfg.style = saved.style;
+        Object.keys(cfg.groups).forEach(k => { if (saved.groups && typeof saved.groups[k] === 'boolean') cfg.groups[k] = saved.groups[k]; });
+      }
+    } catch {}
+    return cfg;
+  }
+  const cfg = load();
+  const save = () => { try { localStorage.setItem(SKEY, JSON.stringify(cfg)); } catch {} };
+
+  let ctx = null, last = 0;
+  function schedule(kind) {
+    const notes = (STYLES[cfg.style].s[kind]) || STYLES[cfg.style].s.tap;
+    const master = (cfg.vol / 100) * PEAK;
+    let t = ctx.currentTime + 0.01;
+    notes.forEach(([f, d, type, g]) => {
+      const o = ctx.createOscillator(), a = ctx.createGain();
+      o.type = type;
+      o.frequency.value = f;
+      a.gain.setValueAtTime(0.0001, t);
+      a.gain.exponentialRampToValueAtTime(Math.max(0.0002, master * g), t + 0.006);
+      a.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.06);
+      o.connect(a).connect(ctx.destination);
+      o.start(t);
+      o.stop(t + d + 0.09);
+      t += d * 0.85;
+    });
+  }
+  function play(kind, force) {
+    const grp = GROUP_OF[kind] || 'tap';
+    if (!force && (!cfg.on || cfg.vol <= 0 || !cfg.groups[grp])) return;
+    const now = performance.now();
+    if (!force && now - last < 35) return;
+    last = now;
+    try {
+      ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+      (ctx.state === 'suspended' ? ctx.resume() : Promise.resolve()).then(() => schedule(kind)).catch(() => {});
+    } catch {}
+  }
+  window.playSound = play;
+
+  const kindOf = el => {
+    if (el.closest('.danger,#selDel,#fDel')) return 'del';
+    if (el.closest('.btn.primary,#cfgSave,#rkApply')) return 'ok';
+    if (el.closest('.bnav,.more-menu,.seg,.view-toggle,.pill,.chip')) return 'nav';
+    return 'tap';
+  };
+  document.addEventListener('pointerdown', e => {
+    const b = e.target.closest && e.target.closest('button:not(:disabled),.pill,.chip,.cal-chip,.pk-d,.combo-list li');
+    if (!b || e.target.closest('.ck,.switch')) return;
+    play(kindOf(b));
+  }, { passive: true });
+  document.addEventListener('change', e => {
+    if (e.target.matches && e.target.matches('input[type=checkbox]') && !e.target.closest('#sndCard')) play(e.target.checked ? 'toggle' : 'tap');
+  });
+
+  const sw = $('sndOn'), rg = $('sndVol'), sv = $('sndVal'), stylesBox = $('sndStyle'), groupsBox = $('sndGroups'), testBtn = $('sndTest'), hint = $('sndHint');
+  if (sw && rg) {
+    const paint = () => {
+      sw.checked = cfg.on;
+      rg.value = cfg.vol;
+      sv.textContent = (cfg.on ? cfg.vol : 0) + '%';
+      [rg, testBtn].forEach(x => { x.disabled = !cfg.on; });
+      stylesBox.querySelectorAll('button').forEach(b => { b.disabled = !cfg.on; });
+      groupsBox.querySelectorAll('input').forEach(i => { i.disabled = !cfg.on; });
+      stylesBox.querySelectorAll('button').forEach(b => {
+        const on = b.dataset.s === cfg.style;
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-pressed', on);
+      });
+      hint.textContent = cfg.on && cfg.vol === 0 ? 'Âm lượng đang là 0%' : '';
+    };
+    stylesBox.innerHTML = Object.entries(STYLES).map(([k, v]) => '<button type="button" class="pill" data-s="' + k + '">' + esc(v.label) + '</button>').join('');
+    groupsBox.innerHTML = GROUPS.map(([k, l]) => '<label class="switch"><input type="checkbox" data-g="' + k + '"' + (cfg.groups[k] ? ' checked' : '') + '><span class="slider"></span><span>' + esc(l) + '</span></label>').join('');
+    paint();
+    sw.onchange = () => { cfg.on = sw.checked; save(); paint(); if (cfg.on) play('ok'); };
+    rg.oninput = () => { cfg.vol = Number(rg.value); sv.textContent = cfg.vol + '%'; };
+    rg.onchange = () => { save(); paint(); play('nav'); };
+    stylesBox.onclick = e => {
+      const b = e.target.closest('[data-s]');
+      if (!b) return;
+      cfg.style = b.dataset.s;
+      save();
+      paint();
+      play('ok');
+    };
+    groupsBox.onchange = e => {
+      const g = e.target.dataset.g;
+      if (!g) return;
+      cfg.groups[g] = e.target.checked;
+      save();
+      if (e.target.checked) play(g === 'check' ? 'toggle' : g);
+    };
+    testBtn.onclick = () => {
+      ['tap', 'nav', 'toggle', 'ok', 'del'].forEach((k, i) => setTimeout(() => play(k, true), i * 380));
+    };
+  }
+
+  const calm = matchMedia('(prefers-reduced-motion:reduce)');
+  document.addEventListener('pointerdown', e => {
+    if (calm.matches) return;
+    const el = e.target.closest && e.target.closest('.btn,.btn-sm,.btn-icon,.chip,.pill,.seg button,.keys-edit');
+    if (!el) return;
+    const r = el.getBoundingClientRect(), d = Math.max(r.width, r.height) * 2;
+    const s = document.createElement('span');
+    s.className = 'fx-ripple';
+    s.style.cssText = 'width:' + d + 'px;height:' + d + 'px;left:' + (e.clientX - r.left - d / 2) + 'px;top:' + (e.clientY - r.top - d / 2) + 'px';
+    el.appendChild(s);
+    setTimeout(() => s.remove(), 600);
+  }, { passive: true });
+})();
+
