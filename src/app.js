@@ -1378,7 +1378,7 @@ function renderQuick() {
     }
   });
   quick = out;
-  $('quickBox').hidden = !!editId || !out.length;
+  $('quickBox').hidden = true; /* ẩn mục "Dùng lại ca gần đây" */
   $('quickChips').innerHTML = out.map((r, i) => `<button type="button" class="chip" data-qi="${i}">${esc([r.type, r.bu, r.shift].filter(Boolean).join(' · '))}</button>`).join('');
 }
 

@@ -788,3 +788,14 @@ dialog[open]::backdrop{animation:fade .2s ease}
 .fl-g{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .fl-g>b{min-width:84px;font-size:13px;font-weight:500;color:var(--mut)}
 .fl-g .pill{flex-direction:row;padding:4px 12px;font-size:13px}
+
+/* ===== Tinh chỉnh chi tiết ===== */
+/* Thanh bên: số phím tắt mờ, chỉ rõ khi rê chuột; số đếm "Dự kiến" là chấm nhấn nhỏ */
+.nav-list>button .nav-k{background:transparent;border-color:transparent;font:500 11.5px/1 'Be Vietnam Pro',system-ui,sans-serif;min-width:0;padding:4px 6px;opacity:.5}
+.nav-list>button:hover .nav-k{opacity:1;border-color:var(--line);color:var(--ink)}
+.nav-list>button.on .nav-k{background:transparent;color:var(--pri);border-color:transparent;opacity:.85}
+.nav-n,.nav-list>button.on .nav-n{background:var(--pri);color:var(--on-pri);border:0;font-size:11.5px;font-weight:600;line-height:18px;padding:0 7px}
+/* Bảng: tiêu đề nhóm ngày nhẹ nhàng hơn */
+.data tr.day-row td{background:var(--th-bg);padding:9px 12px;font-size:13.5px;border-top:1px solid var(--line)}
+.data tr.day-row b{font-weight:600}
+.data tr.row td{border-bottom-color:var(--row-line)}
