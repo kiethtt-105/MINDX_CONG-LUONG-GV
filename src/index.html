@@ -41,8 +41,8 @@
       <img src="img/logo.svg" alt="" class="login-logo" />
       <h1>Bảng Công Giáo Viên</h1>
       <div class="login-form">
-        <label for="codeInput">Mã giáo viên</label>
-        <input type="text" id="codeInput" placeholder="VD: GV04229" autocomplete="username" autocapitalize="characters" spellcheck="false" maxlength="40" />
+        <label for="codeInput">Mã GV hoặc mã LMS</label>
+        <input type="text" id="codeInput" placeholder="Nhập mã GV hoặc mã LMS" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" />
         <label for="pinInput">Mã PIN</label>
         <input type="password" id="pinInput" placeholder="Nhập mã PIN" autocomplete="current-password" />
         <button class="btn primary full" id="btnLogin">Đăng nhập</button>
@@ -175,16 +175,6 @@
         <section class="page" id="pgSettings" data-pg="settings">
           <div class="two-col">
             <div class="stack">
-              <div class="card" id="sndCard">
-                <h3>Âm thanh khi bấm</h3>
-                <label class="switch"><input type="checkbox" id="sndOn"><span class="slider"></span><span>Bật âm thanh</span></label>
-                <div class="field"><span class="flabel">Âm lượng</span><div class="snd-row"><input type="range" id="sndVol" min="0" max="100" step="5" aria-label="Âm lượng"><span class="snd-val" id="sndVal">60%</span></div></div>
-                <div class="field"><span class="flabel">Kiểu âm</span><div class="pills" id="sndStyle"></div></div>
-                <div class="field"><span class="flabel">Phát âm khi</span>
-                  <div class="snd-groups" id="sndGroups"></div>
-                </div>
-                <div class="snd-test"><button class="btn" id="sndTest" type="button">▶ Nghe thử</button><span class="muted" id="sndHint"></span></div>
-              </div>
               <div class="card">
                 <h3>Giao diện</h3>
                 <div class="seg" id="themeSeg"><button type="button" data-theme-set="auto">Tự động</button><button type="button" data-theme-set="light">Sáng</button><button type="button" data-theme-set="dark">Tối</button></div>
