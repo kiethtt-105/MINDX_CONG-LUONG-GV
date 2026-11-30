@@ -1,4 +1,4 @@
-const C = 'gv-shell-v11';
+const C = 'gv-shell-v12';
 const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
 const FILES = ['/', '/index.html', '/app.css', '/app.js', '/img/logo.svg', '/manifest.json', '/img/icons/icon-192.png', '/img/icons/icon-512.png'];
 self.addEventListener('install', e => {
@@ -21,15 +21,18 @@ self.addEventListener('fetch', e => {
     return;
   }
   if (e.request.method !== 'GET' || u.origin !== location.origin || u.pathname.startsWith('/api/')) return;
-  e.respondWith(
-    fetch(e.request)
-      .then(r => {
-        if (r.ok) {
-          const cp = r.clone();
-          caches.open(C).then(c => c.put(e.request, cp));
-        }
-        return r;
-      })
-      .catch(() => caches.match(e.request).then(r => r || caches.match('/index.html')))
-  );
+  /* Ưu tiên bản mới từ mạng, nhưng mạng chậm quá 4 giây thì dùng bản đã lưu để app không bị treo */
+  e.respondWith((async () => {
+    const c = await caches.open(C);
+    const fresh = fetch(e.request).then(r => {
+      if (r.ok) c.put(e.request, r.clone());
+      return r;
+    });
+    fresh.catch(() => {});
+    try {
+      return await Promise.race([fresh, new Promise((_, rej) => setTimeout(rej, 4000))]);
+    } catch {
+      return (await c.match(e.request)) || (await c.match('/index.html')) || fresh;
+    }
+  })());
 });

@@ -689,6 +689,7 @@ function setSync(st) {
   e.classList.toggle('pending', n > 0);
 }
 
+let flushFails = 0, flushTimer = 0;
 async function flush() {
   if (flushing || !queue.length || !navigator.onLine || $('app').hidden) return;
   flushing = true;
@@ -706,14 +707,25 @@ async function flush() {
   } catch (e) {
     if (e.code === 'NETWORK') setSync('off');
     else if (e.code !== 'SESSION_EXPIRED') {
-      queue.shift();
-      saveQueue();
-      toast('Lỗi đồng bộ: ' + e.message);
+      /* Chỉ bỏ thay đổi khi máy chủ từ chối hẳn (lỗi 4xx); lỗi tạm thời (timeout, Apps Script chậm, 5xx) thì giữ lại và tự thử lại */
+      const permanent = e.status >= 400 && e.status < 500 && ![401, 408, 429].includes(e.status);
+      if (permanent) {
+        queue.shift();
+        saveQueue();
+        flushFails = 0;
+        toast('Máy chủ từ chối một thay đổi: ' + e.message, { ms: 6000 });
+      } else {
+        flushFails++;
+        if (flushFails === 1) toast('Chưa đồng bộ được — dữ liệu vẫn được giữ trên máy, app sẽ tự thử lại', { ms: 5000 });
+        clearTimeout(flushTimer);
+        flushTimer = setTimeout(flush, Math.min(300000, 15000 * 2 ** Math.min(flushFails - 1, 5)));
+      }
       setSync('err');
     }
     flushing = false;
     return;
   }
+  flushFails = 0;
   flushing = false;
   if (sent) await pull();
   setSync('ok');
@@ -740,6 +752,14 @@ window.addEventListener('beforeunload', e => {
   if (queue.length || flushing) {
     e.preventDefault();
     e.returnValue = '';
+  }
+});
+/* Đóng/tải lại tab trong lúc còn nút "Hoàn tác": chốt việc xóa vào hàng đợi để không bị hiện lại */
+window.addEventListener('pagehide', () => {
+  if (tPend) {
+    const p = tPend;
+    tPend = null;
+    p();
   }
 });
 window.addEventListener('offline', () => setSync('off'));
