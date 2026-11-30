@@ -526,7 +526,7 @@ function missingOf(r) {
   if (!r.type) m.push(['Loại trực', 'fType']);
   if (!r.date) m.push(['Ngày', 'fDate']);
   if (!r.bu) m.push(['Cơ sở', 'fBu']);
-  if (!r.shift) m.push(['Shift', 'fShift']);
+  if (!r.shift && !(r.start && r.end)) m.push(['Shift', 'fShift']);
   else if (!r.start || !r.end) m.push(['Shift này chưa có giờ (thêm giờ vào bảng RANK_LUONG)', 'fShift']);
   if (needClass(r.type)) {
     if (!r.classCode) m.push(['Mã lớp', 'fClass']);
@@ -590,7 +590,10 @@ try { showSal = sessionStorage.getItem(SAL_KEY) === '1'; } catch {}
 const saveSal = () => { try { sessionStorage.setItem(SAL_KEY, showSal ? '1' : '0'); } catch {} };
 let year = new Date().getFullYear(), month = ymOf(new Date());
 let repeatDows = new Set(), dowAuto = true, quick = [], queue = [], flushing = false;
-const flt = { q: '' };
+const flt = { q: '', type: new Set(), bu: new Set(), shift: new Set(), st: new Set() };
+const FLT_KEYS = ['type', 'bu', 'shift', 'st'];
+const shiftKey = r => r.shift || (r.start && r.end ? r.start + '-' + r.end : '');
+const stKey = r => (r.cancel ? 'huy' : r.check ? 'da' : 'chua');
 const sel = new Set();
 const hiding = new Set();
 const upOpen = new Set();
@@ -599,8 +602,8 @@ let upInit = false;
 const findRow = id => rows.find(r => r.id === id);
 
 const cmbBu = Combo($('fBu'), { placeholder: 'Chọn cơ sở', searchable: true });
-const cmbType = Combo($('fType'), { placeholder: 'Chọn loại trực', searchable: true, onChange: v => setType(v) });
-const cmbShift = ShiftPills($('fShift'), () => onShiftChange());
+const cmbType = ShiftPills($('fType'), v => setType(v), { sticky: true, empty: 'Chưa có loại trực nào' });
+const cmbShift = Combo($('fShift'), { placeholder: 'Chọn ca / shift', onChange: () => onShiftChange() });
 const cmbRank = Combo($('cfgRank'), { placeholder: 'Chọn rank', searchable: true });
 const pkDate = Pick($('fDate'), { mode: 'date' });
 const pkStart = Pick($('fStart'), { mode: 'time' });
@@ -610,21 +613,21 @@ const pkDup = Pick($('dupFrom'), { mode: 'date' });
 const pkMonth = Pick($('mPick'), { mode: 'month' });
 const pkRk = Pick($('rkFrom'), { mode: 'date' });
 
-function ShiftPills(el, onChange) {
+function ShiftPills(el, onChange, { sticky = false, empty = 'Chưa có ca nào trong bảng' } = {}) {
   let opts = [], val = '', shown = [];
   el.classList.add('pills');
   const paint = () => {
     shown = val && !opts.some(o => o.value === val) ? [...opts, { value: val, label: val }] : opts;
     el.innerHTML = shown.length
       ? shown.map((o, i) => `<button type="button" class="pill${o.value === val ? ' on' : ''}" data-i="${i}" aria-pressed="${o.value === val}">${esc(o.label)}${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</button>`).join('')
-      : '<em class="dash">Chưa có ca nào trong bảng</em>';
+      : '<em class="dash">' + esc(empty) + '</em>';
   };
   el.onclick = e => {
     const b = e.target.closest('[data-i]');
     if (!b) return;
     const o = shown[Number(b.dataset.i)];
     if (!o) return;
-    val = val === o.value ? '' : o.value;
+    val = !sticky && val === o.value ? '' : o.value;
     paint();
     onChange(val);
   };
@@ -879,7 +882,7 @@ function deleteRows(list) {
 
 const scopeRows = () => rows.filter(r => r.date.startsWith(scope === 'month' ? month : String(year)));
 const baseRows = () => scopeRows().filter(r => r.date <= today());
-const filterCount = () => (flt.q.trim() ? 1 : 0);
+const filterCount = () => (flt.q.trim() ? 1 : 0) + FLT_KEYS.reduce((n, k) => n + flt[k].size, 0);
 
 function clashIds(list) {
   const byDay = {}, out = new Set();
@@ -900,6 +903,10 @@ function clashIds(list) {
 }
 
 function basicOk(r) {
+  if (flt.type.size && !flt.type.has(r.type)) return false;
+  if (flt.bu.size && !flt.bu.has(r.bu)) return false;
+  if (flt.shift.size && !flt.shift.has(shiftKey(r))) return false;
+  if (flt.st.size && !flt.st.has(stKey(r))) return false;
   const q = flt.q.trim().toLowerCase();
   return !q || [r.id, r.note, r.link, r.shift, r.bu, r.type].some(v => String(v || '').toLowerCase().includes(q));
 }
@@ -922,10 +929,19 @@ function renderFilter() {
   if (!fopen) return;
   let inp = box.querySelector('[data-q]');
   if (!inp) {
-    box.innerHTML = '<input data-q type="search" placeholder="Tìm theo ghi chú, link, cơ sở, shift..."><button type="button" class="btn-sm" data-clear>Xóa</button>';
+    box.innerHTML = '<div class="fl-top"><input data-q type="search" placeholder="Tìm theo ghi chú, link, cơ sở, shift..."><button type="button" class="btn-sm" data-clear>Xóa bộ lọc</button></div><div class="fl-groups" data-groups></div>';
     inp = box.querySelector('[data-q]');
   }
   if (document.activeElement !== inp) inp.value = flt.q;
+  const uniq = f => [...new Set(rows.map(f).filter(Boolean))].sort();
+  const groups = [
+    ['type', 'Loại trực', uniq(r => r.type).map(v => [v, v])],
+    ['bu', 'Cơ sở', uniq(r => r.bu).map(v => [v, v])],
+    ['shift', 'Ca', uniq(shiftKey).map(v => [v, v])],
+    ['st', 'Trạng thái', [['chua', 'Chưa check'], ['da', 'Đã check'], ['huy', 'Cancel']]]
+  ];
+  box.querySelector('[data-groups]').innerHTML = groups.filter(g => g[2].length).map(([k, label, opts]) =>
+    `<div class="fl-g"><b>${label}</b>${opts.map(([v, t]) => `<button type="button" class="pill${flt[k].has(v) ? ' on' : ''}" aria-pressed="${flt[k].has(v)}" data-f="${k}" data-v="${esc(v)}">${esc(t)}</button>`).join('')}</div>`).join('');
 }
 
 const initials = n => String(n || '').trim().split(/\s+/).filter(Boolean).slice(-2).map(w => w[0]).join('').toUpperCase() || 'GV';
@@ -1230,13 +1246,16 @@ function syncBus() {
   cmbBu.setOptions([...BUS.map(b => ({ value: b.bu, label: b.bu, sub: b.name })), ...extra.map(b => ({ value: b, label: b }))]);
 }
 
-function syncShifts() {
-  cmbShift.setOptions([...(shifts || []).map(s => ({ value: s.shift, label: s.shift, sub: s.time && s.time !== s.shift ? s.time : '' }))]);
+function syncShifts(extra = '') {
+  const keep = extra || cmbShift.getValue();
+  const list = (shifts || []).map(s => ({ value: s.shift, label: s.shift, sub: s.time && s.time !== s.shift ? s.time : '' }));
+  if (keep && !list.some(o => o.value === keep)) list.push({ value: keep, label: keep });
+  cmbShift.setOptions(list);
 }
 
 function showShiftTime() {
   const s = pkStart.getValue(), e = pkEnd.getValue(), box = $('shiftTime');
-  box.hidden = !cmbShift.getValue();
+  box.hidden = !cmbShift.getValue() && !(s && e);
   box.textContent = s && e ? 'Giờ: ' + s + ' – ' + e : 'Shift này chưa có giờ trong bảng RANK_LUONG';
   box.classList.toggle('bad', !(s && e));
 }
@@ -1445,17 +1464,22 @@ function applyMail() {
 function openForm(id = null, preset = null, isDup = false) {
   syncTypes();
   syncBus();
-  syncShifts();
   editId = id || null;
   const t = today();
-  const base = { date: t.startsWith(month) ? t : month + '-01', type: lastType(), bu: lastBu(), shift: '', start: '', end: '', cancel: false, students: 0, link: '', note: '' };
+  const base = { date: t.startsWith(month) ? t : month + '-01', type: '', bu: '', shift: '', start: '', end: '', cancel: false, students: 0, link: '', note: '' };
   const r = id ? findRow(id) : preset ? { ...base, ...preset } : base;
   if (!r) return;
+  let shiftVal = r.shift || '';
+  if (!shiftVal && r.start && r.end) {
+    const hit = (shifts || []).find(s => String(s.time || s.shift || '').replace(/\s/g, '').replace(/–/g, '-') === r.start + '-' + r.end);
+    if (hit) shiftVal = hit.shift;
+  }
+  syncShifts(shiftVal);
 
   $('dTitle').textContent = id ? 'Sửa ca' : isDup ? 'Nhân đôi ca' : 'Thêm ca';
   pkDate.setValue(r.date);
   cmbBu.setValue(r.bu);
-  cmbShift.setValue(r.shift || '');
+  cmbShift.setValue(shiftVal);
   pkStart.setValue(r.start || '');
   pkEnd.setValue(r.end || '');
   showShiftTime();
@@ -1777,8 +1801,19 @@ on('fBtn', 'click', () => {
   }
 });
 $('filter').addEventListener('click', e => {
+  const f = e.target.closest('[data-f]');
+  if (f) {
+    const set = flt[f.dataset.f], v = f.dataset.v;
+    if (set.has(v)) set.delete(v); else set.add(v);
+    updateBadges();
+    renderFilter();
+    renderList();
+    renderUpcoming();
+    return;
+  }
   if (!e.target.closest('[data-clear]')) return;
   flt.q = '';
+  FLT_KEYS.forEach(k => flt[k].clear());
   renderAll();
 });
 $('filter').addEventListener('input', e => {
@@ -1963,6 +1998,7 @@ $('quickChips').onclick = e => {
   if (!b) return;
   const r = quick[Number(b.dataset.qi)];
   cmbBu.setValue(r.bu);
+  syncShifts(r.shift || '');
   cmbShift.setValue(r.shift || '');
   if (r.shift) onShiftChange();
   else {

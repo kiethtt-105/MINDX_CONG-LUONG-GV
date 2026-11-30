@@ -1,3 +1,4 @@
+
 :root{
   --bg:#f4f5fb;--card:#fff;--ink:#1b1d3a;--mut:#6b6f93;--line:#e3e5f3;--seg:#ecedf8;
   --pri:#5b5fe8;--pri2:#4a4ed0;--tint:#eceeff;--on-pri:#fff;--mark:var(--tint);--mark-ink:var(--pri2);
@@ -767,3 +768,23 @@ dialog[open]::backdrop{animation:fade .2s ease}
 .tag,.tag[style]{border-radius:6px;font-weight:500;font-size:12px;padding:2px 8px}
 .tag.cancel{background:var(--bad-bg);color:var(--bad)}
 .tag.todo{background:var(--warn-bg);color:var(--warn)}
+
+/* ===== Bố cục: bớt trống hai bên, chỉ còn MỘT thanh cuộn (cuộn cả trang) ===== */
+.shell{padding:0 36px 72px}
+.top,.main{max-width:1640px}
+@media(min-width:901px){
+  #tWrap{max-height:none;overflow:clip}          /* bỏ thanh cuộn riêng của bảng */
+  #tWrap thead th{top:0;background:var(--card)}  /* tiêu đề cột vẫn dính khi cuộn trang */
+}
+@media(min-width:1500px){
+  .shell{padding-inline:44px}
+}
+
+/* Bộ lọc nhiều nhóm */
+.filter-panel{flex-direction:column;align-items:stretch;gap:12px}
+.fl-top{display:flex;gap:10px;align-items:center}
+.fl-top input{flex:1}
+.fl-groups{display:grid;gap:8px}
+.fl-g{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.fl-g>b{min-width:84px;font-size:13px;font-weight:500;color:var(--mut)}
+.fl-g .pill{flex-direction:row;padding:4px 12px;font-size:13px}
