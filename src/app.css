@@ -1173,6 +1173,7 @@ input.ro:focus{box-shadow:none;border-color:var(--line)}
   .nav-list>button .nav-k{opacity:0;transform:translateX(4px)}
   .nav-list>button:hover .nav-k,.nav-list>button:focus-visible .nav-k{opacity:1;transform:none}
 }
+<<<<<<< HEAD
 @media screen and (max-width:900px){
   #btnKeys{display:none}
   .top{gap:8px}
@@ -1185,3 +1186,5 @@ input.ro:focus{box-shadow:none;border-color:var(--line)}
   .avatar-lg{width:92px;height:92px;font-size:30px}
   .rank-form .btn{width:100%}
 }
+=======
+>>>>>>> 9792636d21b34d0e958a37601381eb96e0e51d3b
