@@ -51,7 +51,8 @@ const Api = (() => {
     saveShifts: rows => call('save', { rows }),
     deleteShifts: ids => call('remove', { ids }),
     getProfile: () => call('getProfile'),
-    saveProfile: config => call('saveProfile', { config })
+    saveProfile: config => call('saveProfile', { config }),
+    saveKeys: keys => call('saveKeys', { keys })
   };
 })();
 
@@ -545,13 +546,18 @@ const PAGE_TITLES = { work: 'Bảng công', cal: 'Lịch tháng', up: 'Dự ki�
 const PERIOD_PAGES = ['work', 'cal', 'year'];
 const pageRenderers = {};
 const KEY_DEFS = [
-  ['Chung', [['add', 'Thêm ca', 'n'], ['today', 'Về hiện tại', 't'], ['prev', 'Tháng / năm trước', 'ArrowLeft'], ['next', 'Tháng / năm sau', 'ArrowRight'], ['month', 'Bảng công', '1'], ['cal', 'Lịch tháng', '2'], ['up', 'Dự kiến', '3'], ['year', 'Tổng kết năm', '4'], ['view', 'Đổi Bảng / Thẻ', 'v'], ['sal', 'Xem / ẩn lương', 's'], ['find', 'Tìm kiếm', 'f'], ['print', 'In / lưu PDF', 'e'], ['refresh', 'Làm mới', 'r'], ['profile', 'Hồ sơ', 'p'], ['help', 'Phím tắt', '?']]],
+  ['Trang', [['month', 'Bảng công', '1'], ['cal', 'Lịch tháng', '2'], ['up', 'Dự kiến', '3'], ['year', 'Tổng kết năm', '4'], ['hist', 'Lịch sử ca', '5'], ['recon', 'Đối soát HR', '6']]],
+  ['Chung', [['add', 'Thêm ca', 'n'], ['prev', 'Tháng / năm trước', 'ArrowLeft'], ['next', 'Tháng / năm sau', 'ArrowRight'], ['sal', 'Xem / ẩn lương', 's'], ['find', 'Tìm kiếm', 'f']]],
   ['Ca đã chọn', [['all', 'Chọn tất cả', 'a'], ['check', 'Check / bỏ check', 'c'], ['dup', 'Nhân đôi', 'd'], ['del', 'Xóa', 'Delete']]]
 ];
+const NAV_KEY = { work: 'month', cal: 'cal', up: 'up', year: 'year', hist: 'hist', recon: 'recon' };
 const KEYMAP_KEY = 'gv_keymap';
 const keyDefaults = () => Object.fromEntries(KEY_DEFS.flatMap(([, l]) => l.map(([id, , k]) => [id, k])));
 let keymap = keyDefaults();
-try { Object.assign(keymap, JSON.parse(localStorage.getItem(KEYMAP_KEY) || '{}')); } catch {}
+try {
+  const saved = JSON.parse(localStorage.getItem(KEYMAP_KEY) || '{}');
+  Object.keys(saved).forEach(a => { if (a in keymap) keymap[a] = saved[a]; });
+} catch {}
 let keyCapture = '';
 
 const on = (id, ev, fn) => { $(id)['on' + ev] = fn; };
@@ -574,10 +580,14 @@ const byDateDesc = (a, b) => b.date.localeCompare(a.date) || (a.start || '').loc
 
 let rows = [], ranks = [], cfg = {}, BUS = [], TYPES = [], shifts = [];
 let scope = 'month';
-let view = 'cards';
-let lastListView = 'cards';
+const savedView = (() => { try { return localStorage.getItem('gv_view'); } catch { return null; } })();
+let view = VIEWS.includes(savedView) ? savedView : 'cards';
+let lastListView = view;
 let page = 'work';
 let editId = null, formType = '', showSal = false, fopen = false;
+const SAL_KEY = 'gv_sal';
+try { showSal = sessionStorage.getItem(SAL_KEY) === '1'; } catch {}
+const saveSal = () => { try { sessionStorage.setItem(SAL_KEY, showSal ? '1' : '0'); } catch {} };
 let year = new Date().getFullYear(), month = ymOf(new Date());
 let repeatDows = new Set(), dowAuto = true, quick = [], queue = [], flushing = false;
 const flt = { q: '' };
@@ -589,8 +599,8 @@ let upInit = false;
 const findRow = id => rows.find(r => r.id === id);
 
 const cmbBu = Combo($('fBu'), { placeholder: 'Chọn cơ sở', searchable: true });
-const cmbType = Combo($('fType'), { placeholder: 'Chọn loại trực', searchable: true, onChange: v => setType(v) });
-const cmbShift = ShiftPills($('fShift'), () => onShiftChange());
+const cmbType = ShiftPills($('fType'), v => setType(v), { sticky: true, empty: 'Chưa có loại trực nào' });
+const cmbShift = Combo($('fShift'), { placeholder: 'Chọn ca / shift', onChange: () => onShiftChange() });
 const cmbRank = Combo($('cfgRank'), { placeholder: 'Chọn rank', searchable: true });
 const pkDate = Pick($('fDate'), { mode: 'date' });
 const pkStart = Pick($('fStart'), { mode: 'time' });
@@ -600,21 +610,21 @@ const pkDup = Pick($('dupFrom'), { mode: 'date' });
 const pkMonth = Pick($('mPick'), { mode: 'month' });
 const pkRk = Pick($('rkFrom'), { mode: 'date' });
 
-function ShiftPills(el, onChange) {
+function ShiftPills(el, onChange, { sticky = false, empty = 'Chưa có ca nào trong bảng' } = {}) {
   let opts = [], val = '', shown = [];
   el.classList.add('pills');
   const paint = () => {
     shown = val && !opts.some(o => o.value === val) ? [...opts, { value: val, label: val }] : opts;
     el.innerHTML = shown.length
       ? shown.map((o, i) => `<button type="button" class="pill${o.value === val ? ' on' : ''}" data-i="${i}" aria-pressed="${o.value === val}">${esc(o.label)}${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</button>`).join('')
-      : '<em class="dash">Chưa có ca nào trong bảng</em>';
+      : '<em class="dash">' + esc(empty) + '</em>';
   };
   el.onclick = e => {
     const b = e.target.closest('[data-i]');
     if (!b) return;
     const o = shown[Number(b.dataset.i)];
     if (!o) return;
-    val = val === o.value ? '' : o.value;
+    val = !sticky && val === o.value ? '' : o.value;
     paint();
     onChange(val);
   };
@@ -718,6 +728,7 @@ function ping() {
 function hideSal() {
   if (!showSal) return;
   showSal = false;
+  saveSal();
   if (!$('app').hidden) renderAll();
 }
 const bumpIdle = () => {};
@@ -789,6 +800,7 @@ async function pull() {
     cfg = d.cfg || {};
     BUS = d.bus || [];
     shifts = d.shifts || [];
+    applyRemoteKeys(d.keys);
     const stale = queue.length ? [] : rows.filter(r => r.type === 'FIXED' && r.salary !== calcSalary(r));
     stale.forEach(r => { r.salary = calcSalary(r); });
     chunk(stale, 100).forEach(c => enqueue({ k: 'save', rows: c.map(wire) }));
@@ -1218,13 +1230,16 @@ function syncBus() {
   cmbBu.setOptions([...BUS.map(b => ({ value: b.bu, label: b.bu, sub: b.name })), ...extra.map(b => ({ value: b, label: b }))]);
 }
 
-function syncShifts() {
-  cmbShift.setOptions([...(shifts || []).map(s => ({ value: s.shift, label: s.shift, sub: s.time && s.time !== s.shift ? s.time : '' }))]);
+function syncShifts(extra = '') {
+  const keep = extra || cmbShift.getValue();
+  const list = (shifts || []).map(s => ({ value: s.shift, label: s.shift, sub: s.time && s.time !== s.shift ? s.time : '' }));
+  if (keep && !list.some(o => o.value === keep)) list.push({ value: keep, label: keep });
+  cmbShift.setOptions(list);
 }
 
 function showShiftTime() {
   const s = pkStart.getValue(), e = pkEnd.getValue(), box = $('shiftTime');
-  box.hidden = !cmbShift.getValue();
+  box.hidden = !cmbShift.getValue() && !(s && e);
   box.textContent = s && e ? 'Giờ: ' + s + ' – ' + e : 'Shift này chưa có giờ trong bảng RANK_LUONG';
   box.classList.toggle('bad', !(s && e));
 }
@@ -1319,16 +1334,24 @@ function updateSalaryPreview() {
 
 function renderQuick() {
   const seen = new Set(), out = [];
-  [...rows].sort((a, b) => b.date.localeCompare(a.date)).forEach(r => {
-    const k = [r.type, r.bu, r.start, r.end].join('|');
-    if (r.type && !r.cancel && !seen.has(k) && out.length < 5) {
+  [...rows].sort((a, b) => String(b.date).localeCompare(String(a.date))).forEach(r => {
+    const k = [r.type, r.bu, r.shift].join('|');
+    if (r.type && !seen.has(k) && out.length < 5) {
       seen.add(k);
       out.push(r);
     }
   });
   quick = out;
   $('quickBox').hidden = !!editId || !out.length;
-  $('quickChips').innerHTML = out.map((r, i) => `<button type="button" class="chip" data-qi="${i}">${esc(r.type)} · ${esc(r.bu)}${r.start ? ' · ' + esc(r.start) + '-' + esc(r.end) : ''}</button>`).join('');
+  $('quickChips').innerHTML = out.map((r, i) => `<button type="button" class="chip" data-qi="${i}">${esc([r.type, r.bu, r.shift].filter(Boolean).join(' · '))}</button>`).join('');
+}
+
+function lastType() {
+  let v = '';
+  try {
+    v = localStorage.getItem('gv_type') || '';
+  } catch {}
+  return TYPES.includes(v) ? v : (TYPES[0] || '');
 }
 
 function lastBu() {
@@ -1425,12 +1448,12 @@ function applyMail() {
 function openForm(id = null, preset = null, isDup = false) {
   syncTypes();
   syncBus();
-  syncShifts();
   editId = id || null;
   const t = today();
-  const base = { date: t.startsWith(month) ? t : month + '-01', type: TYPES[0] || '', bu: lastBu(), shift: '', start: '', end: '', cancel: false, students: 0, link: '', note: '' };
+  const base = { date: t.startsWith(month) ? t : month + '-01', type: '', bu: '', shift: '', start: '', end: '', cancel: false, students: 0, link: '', note: '' };
   const r = id ? findRow(id) : preset ? { ...base, ...preset } : base;
   if (!r) return;
+  syncShifts(r.shift || '');
 
   $('dTitle').textContent = id ? 'Sửa ca' : isDup ? 'Nhân đôi ca' : 'Thêm ca';
   pkDate.setValue(r.date);
@@ -1447,6 +1470,7 @@ function openForm(id = null, preset = null, isDup = false) {
   $('fNote').value = r.note || '';
   $('fDel').hidden = !id;
   $('fDup').hidden = !id;
+  $('fNext').hidden = !!id;
   renderQuick();
 
   $('mailBox').hidden = !!id;
@@ -1523,7 +1547,7 @@ function onRepeatToggle() {
   updateRepeatUI();
 }
 
-async function saveForm() {
+async function saveForm(next = false) {
   const miss = missingOf(readForm());
   markInvalid(miss);
   if (miss.length) return toast('Còn thiếu: ' + miss.map(x => x[0]).join(', '), { ms: 4500 });
@@ -1555,13 +1579,17 @@ async function saveForm() {
 
   try {
     localStorage.setItem('gv_bu', list[0].bu);
+    if (list[0].type) localStorage.setItem('gv_type', list[0].type);
   } catch {}
+  const again = next === true && !editId && !$('fRepeat').checked;
+  const keep = { date: list[0].date, type: list[0].type, bu: list[0].bu, shift: list[0].shift, start: list[0].start, end: list[0].end };
   $('dlg').close();
   if (scope === 'month' && !$('fRepeat').checked) {
     month = list[0].date.slice(0, 7);
     year = Number(month.slice(0, 4));
   }
   commitRows(list, list.length > 1 ? 'Đã tạo ' + list.length + ' ca' : 'Đã lưu ca');
+  if (again) openForm(null, keep);
 }
 
 function openDup() {
@@ -1676,6 +1704,7 @@ async function applyRank() {
 
 function showLogin(errorMsg = '') {
   showSal = false;
+  saveSal();
   document.querySelectorAll('dialog[open]').forEach(d => d.close());
   closeFloats();
   $('loginScreen').hidden = false;
@@ -1707,6 +1736,7 @@ function bootDone() {
 function toggleSal() {
   if (showSal) return hideSal();
   showSal = true;
+  saveSal();
   bumpIdle();
   renderAll();
 }
@@ -1844,10 +1874,56 @@ on('selClear', 'click', () => {
 
 on('btnProfile', 'click', () => setPage('profile'));
 const keyLabel = k => ({ ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', Delete: 'Del', ' ': 'Space' }[k] || (k.length === 1 ? k.toUpperCase() : k));
+const KEYS_DIRTY = 'gv_keys_dirty';
+const KEY_ALIAS = { '←': 'ArrowLeft', left: 'ArrowLeft', arrowleft: 'ArrowLeft', '→': 'ArrowRight', right: 'ArrowRight', arrowright: 'ArrowRight', '↑': 'ArrowUp', up: 'ArrowUp', arrowup: 'ArrowUp', '↓': 'ArrowDown', down: 'ArrowDown', arrowdown: 'ArrowDown', del: 'Delete', delete: 'Delete', space: ' ', enter: 'Enter' };
+const normKey = v => {
+  const s = String(v == null ? '' : v).trim();
+  return KEY_ALIAS[s.toLowerCase()] || (s.length === 1 ? s.toLowerCase() : s);
+};
+const keyRows = () => KEY_DEFS.flatMap(([, l]) => l.map(([id, d]) => ({ id, label: d, key: keyLabel(keymap[id]) })));
+const persistKeys = () => { try { localStorage.setItem(KEYMAP_KEY, JSON.stringify(keymap)); } catch {} };
+let keysTimer = 0;
+function pushKeys() {
+  try { localStorage.setItem(KEYS_DIRTY, '1'); } catch {}
+  clearTimeout(keysTimer);
+  keysTimer = setTimeout(async () => {
+    try {
+      await Api.saveKeys(keyRows());
+      try { localStorage.removeItem(KEYS_DIRTY); } catch {}
+    } catch {}
+  }, 600);
+}
+function applyRemoteKeys(remote) {
+  let dirty = false;
+  try { dirty = localStorage.getItem(KEYS_DIRTY) === '1'; } catch {}
+  if (!remote || !Object.keys(remote).length || dirty) return pushKeys();
+  Object.keys(keymap).forEach(a => {
+    const v = normKey(remote[a]);
+    if (v) keymap[a] = v;
+  });
+  persistKeys();
+  renderNavKeys();
+  if ($('keysDlg').open) renderKeys();
+}
+function renderNavKeys() {
+  document.querySelectorAll('#bnav .nav-list>button[data-nav]').forEach(b => {
+    const act = NAV_KEY[b.dataset.nav];
+    let k = b.querySelector('.nav-k');
+    if (!act || !keymap[act]) return k && k.remove();
+    if (!k) {
+      k = document.createElement('span');
+      k.className = 'nav-k';
+      b.appendChild(k);
+    }
+    k.textContent = keyLabel(keymap[act]);
+  });
+}
 function renderKeys() {
+  renderNavKeys();
   $('keysBody').innerHTML = KEY_DEFS.map(([t, l]) => `<div class="keys-grp"><h4>${t}</h4>${l.map(([id, d]) => `<div class="keys-row"><span>${d}</span><button type="button" class="keys-edit${keyCapture === id ? ' cap' : ''}" data-a="${id}">${keyCapture === id ? 'Nhấn phím…' : `<kbd>${esc(keyLabel(keymap[id]))}</kbd>`}</button></div>`).join('')}</div>`).join('')
     + '<div class="keys-grp"><h4>Cố định</h4><div class="keys-row"><span>Bỏ chọn / đóng</span><span class="keys-k"><kbd>Esc</kbd></span></div><div class="keys-row"><span>Lưu ca</span><span class="keys-k"><kbd>Ctrl</kbd><kbd>Enter</kbd></span></div></div>';
 }
+renderNavKeys();
 const openKeys = () => {
   keyCapture = '';
   renderKeys();
@@ -1873,13 +1949,15 @@ document.addEventListener('keydown', e => {
   if (other) keymap[other] = keymap[keyCapture];
   keymap[keyCapture] = k;
   keyCapture = '';
-  try { localStorage.setItem(KEYMAP_KEY, JSON.stringify(keymap)); } catch {}
+  persistKeys();
+  pushKeys();
   renderKeys();
 }, true);
 on('keysReset', 'click', () => {
   keymap = keyDefaults();
   keyCapture = '';
   try { localStorage.removeItem(KEYMAP_KEY); } catch {}
+  pushKeys();
   renderKeys();
 });
 
@@ -1888,14 +1966,19 @@ $('quickChips').onclick = e => {
   if (!b) return;
   const r = quick[Number(b.dataset.qi)];
   cmbBu.setValue(r.bu);
+  syncShifts(r.shift || '');
   cmbShift.setValue(r.shift || '');
-  pkStart.setValue(r.start || '');
-  pkEnd.setValue(r.end || '');
-  showShiftTime();
+  if (r.shift) onShiftChange();
+  else {
+    pkStart.setValue(r.start || '');
+    pkEnd.setValue(r.end || '');
+    showShiftTime();
+  }
   $('fCancelled').checked = false;
   $('fStudents').value = r.students || 0;
   $('fClass').value = r.classCode || '';
   setType(r.type);
+  updateSalaryPreview();
 };
 
 on('add', 'click', () => openForm());
@@ -1931,6 +2014,7 @@ on('f', 'submit', e => {
   e.preventDefault();
   saveForm();
 });
+on('fNext', 'click', () => saveForm(true));
 on('fMinus', 'click', () => stepStudents(-1));
 on('fPlus', 'click', () => stepStudents(1));
 on('fCancelled', 'change', () => {
@@ -2110,12 +2194,12 @@ document.addEventListener('keydown', e => {
   const period = PERIOD_PAGES.includes(page);
   const fns = {
     add: () => openForm(),
-    today: goToday,
     month: () => setPage('work'),
     cal: () => setPage('cal'),
     up: () => setPage('up'),
     year: () => setPage('year'),
-    view: () => setView(VIEWS[(VIEWS.indexOf(view) + 1) % VIEWS.length]),
+    hist: () => setPage('hist'),
+    recon: () => setPage('recon'),
     sal: toggleSal,
     find: () => {
       if (page !== 'work') setPage('work');
@@ -2124,10 +2208,6 @@ document.addEventListener('keydown', e => {
       const q = $('filter').querySelector('[data-q]');
       if (q) q.focus();
     },
-    print: () => window.print(),
-    refresh: () => $('refresh').click(),
-    profile: () => setPage('profile'),
-    help: openKeys,
     all: () => {
       visibleList().forEach(r => sel.add(r.id));
       renderAll();
@@ -2159,12 +2239,17 @@ window.addEventListener('load', async () => {
     return;
   }
   try {
+    const warm = loadCache();
+    if (warm) {
+      hideLogin();
+      renderAll();
+      bootStep(1, 'ok');
+      bootDone();
+    }
     await Api.session(true);
     bootStep(1, 'ok');
     hideLogin();
-    if (loadCache()) {
-      renderAll();
-      bootDone();
+    if (warm) {
       loadAll();
     } else {
       bootStep(2, 'run');
@@ -2545,4 +2630,3 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').cat
     setTimeout(() => s.remove(), 600);
   }, { passive: true });
 })();
-
