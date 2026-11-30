@@ -583,7 +583,7 @@ let scope = 'month';
 const savedView = (() => { try { return localStorage.getItem('gv_view'); } catch { return null; } })();
 let view = VIEWS.includes(savedView) ? savedView : 'cards';
 let lastListView = view;
-let page = 'work';
+let page = 'cal';
 let editId = null, formType = '', showSal = false, fopen = false;
 const SAL_KEY = 'gv_sal';
 try { showSal = sessionStorage.getItem(SAL_KEY) === '1'; } catch {}
@@ -977,6 +977,7 @@ function renderHeader() {
 }
 
 function renderScope() {
+  document.body.dataset.page = page;
   document.body.classList.toggle('no-sal', !showSal);
   $('monthCtl').hidden = page === 'year';
   $('yearCtl').hidden = page !== 'year';
@@ -2683,3 +2684,72 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').cat
   }, { passive: true });
 })();
 
+
+/* ===== Giao diện "Lịch làm": lịch là trung tâm ===== */
+(() => {
+  let selId = null, selDate = null;
+  const DOW = ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
+  const dayRows = iso => rows.filter(r => r.date === iso).sort(byDateAsc);
+  const chip = r => `<button type="button" class="cal-chip${r.cancel ? ' is-cancel' : ''}${r.id === selId ? ' sel' : ''}" data-id="${esc(r.id)}" style="--th:${hue(r.type)}"><b>${esc(r.start)}${r.cancel ? '' : ' ·'}</b><span>${r.cancel ? 'Hủy' : esc(r.type)}</span><small>${esc(r.bu || '')}</small></button>`;
+
+  window.renderCal = renderCal = function () {
+    const [y, m] = month.split('-').map(Number);
+    const lead = (new Date(y, m - 1, 1).getDay() + 6) % 7;
+    const days = new Date(y, m, 0).getDate();
+    const total = Math.ceil((lead + days) / 7) * 7, t = today();
+    let h = '<div class="cal-head">' + ['THỨ 2', 'THỨ 3', 'THỨ 4', 'THỨ 5', 'THỨ 6', 'THỨ 7', 'CN'].map(x => `<span>${x}</span>`).join('') + '</div><div class="cal-grid">';
+    for (let i = 0; i < total; i++) {
+      const dt = new Date(y, m - 1, i - lead + 1), iso = ymd(dt), inM = dt.getMonth() === m - 1, a = dayRows(iso);
+      h += `<div class="cal-cell${inM ? '' : ' off'}${iso === t ? ' today' : ''}${iso === selDate ? ' picked' : ''}" data-date="${iso}"><div class="cal-d"><span>${dt.getDate()}</span></div>${a.slice(0, 3).map(chip).join('')}${a.length > 3 ? `<span class="cal-more">+${a.length - 3} ca</span>` : ''}</div>`;
+    }
+    $('calBox').innerHTML = h + '</div>';
+    renderHub();
+  };
+
+  function renderHub() {
+    const [y, m] = month.split('-').map(Number);
+    const ok = rows.filter(r => r.date.startsWith(month) && !r.cancel);
+    const hrs = ok.reduce((s, r) => s + stOf(r.start, r.end), 0), chk = ok.filter(r => r.check).length;
+    const sal = ok.reduce((s, r) => s + (r.salary || 0), 0);
+    $('hubHead').innerHTML = `<div class="hh-l"><img src="img/logo.svg" class="hh-x" alt=""><h2>Tháng ${m} <em>${y}</em></h2><p><b>${ok.length}</b> ca <b>${fmtSt(hrs)}</b> giờ <b>${chk}/${ok.length}</b> đã check <b class="salv">${mny(sal)}</b> lương tạm tính</p></div><div class="hh-r"><button class="btn-icon" data-hub="prev" aria-label="Tháng trước">‹</button><button class="btn" data-hub="today">Hôm nay</button><button class="btn-icon" data-hub="next" aria-label="Tháng sau">›</button><button class="btn primary" data-hub="add">+ Thêm ca</button></div>`;
+    const r = selId ? rows.find(x => x.id === selId) : null, date = r ? r.date : selDate;
+    let det;
+    if (r) {
+      const url = safeUrl(r.link), d = new Date(r.date + 'T00:00:00');
+      const kv = [['Cơ sở', r.bu], ['Shift', (r.shift || '') + (r.start ? ' · ' + r.start + ' – ' + r.end : '')], ['Mã lớp', r.classCode], ['Số học viên', r.students], ['Số giờ', fmtSt(stOf(r.start, r.end))], ['Lương', mny(r.salary)]].filter(x => x[1] !== undefined && x[1] !== null && x[1] !== '');
+      det = `<div class="dt-top"><span>${DOW[d.getDay()]} · ${fmtDate(r.date)}</span><span class="tag" style="--th:${hue(r.type)}">${esc(r.type)}</span></div><h3>${esc(r.type)}</h3><dl>${kv.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl><label class="dt-chk"><span>Đã check</span><input type="checkbox" data-hub-chk ${r.check ? 'checked' : ''}><i class="slider"></i></label><div class="dt-act"><button class="btn" data-hub="edit">Sửa</button><button class="btn" data-hub="dup">Nhân đôi</button>${url ? `<a class="btn" href="${esc(url)}" target="_blank" rel="noopener" aria-label="Mở LMS">↗</a>` : ''}</div>`;
+    } else if (date) {
+      const d = new Date(date + 'T00:00:00');
+      det = `<div class="dt-top"><span>${DOW[d.getDay()]} · ${fmtDate(date)}</span></div><h3>Chưa có ca</h3><p class="muted">Ngày này chưa có ca nào.</p><div class="dt-act"><button class="btn primary" data-hub="add-day">+ Thêm ca ngày này</button></div>`;
+    } else det = '<h3>Chọn một ca</h3><p class="muted">Bấm vào ca trên lịch để xem chi tiết.</p>';
+    const now = new Date(), at = x => new Date(x.date + 'T' + x.start + ':00');
+    const nx = rows.filter(x => !x.cancel && x.start && at(x) > now).sort((a, b) => at(a) - at(b)).slice(0, 3);
+    const lf = x => { const n = Math.ceil((new Date(x.date + 'T00:00:00') - new Date(today() + 'T00:00:00')) / 864e5); return n <= 0 ? 'hôm nay' : n === 1 ? 'ngày mai' : 'còn ' + n + ' ngày'; };
+    $('hubSide').innerHTML = `<section class="dt">${det}</section><section class="up"><header><b>Sắp tới</b><span>${nx.length} ca</span></header>${nx.map(x => { const d = new Date(x.date + 'T00:00:00'); return `<button type="button" class="up-r" data-date="${x.date}" data-id="${esc(x.id)}"><span class="up-d"><small>${d.getDay() ? 'T' + (d.getDay() + 1) : 'CN'}</small>${String(d.getDate()).padStart(2, '0')}</span><span><b>${esc(x.type)}${x.classCode ? ' · ' + esc(x.classCode) : x.bu ? ' · ' + esc(x.bu) : ''}</b><small>${esc(x.start)} – ${esc(x.end)} · ${lf(x)}</small></span></button>`; }).join('') || '<p class="muted">Chưa có ca sắp tới.</p>'}</section>`;
+  }
+
+  $('calBox').onclick = e => {
+    const c = e.target.closest('.cal-chip'), cell = e.target.closest('.cal-cell[data-date]');
+    if (c) { selId = c.dataset.id; selDate = cell ? cell.dataset.date : null; }
+    else if (cell) { selId = null; selDate = cell.dataset.date; }
+    else return;
+    renderCal();
+  };
+  const act = e => {
+    if (e.target.matches('[data-hub-chk]')) return setChecked([selId], e.target.checked);
+    if (e.type === 'change') return;
+    const b = e.target.closest('[data-hub],.up-r');
+    if (!b) return;
+    if (b.classList.contains('up-r')) { month = b.dataset.date.slice(0, 7); year = Number(month.slice(0, 4)); selId = b.dataset.id; selDate = b.dataset.date; return renderAll(); }
+    const a = b.dataset.hub;
+    if (a === 'prev') $('mPrev').click();
+    else if (a === 'next') $('mNext').click();
+    else if (a === 'today') { $('mToday').click(); selId = null; selDate = today(); renderAll(); }
+    else if (a === 'add') $('add').click();
+    else if (a === 'add-day') openForm(null, { date: selDate });
+    else if (a === 'edit') openForm(selId);
+    else if (a === 'dup') openForm(selId, null, true);
+  };
+  ['hubHead', 'hubSide'].forEach(i => { $(i).addEventListener('click', act); $(i).addEventListener('change', act); });
+  selDate = today();
+})();
