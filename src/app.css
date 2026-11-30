@@ -863,3 +863,7 @@ dialog[open]::backdrop{animation:fade .2s ease}
 .tag.cancel{background:var(--bad-bg);color:var(--bad)}
 .tag.todo{background:var(--warn-bg);color:var(--warn)}
 @media print{.tag[style]{background:#eee;color:#000}}
+.avatar{background-size:cover;background-position:center;background-repeat:no-repeat;overflow:hidden}
+.avatar-lg{width:84px;height:84px;font-size:28px}
+.avt-box{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.avt-act{display:flex;gap:8px;flex-wrap:wrap}

@@ -1,4 +1,4 @@
-const C = 'gv-shell-v16';
+const C = 'gv-shell-v17';
 const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
 const FILES = ['/', '/index.html', '/app.css', '/hub.css', '/app.js', '/img/logo.svg', '/manifest.json', '/favicon.png', '/img/icons/icon-192.png', '/img/icons/icon-512.png'];
 self.addEventListener('install', e => {
