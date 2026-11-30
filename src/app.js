@@ -1022,35 +1022,22 @@ function renderFilter() {
 }
 
 const initials = n => String(n || '').trim().split(/\s+/).filter(Boolean).slice(-2).map(w => w[0]).join('').toUpperCase() || 'GV';
-const avtKey = () => 'gv_avt_' + String(cfg[CODE_KEY] || '').toUpperCase();
-const getAvt = () => { try { return localStorage.getItem(avtKey()) || ''; } catch { return ''; } };
+const AVT_URL = '/img/avt.jpg';
+let avtOk = false;
 function paintAvt() {
-  const u = getAvt();
   ['uAv', 'pAv'].forEach(id => {
     const el = $(id);
     if (!el) return;
-    el.style.backgroundImage = u ? 'url(' + u + ')' : '';
-    el.textContent = u ? '' : initials(cfg.hoTen);
-    el.classList.toggle('has-img', !!u);
-  });
-  $('avtDel').hidden = !u;
-}
-function cropAvt(file) {
-  return new Promise((res, rej) => {
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      const n = 256, s = Math.min(img.width, img.height);
-      const c = document.createElement('canvas');
-      c.width = c.height = n;
-      c.getContext('2d').drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, n, n);
-      URL.revokeObjectURL(url);
-      res(c.toDataURL('image/jpeg', 0.85));
-    };
-    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('Không đọc được ảnh')); };
-    img.src = url;
+    el.style.backgroundImage = avtOk ? 'url(' + AVT_URL + ')' : '';
+    el.textContent = avtOk ? '' : initials(cfg.hoTen);
+    el.classList.toggle('has-img', avtOk);
   });
 }
+(() => {
+  const img = new Image();
+  img.onload = () => { avtOk = true; paintAvt(); };
+  img.src = AVT_URL;
+})();
 function renderHeader() {
   const full = CONFIG.BRAND.full || APP_NAME;
   $('brandName').textContent = full;
@@ -2187,26 +2174,6 @@ $('dlg').addEventListener('keydown', e => {
     e.preventDefault();
     $('f').requestSubmit();
   }
-});
-
-on('avtPick', 'click', () => $('avtFile').click());
-on('avtFile', 'change', async e => {
-  const f = e.target.files[0];
-  e.target.value = '';
-  if (!f) return;
-  try {
-    const d = await cropAvt(f);
-    localStorage.setItem(avtKey(), d);
-    paintAvt();
-    toast('Đã cập nhật ảnh đại diện');
-  } catch (err) {
-    toast('Lỗi: ' + err.message);
-  }
-});
-on('avtDel', 'click', () => {
-  try { localStorage.removeItem(avtKey()); } catch {}
-  paintAvt();
-  toast('Đã xóa ảnh đại diện');
 });
 
 on('cfgSave', 'click', async () => {
