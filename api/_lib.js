@@ -176,7 +176,7 @@ async function gas(action, payload = {}, sid = '') {
     throw new HttpError(502, 'GAS_BAD_RESPONSE', 'Apps Script trả về dữ liệu không hợp lệ (kiểm tra lại deploy / quyền truy cập)');
   }
   if (!json.ok) {
-    if (json.code === 'SESSION_INVALID') throw new HttpError(401, 'SESSION_EXPIRED', 'Phiên đã hết hạn hoặc tài khoản vừa đăng nhập ở thiết bị khác');
+    if (json.code === 'BAD_REQUEST') throw new HttpError(400, 'BAD_REQUEST', json.error || 'Dữ liệu không hợp lệ');
     throw new HttpError(502, 'GAS_ERROR', json.error || 'Lỗi Apps Script');
   }
   return json.data;
@@ -199,7 +199,7 @@ function cleanRow(r) {
   if (!str(r.type)) throw bad('Thiếu loại trực');
   const start = str(r.start, 5);
   const end = str(r.end, 5);
-  const cancel = r.type === 'FIXED' && (r.cancel === true || String(r.cancel).toLowerCase() === 'true');
+  const cancel = /^fixed$/i.test(str(r.type)) && (r.cancel === true || String(r.cancel).toLowerCase() === 'true');
   return {
     id: str(r.id, 40),
     date: str(r.date),
