@@ -78,3 +78,16 @@ body:not([data-page=cal]) .hub-side{display:none}
 
 /* mã GV / mã LMS luôn hiển thị in hoa (placeholder giữ nguyên) */
 #codeInput:not(:placeholder-shown),[data-k=maLms]:not(:placeholder-shown){text-transform:uppercase}
+
+/* ---- hiệu ứng: chỉ ở các khoảnh khắc có ý nghĩa ---- */
+@keyframes chipIn{from{opacity:0;transform:translateY(6px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes dtIn{from{opacity:0;transform:translateX(10px)}to{opacity:1;transform:none}}
+.hub .cal.mon-in .cal-chip{animation:chipIn .38s var(--ease) backwards;animation-delay:calc(var(--i,0)*14ms)}
+.hub-side .dt.in{animation:dtIn .28s var(--ease)}
+.hub .cal-chip{transition:transform .15s var(--ease),box-shadow .15s,background-color .15s}
+.hub .cal-chip:hover{transform:translateY(-1px);box-shadow:0 3px 8px rgba(0,0,0,.12)}
+.hub .cal-cell{cursor:pointer;transition:background-color .15s}
+.hub .cal-cell:hover{background:color-mix(in srgb,var(--pri) 4%,transparent)}
+.btn:active,.btn-icon:active,.btn-sm:active{transform:scale(.96)}
+.up-r{transition:transform .15s var(--ease)}.up-r:hover{transform:translateX(3px)}
+.hub-head h2 em{font-weight:800}
