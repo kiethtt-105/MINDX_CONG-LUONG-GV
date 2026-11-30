@@ -75,3 +75,6 @@ body:not([data-page=cal]) .hub-side{display:none}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]) .hub .cal-chip,:root:not([data-theme=light]) .dt .tag[style]{background:hsl(var(--th) 40% 20%);color:hsl(var(--th) 70% 85%)}}
 :root[data-theme=dark] .hub .cal-chip,:root[data-theme=dark] .dt .tag[style]{background:hsl(var(--th) 40% 20%);color:hsl(var(--th) 70% 85%)}
 @media(min-width:901px){.nav-brand{display:none}.nav-list{padding-top:14px}}
+
+/* mã GV / mã LMS luôn hiển thị in hoa (placeholder giữ nguyên) */
+#codeInput:not(:placeholder-shown),[data-k=maLms]:not(:placeholder-shown){text-transform:uppercase}
