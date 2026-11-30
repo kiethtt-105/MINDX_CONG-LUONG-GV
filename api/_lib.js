@@ -12,6 +12,9 @@ const bad = msg => new HttpError(400, 'BAD_REQUEST', msg);
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
 const endOfDay = now => (Math.floor((now + VN_OFFSET_MS) / 86400000) + 1) * 86400000 - VN_OFFSET_MS;
 const COOKIE_NAME = 'gv_session';
+/* Phiên sống 30 phút kể từ lần app liên lạc gần nhất (app tự báo "còn dùng" khi đang mở). Đóng tab thì sau 30 phút phải đăng nhập lại. */
+const IDLE_MS = 30 * 60 * 1000;
+const slide = (cap, now = Date.now()) => Math.min(now + IDLE_MS, cap);
 const CFG_KEYS = ['maLms', 'hoTen', 'username', 'emailMindx', 'emailCaNhan', 'chiNhanh', 'khoi', 'viTri', 'ngayVao', 'maHr', 'rank', 'rankHistory'];
 
 function getEnv() {
@@ -70,15 +73,21 @@ function writeCookie(req, res, token, maxAgeSec) {
 
 const session = {
   async start(req, res) {
-    const s = { sid: crypto.randomBytes(16).toString('hex'), exp: endOfDay(Date.now()) };
-    await gas('setSession', { sid: s.sid, exp: s.exp });
-    writeCookie(req, res, sign(s), null);
+    const now = Date.now();
+    const cap = endOfDay(now);
+    const s = { sid: crypto.randomBytes(16).toString('hex'), cap, exp: slide(cap, now) };
+    await gas('setSession', { sid: s.sid, exp: cap });
+    writeCookie(req, res, sign(s), Math.floor(IDLE_MS / 1000));
     return s;
   },
-  require(req) {
+  require(req, res) {
     const p = verify(readCookie(req));
-    if (!p) throw new HttpError(401, 'SESSION_EXPIRED', 'Phiên đăng nhập đã hết hạn');
-    return p;
+    if (!p || (p.cap && p.cap <= Date.now())) throw new HttpError(401, 'SESSION_EXPIRED', 'Phiên đăng nhập đã hết hạn');
+    /* Gia hạn trượt: mỗi lần gọi API hợp lệ thì cookie sống thêm 30 phút (không vượt quá hết ngày) */
+    const cap = p.cap || p.exp;
+    const next = { sid: p.sid, cap, exp: slide(cap) };
+    if (res) writeCookie(req, res, sign(next), Math.max(1, Math.floor((next.exp - Date.now()) / 1000)));
+    return next;
   },
   async end(req, res) {
     const p = verify(readCookie(req));

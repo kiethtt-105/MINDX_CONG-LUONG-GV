@@ -748,6 +748,18 @@ function hideSal() {
 }
 const bumpIdle = () => {};
 document.addEventListener('visibilitychange', () => { if (!document.hidden) ping(); });
+/* Đang mở app thì cứ 5 phút báo máy chủ một lần để phiên không hết hạn; đóng tab thì ngừng báo và phiên tự hết sau 30 phút */
+setInterval(ping, 5 * 60 * 1000);
+/* Mã GV / mã LMS luôn in hoa khi gõ (giữ nguyên vị trí con trỏ) */
+document.addEventListener('input', e => {
+  const el = e.target;
+  if (!el || !el.matches || !el.matches('#codeInput, [data-k="maLms"]')) return;
+  const up = el.value.toUpperCase();
+  if (up === el.value) return;
+  const a = el.selectionStart, b = el.selectionEnd;
+  el.value = up;
+  try { el.setSelectionRange(a, b); } catch {}
+});
 window.addEventListener('beforeunload', e => {
   if (queue.length || flushing) {
     e.preventDefault();
@@ -1752,7 +1764,7 @@ function showLogin(errorMsg = '') {
   $('loginScreen').hidden = false;
   $('app').hidden = true;
   $('pinInput').value = '';
-  try { $('codeInput').value = localStorage.getItem('gv_code') || ''; } catch {}
+  try { $('codeInput').value = (localStorage.getItem('gv_code') || '').toUpperCase(); } catch {}
   $('loginError').style.color = '';
   $('loginError').hidden = !errorMsg;
   $('loginError').textContent = errorMsg || '';
@@ -2086,7 +2098,7 @@ $('dlg').addEventListener('keydown', e => {
 on('cfgSave', 'click', async () => {
   if (!navigator.onLine) return toast('Đang offline');
   const c = {};
-  document.querySelectorAll('#cfgFields [data-k]').forEach(i => { c[i.dataset.k] = i._p ? i._p.getValue() : i.value.trim(); });
+  document.querySelectorAll('#cfgFields [data-k]').forEach(i => { c[i.dataset.k] = i._p ? i._p.getValue() : i.value.trim(); if (i.dataset.k === 'maLms') c.maLms = c.maLms.toUpperCase(); });
   try {
     await Api.saveProfile(c);
     cfg = { ...cfg, ...c };
