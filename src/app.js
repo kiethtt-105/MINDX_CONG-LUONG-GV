@@ -589,6 +589,25 @@ const SAL_KEY = 'gv_sal';
 try { showSal = sessionStorage.getItem(SAL_KEY) === '1'; } catch {}
 const saveSal = () => { try { sessionStorage.setItem(SAL_KEY, showSal ? '1' : '0'); } catch {} };
 let year = new Date().getFullYear(), month = ymOf(new Date());
+/* Nhớ trang đang xem: F5 không còn nhảy về Lịch. Ưu tiên #hash, rồi đến bản đã lưu, cuối cùng mới là mặc định. */
+const NAV_STORE = 'gv_nav_v1';
+function restoreNav() {
+  let n = {};
+  try { n = JSON.parse(localStorage.getItem(NAV_STORE) || '{}') || {}; } catch {}
+  let h = '';
+  try { h = decodeURIComponent((location.hash || '').slice(1)); } catch {}
+  const p = PAGE_TITLES[h] ? h : PAGE_TITLES[n.page] ? n.page : 'cal';
+  if (/^\d{4}-\d{2}$/.test(n.month || '')) { month = n.month; year = Number(n.month.slice(0, 4)); }
+  if (p === 'year' && /^\d{4}$/.test(String(n.year || ''))) year = Number(n.year);
+  page = p;
+  scope = p === 'year' ? 'year' : 'month';
+  if (p === 'cal') view = 'cal';
+}
+function saveNav() {
+  try { localStorage.setItem(NAV_STORE, JSON.stringify({ page, month, year })); } catch {}
+  try { if (location.hash !== '#' + page) history.replaceState(null, '', '#' + page); } catch {}
+}
+restoreNav();
 let repeatDows = new Set(), dowAuto = true, quick = [], queue = [], flushing = false;
 const flt = { q: '', type: new Set(), bu: new Set(), shift: new Set(), st: new Set() };
 const FLT_KEYS = ['type', 'bu', 'shift', 'st'];
@@ -655,6 +674,7 @@ function loadCache() {
     BUS = d.BUS || [];
     shifts = d.shifts || [];
     lastSig = d.sig || '';
+    lastPullAt = lastSyncAt = d.savedAt || 0;
     return true;
   } catch {
     return false;
@@ -760,18 +780,8 @@ document.addEventListener('visibilitychange', () => {
   ping();
   if (!$('app').hidden && Date.now() - lastPullAt > 120000) loadAll();
 });
-/* Đang mở app thì cứ 5 phút báo máy chủ một lần để phiên không hết hạn; đóng tab thì ngừng báo và phiên tự hết sau 30 phút */
+/* Đang mở app thì cứ 5 phút báo máy chủ một lần để phiên không hết hạn; đóng tab thì ngừng báo; phiên hết hạn sau 30 ngày không hoạt động */
 setInterval(ping, 5 * 60 * 1000);
-/* Mã GV / mã LMS luôn in hoa khi gõ (giữ nguyên vị trí con trỏ) */
-document.addEventListener('input', e => {
-  const el = e.target;
-  if (!el || !el.matches || !el.matches('#codeInput, [data-k="maLms"]')) return;
-  const up = el.value.toUpperCase();
-  if (up === el.value) return;
-  const a = el.selectionStart, b = el.selectionEnd;
-  el.value = up;
-  try { el.setSelectionRange(a, b); } catch {}
-});
 window.addEventListener('beforeunload', e => {
   if (queue.length || flushing) {
     e.preventDefault();
@@ -868,14 +878,23 @@ async function pull() {
   }
 }
 
-async function loadAll() {
+let loading = null;
+function loadAll(force = false) {
   if (!rows.length && loadCache()) renderAll();
-  try {
-    await flush();
-    if (!queue.length) await pull();
-  } catch (e) {
-    if (e.code !== 'SESSION_EXPIRED') toast((rows.length ? 'Đang hiển thị dữ liệu đã lưu — ' : 'Lỗi tải dữ liệu: ') + e.message);
-  }
+  /* Dữ liệu trên máy còn mới (<20 giây) thì khỏi hỏi máy chủ; bấm "Làm mới" thì luôn tải */
+  if (!force && rows.length && !queue.length && Date.now() - lastPullAt < 20000) { setSync('ok'); return Promise.resolve(); }
+  if (loading) return loading;
+  loading = (async () => {
+    try {
+      await flush();
+      if (!queue.length) await pull();
+    } catch (e) {
+      if (e.code !== 'SESSION_EXPIRED') toast((rows.length ? 'Đang hiển thị dữ liệu đã lưu — ' : 'Lỗi tải dữ liệu: ') + e.message);
+    } finally {
+      loading = null;
+    }
+  })();
+  return loading;
 }
 
 const wire = r => ({ id: r.id, date: r.date, type: r.type, bu: r.bu, shift: r.shift, start: r.start, end: r.end, salary: r.salary, link: r.link, pct: r.pct, note: r.note, students: r.students, classCode: r.classCode || '', cancel: !!r.cancel, check: !!r.check });
@@ -995,7 +1014,7 @@ function renderFilter() {
 }
 
 const initials = n => String(n || '').trim().split(/\s+/).filter(Boolean).slice(-2).map(w => w[0]).join('').toUpperCase() || 'GV';
-const avtKey = () => 'gv_avt_' + (cfg[CODE_KEY] || '');
+const avtKey = () => 'gv_avt_' + String(cfg[CODE_KEY] || '').toUpperCase();
 const getAvt = () => { try { return localStorage.getItem(avtKey()) || ''; } catch { return ''; } };
 function paintAvt() {
   const u = getAvt();
@@ -1037,6 +1056,7 @@ function renderHeader() {
 
 function renderScope() {
   document.body.dataset.page = page;
+  saveNav();
   document.body.classList.toggle('no-sal', !showSal);
   $('monthCtl').hidden = page === 'year';
   $('yearCtl').hidden = page !== 'year';
@@ -1209,7 +1229,7 @@ function renderUpcoming() {
         <div class="up-it${r.cancel ? ' is-cancel' : ''}${sel.has(r.id) ? ' picked' : ''}" data-id="${esc(r.id)}" style="--th:${hue(r.type)}">
           ${ck('data-sel', sel.has(r.id))}
           <div class="up-d"><b>${r.date.slice(8)}/${r.date.slice(5, 7)}</b><small>${DAYS[parseYmd(r.date).getDay()]}</small></div>
-          <div class="up-b"><div class="up-t"><span class="tag" style="--th:${hue(r.type)}">${esc(r.type)}</span><span>${esc(r.bu)}</span><span>${r.start || r.end ? esc(r.start) + ' – ' + esc(r.end) : ''}</span></div>${r.note ? `<div class="up-n">${esc(r.note)}</div>` : ''}</div>
+          <div class="up-b">${r.note ? `<div class="up-n">${esc(r.note)}</div>` : ''}<div class="up-t"><span class="tag" style="--th:${hue(r.type)}">${esc(r.type)}</span>${r.bu ? `<span class="up-bu">${esc(r.bu)}</span>` : ''}${r.start || r.end ? `<span class="up-h">${esc(r.start)} – ${esc(r.end)}</span>` : ''}</div></div>
         </div>`).join('')}
       </div>
     </details>`).join('');
@@ -1811,11 +1831,12 @@ function showLogin(errorMsg = '') {
   $('loginScreen').hidden = false;
   $('app').hidden = true;
   $('pinInput').value = '';
-  try { $('codeInput').value = (localStorage.getItem('gv_code') || '').toUpperCase(); } catch {}
+  try { $('codeInput').value = localStorage.getItem('gv_code') || ''; } catch {}
   $('loginError').style.color = '';
   $('loginError').hidden = !errorMsg;
   $('loginError').textContent = errorMsg || '';
   setTimeout(() => ($('codeInput').value ? $('pinInput') : $('codeInput')).focus(), 80);
+  fetch('/api/auth?action=warm', { cache: 'no-store' }).catch(() => {});
 }
 
 function hideLogin() {
@@ -1826,6 +1847,11 @@ function hideLogin() {
 
 function bootStep(n, st) {
   $('bs' + n).dataset.s = st;
+}
+function bootShow() {
+  const b = $('boot');
+  b.hidden = false;
+  b.classList.remove('out');
 }
 function bootDone() {
   const b = $('boot');
@@ -1843,7 +1869,7 @@ function toggleSal() {
 }
 
 on('btnLogin', 'click', async () => {
-  const code = $('codeInput').value.trim().toUpperCase();
+  const code = $('codeInput').value.trim();
   const pin = $('pinInput').value.trim();
   const need = !code ? ['Vui lòng nhập mã giáo viên', 'codeInput'] : !pin ? ['Vui lòng nhập mật khẩu', 'pinInput'] : null;
   if (need) {
@@ -1859,9 +1885,22 @@ on('btnLogin', 'click', async () => {
     await Api.login(code, pin);
     try { localStorage.setItem('gv_code', code); } catch {}
     try { localStorage.setItem(TAB_KEY, '1'); } catch {}
-    hideLogin();
-    loadAll();
+    if (loadCache()) {
+      hideLogin();
+      renderAll();
+      loadAll();
+    } else {
+      /* Chưa có dữ liệu lưu sẵn: giữ màn tải đến khi có dữ liệu, không để app trống/"Chưa có ca" */
+      bootShow();
+      bootStep(1, 'ok');
+      bootStep(2, 'run');
+      hideLogin();
+      await loadAll();
+      bootStep(2, 'ok');
+      bootDone();
+    }
   } catch (err) {
+    bootDone();
     showLogin(err.message || 'Sai mật khẩu hoặc mã giáo viên');
   } finally {
     $('btnLogin').disabled = false;
@@ -2165,7 +2204,7 @@ on('avtDel', 'click', () => {
 on('cfgSave', 'click', async () => {
   if (!navigator.onLine) return toast('Đang offline');
   const c = {};
-  document.querySelectorAll('#cfgFields [data-k]').forEach(i => { c[i.dataset.k] = i._p ? i._p.getValue() : i.value.trim(); if (i.dataset.k === 'maLms') c.maLms = c.maLms.toUpperCase(); });
+  document.querySelectorAll('#cfgFields [data-k]').forEach(i => { c[i.dataset.k] = i._p ? i._p.getValue() : i.value.trim(); });
   try {
     await Api.saveProfile(c);
     cfg = { ...cfg, ...c };
@@ -2197,7 +2236,7 @@ on('rkReload', 'click', async () => {
   }
 });
 
-on('refresh', 'click', () => loadAll().then(() => toast('Đã làm mới dữ liệu')));
+on('refresh', 'click', () => loadAll(true).then(() => toast('Đã làm mới dữ liệu')));
 on('logout', 'click', async () => {
   const msg = queue.length ? 'Còn ' + queue.length + ' thay đổi chưa đồng bộ. Đăng xuất?' : 'Bạn chắc chắn muốn đăng xuất?';
   if (!(await showConfirm(msg, 'Đăng xuất'))) return;
@@ -2358,7 +2397,7 @@ document.addEventListener('keydown', e => {
   }
 });
 
-window.addEventListener('load', async () => {
+document.addEventListener('DOMContentLoaded', async () => {
   loadQueue();
   setSync('busy');
   let fresh = false;
@@ -2829,4 +2868,30 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').cat
   };
   ['hubHead', 'hubSide'].forEach(i => { $(i).addEventListener('click', act); $(i).addEventListener('change', act); });
   selDate = today();
+})();
+
+
+/* Bấm Back/Forward hoặc đổi #hash thì chuyển đúng trang */
+window.addEventListener('hashchange', () => {
+  let h = '';
+  try { h = decodeURIComponent(location.hash.slice(1)); } catch {}
+  if (PAGE_TITLES[h] && h !== page && !$('app').hidden) setPage(h);
+});
+
+/* Neon: vệt sáng đi theo con trỏ trên thẻ / ô số liệu / dòng ca */
+(() => {
+  if (!matchMedia('(hover:hover)').matches) return;
+  const SEL = '.card,.stat,.rcard,.up-it,.up-m,.dt,.next,.up,.ychart,.cal-cell,.boot-card';
+  let raf = 0;
+  document.addEventListener('pointermove', e => {
+    if (raf) return;
+    raf = requestAnimationFrame(() => {
+      raf = 0;
+      const t = e.target.closest && e.target.closest(SEL);
+      if (!t) return;
+      const r = t.getBoundingClientRect();
+      t.style.setProperty('--mx', (e.clientX - r.left) + 'px');
+      t.style.setProperty('--my', (e.clientY - r.top) + 'px');
+    });
+  }, { passive: true });
 })();
