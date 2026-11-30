@@ -30,8 +30,7 @@
 [hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%}
 body{font:16px/1.55 'Be Vietnam Pro',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;background-color:var(--bg);
-  background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:28px 28px;
-  color:var(--ink);-webkit-tap-highlight-color:transparent;-webkit-font-smoothing:antialiased;max-width:100%;overflow-x:hidden}
+    color:var(--ink);-webkit-tap-highlight-color:transparent;-webkit-font-smoothing:antialiased;max-width:100%;overflow-x:hidden}
 button,input,textarea,select{font-family:inherit}
 button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 button:disabled{opacity:.5;cursor:not-allowed}
@@ -528,7 +527,7 @@ input[type=range]:disabled{opacity:.4}
 kbd{border-radius:6px}
 
 dialog{border-radius:14px;overscroll-behavior:contain}
-dialog::backdrop{backdrop-filter:blur(3px);background:rgba(15,20,32,.5)}
+dialog::backdrop{background:rgba(15,20,32,.55)}
 dialog .modal{max-height:inherit;min-height:0;overflow:hidden}
 dialog .modal-body{min-height:0;overflow-x:hidden;overflow-y:auto;scrollbar-width:thin}
 body:has(dialog[open]){overflow:hidden}
@@ -546,20 +545,12 @@ body:has(dialog[open]){overflow:hidden}
 .pill.on,.chip[aria-pressed=true]{animation:pop .22s var(--ease)}
 @keyframes pop{0%{transform:scale(.92)}60%{transform:scale(1.05)}100%{transform:none}}
 @keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
-@keyframes swl{from{opacity:.3;transform:translateX(28px)}}
-@keyframes swr{from{opacity:.3;transform:translateX(-28px)}}
-.main.sw-l{animation:swl .25s var(--ease)}
-.main.sw-r{animation:swr .25s var(--ease)}
-[data-anim] .data tr.row,[data-anim] .rcard,[data-anim] .up-it{animation:rise .28s var(--ease) backwards}
-[data-anim] .data tr.row:nth-child(2),[data-anim] .rcard:nth-child(2){animation-delay:calc(var(--stagger,30ms)*1)}
-[data-anim] .data tr.row:nth-child(3),[data-anim] .rcard:nth-child(3){animation-delay:calc(var(--stagger,30ms)*2)}
-[data-anim] .data tr.row:nth-child(4),[data-anim] .rcard:nth-child(4){animation-delay:calc(var(--stagger,30ms)*3)}
-[data-anim] .data tr.row:nth-child(5),[data-anim] .rcard:nth-child(5){animation-delay:calc(var(--stagger,30ms)*4)}
-[data-anim] .data tr.row:nth-child(6),[data-anim] .rcard:nth-child(6){animation-delay:calc(var(--stagger,30ms)*5)}
-[data-anim] .data tr.row:nth-child(7),[data-anim] .rcard:nth-child(7){animation-delay:calc(var(--stagger,30ms)*6)}
-[data-anim] .data tr.row:nth-child(8),[data-anim] .rcard:nth-child(8){animation-delay:calc(var(--stagger,30ms)*7)}
-[data-anim] .data tr.row:nth-child(9),[data-anim] .rcard:nth-child(9){animation-delay:calc(var(--stagger,30ms)*8)}
-[data-anim] .data tr.row:nth-child(n+10),[data-anim] .rcard:nth-child(n+10){animation-delay:calc(var(--stagger,30ms)*9)}
+@keyframes fade{from{opacity:0}}
+@keyframes swl{from{opacity:.45}}
+@keyframes swr{from{opacity:.45}}
+.main.sw-l{animation:swl .18s ease}
+.main.sw-r{animation:swr .18s ease}
+[data-anim] .data tr.row,[data-anim] .rcard,[data-anim] .up-it{animation:fade .2s ease backwards}
 .rcard[data-swipe=ok],.rcard[data-swipe=okp]{box-shadow:inset 6px 0 0 var(--ok)}
 .rcard[data-swipe=del],.rcard[data-swipe=delp]{box-shadow:inset -6px 0 0 var(--bad)}
 @keyframes sheet{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}
@@ -679,3 +670,37 @@ body:has(#loginScreen:not([hidden])) .app-credit{position:fixed;left:0;right:0;b
   #btnKeys{display:none}
   .theme-seg button{width:30px;height:30px}
 }
+
+.btn,.btn-sm,.btn-icon,.chip,.pill,.seg button,.keys-edit{transition:background-color .2s ease,border-color .2s ease,color .2s ease,box-shadow .25s ease,transform .2s var(--ease)}
+.nav-list>button,.user-chip,.more-menu button{transition:background-color .2s ease,color .2s ease,transform .2s var(--ease),box-shadow .25s ease}
+.nav-list>button svg{transition:transform .25s var(--ease)}
+.data tr.row,.rcard,.up-it,.cal-chip,.stat{transition:background-color .18s ease,border-color .18s ease,box-shadow .2s ease,transform .2s var(--ease)}
+.btn.primary,.pill.on,.chip[aria-pressed=true]{box-shadow:0 4px 14px rgba(99,102,241,.32)}
+.stats,.table-wrap,.card,.rcard,.next,.ychart{border-radius:18px;box-shadow:0 1px 2px rgba(23,32,51,.04),0 8px 24px rgba(23,32,51,.04)}
+:root[data-theme=dark] .stats,:root[data-theme=dark] .table-wrap,:root[data-theme=dark] .card,:root[data-theme=dark] .rcard,:root[data-theme=dark] .next,:root[data-theme=dark] .ychart{box-shadow:0 8px 24px rgba(0,0,0,.28)}
+.nav-brand{padding-bottom:16px}
+.nav-list>button{border-radius:14px;padding:11px 14px}
+.nav-n{background:var(--seg);border:1px solid var(--line)}
+.seg{border-radius:14px;padding:4px;border:1px solid var(--line)}
+.seg button{border-radius:11px}
+.seg button.on{background:linear-gradient(135deg,#6366f1,#8b5cf6);color:#fff;box-shadow:0 4px 12px rgba(99,102,241,.38)}
+.top-actions{gap:10px}
+dialog{border-radius:20px;border:1px solid var(--line)}
+dialog[open]{animation:dlg .24s var(--ease)}
+dialog[open]::backdrop{animation:fade .2s ease}
+.modal-header{padding:18px 24px}
+@media(hover:hover){
+  .btn:hover,.btn-sm:hover,.btn-icon:hover,.chip:hover,.pill:hover{transform:translateY(-2px);box-shadow:0 8px 20px color-mix(in srgb,var(--pri) 24%,transparent)}
+  .btn.primary:hover,.pill.on:hover,.chip[aria-pressed=true]:hover{background:linear-gradient(135deg,#7377f7,#9d72f8);box-shadow:0 10px 26px rgba(99,102,241,.5)}
+  .btn.danger:hover,.btn-sm.danger:hover{box-shadow:0 8px 20px color-mix(in srgb,var(--bad) 35%,transparent)}
+  .seg button:hover,.seg button.on:hover{transform:none;box-shadow:none}
+  .seg button:hover{color:var(--ink);background:color-mix(in srgb,var(--pri) 10%,transparent)}
+  .seg button.on:hover{background:linear-gradient(135deg,#6366f1,#8b5cf6);color:#fff;box-shadow:0 4px 12px rgba(99,102,241,.38)}
+  .nav-list>button:hover{transform:translateX(3px)}
+  .nav-list>button:hover svg{transform:scale(1.12)}
+  .nav-list>button.on:hover{transform:none}
+  .rcard:hover,.up-it:hover{transform:translateY(-2px);box-shadow:0 10px 26px rgba(23,32,51,.14);border-color:color-mix(in srgb,var(--pri) 45%,var(--line))}
+  .stat:hover{background:var(--tint)}
+}
+.btn:active,.btn-sm:active,.btn-icon:active,.chip:active,.pill:active,#fab:active{transform:translateY(0) scale(.95);box-shadow:none;transition-duration:.08s}
+.seg button:active{transform:scale(.94);transition-duration:.08s}
