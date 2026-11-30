@@ -1,0 +1,13 @@
+app-script/.clasp.json
+clasp clone .txt
+
+.env
+.env.*
+.vercel/
+.clasprc.json
+
+node_modules/
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log

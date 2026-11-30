@@ -1003,57 +1003,55 @@ body[data-page=cal] .hub-head{padding-top:10px}
 .up-it .up-bu{color:var(--mut)}
 @media(max-width:700px){.up-m{padding:2px 14px 14px}.up-it{padding:12px}}
 
-
 /* ==========================================================================
-   NEON LIGHT — lớp giao diện cuối cùng (ghi đè mọi lớp phía trên)
-   Nền sáng pha tím nhạt · một dải màu neon tím→xanh · bo tròn lớn
-   Hiệu ứng: lia chuột (nâng + sáng viền + vệt sáng theo con trỏ),
-   bấm (nén xuống + ripple), chọn (viền & quầng sáng neon)
+   NEON LIGHT v2 — lớp giao diện cuối cùng (ghi đè các lớp phía trên)
+   Màu thương hiệu đỏ → cam neon · nền sáng ấm · bo tròn lớn · mọi thẻ cùng một ngôn ngữ:
+     lia chuột = nâng nhẹ + viền sáng + vệt sáng theo con trỏ
+     bấm       = nén xuống + ripple
+     được chọn = nền gradient + quầng neon
+   Đổi màu cả app: chỉ cần sửa --neon-a / --neon-b / --pri bên dưới.
    ========================================================================== */
 :root{
-  --bg:#f1f0ff;--card:#ffffff;--ink:#16133d;--mut:#6a6794;--line:#e2dffa;--seg:#ebe9ff;
-  --pri:#6a4bff;--pri2:#4f2df0;--tint:#efecff;--on-pri:#fff;--th-bg:#f8f7ff;--row-line:#eeebff;
-  --ok:#0e9f6e;--ok-bg:#dcf7ec;--bad:#e5365b;--bad-bg:#ffe6ec;--warn:#b86a00;--warn-bg:#fff0d2;
-  --neon-a:#7a4dff;--neon-b:#00c2ff;--neon-c:#ff4fd8;
+  --bg:#fcf8f9;--card:#fff;--ink:#22141b;--mut:#7d6a74;--line:#f1e3e8;--seg:#f7ecef;
+  --pri:#e3153f;--pri2:#bf0f33;--tint:#fff0f3;--on-pri:#fff;--th-bg:#fdf6f8;--row-line:#f6eaee;
+  --ok:#0e9f6e;--ok-bg:#dcf7ec;--bad:#d9264a;--bad-bg:#ffe6ec;--warn:#b86a00;--warn-bg:#fff0d2;
+  --neon-a:#ff2d55;--neon-b:#ff7a3d;--neon-c:#ff3df0;
   --grad:linear-gradient(135deg,var(--neon-a),var(--neon-b));
-  --glow-s:0 0 0 1px color-mix(in srgb,var(--pri) 45%,transparent),0 4px 14px color-mix(in srgb,var(--pri) 30%,transparent);
-  --glow:0 0 0 1px color-mix(in srgb,var(--pri) 55%,transparent),0 6px 22px color-mix(in srgb,var(--pri) 38%,transparent),0 0 38px color-mix(in srgb,var(--neon-b) 22%,transparent);
+  --glow-s:0 0 0 1px color-mix(in srgb,var(--pri) 40%,transparent),0 4px 14px color-mix(in srgb,var(--neon-a) 30%,transparent);
+  --glow:0 0 0 1px color-mix(in srgb,var(--pri) 55%,transparent),0 8px 26px color-mix(in srgb,var(--neon-a) 40%,transparent),0 0 40px color-mix(in srgb,var(--neon-b) 22%,transparent);
   --ring:0 0 0 4px color-mix(in srgb,var(--pri) 20%,transparent);
-  --sh:0 1px 2px rgba(60,40,160,.05),0 10px 28px rgba(80,60,200,.07);
-  --pop-sh:0 18px 50px rgba(70,40,200,.22);
-  --toast-bg:#1b1650;--toast-fg:#fff;--toast-act:#7ee7ff;--slider:#cfcaf3;--ph:#9b97c4;--dash:#d3cff0;--danger-line:#ffc1cd;
-  --tag-s:70%;--tag-bg-l:93%;--tag-fg-l:28%;
-  --r:22px}
+  --sh:0 1px 2px rgba(120,20,50,.05),0 10px 30px rgba(120,20,50,.07);
+  --pop-sh:0 20px 54px rgba(120,20,50,.22);
+  --toast-bg:#2a0f18;--toast-fg:#fff;--toast-act:#ffb199;--slider:#ecd5dc;--ph:#b09ba5;--dash:#e6d4da;--danger-line:#ffc1cd;
+  --tag-s:70%;--tag-bg-l:93%;--tag-fg-l:28%;--r:22px}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]){
-  --bg:#090820;--card:#13112e;--ink:#f0eeff;--mut:#a39fd0;--line:#272456;--seg:#1b1840;
-  --pri:#8d78ff;--pri2:#b3a5ff;--tint:#1c1948;--th-bg:#100e29;--row-line:#1f1c48;
+  --bg:#0e0a0c;--card:#1a1116;--ink:#fff1f4;--mut:#b99ea9;--line:#35202a;--seg:#241419;
+  --pri:#ff5577;--pri2:#ff8da3;--tint:#2b1119;--th-bg:#150d11;--row-line:#26161c;
   --ok:#3be0a4;--ok-bg:#0d3a2c;--bad:#ff6d8a;--bad-bg:#46142a;--warn:#ffc15a;--warn-bg:#3d2a0b;
-  --neon-a:#8d6bff;--neon-b:#22d3ff;--sh:none;--pop-sh:0 18px 50px rgba(0,0,0,.6);
-  --toast-bg:#f0eeff;--toast-fg:#13112e;--toast-act:#5b3bff;--slider:#3a3670;--ph:#7a76a8;--dash:#3a3670;--danger-line:#6a2440;
+  --neon-a:#ff3d6a;--neon-b:#ff8a3d;--sh:none;--pop-sh:0 20px 54px rgba(0,0,0,.65);
+  --toast-bg:#fff1f4;--toast-fg:#1a1116;--toast-act:#e3153f;--slider:#4a2a36;--ph:#8a6f7b;--dash:#4a2a36;--danger-line:#6a2440;
   --tag-s:55%;--tag-bg-l:22%;--tag-fg-l:84%}}
 :root[data-theme=dark]{
-  --bg:#090820;--card:#13112e;--ink:#f0eeff;--mut:#a39fd0;--line:#272456;--seg:#1b1840;
-  --pri:#8d78ff;--pri2:#b3a5ff;--tint:#1c1948;--th-bg:#100e29;--row-line:#1f1c48;
+  --bg:#0e0a0c;--card:#1a1116;--ink:#fff1f4;--mut:#b99ea9;--line:#35202a;--seg:#241419;
+  --pri:#ff5577;--pri2:#ff8da3;--tint:#2b1119;--th-bg:#150d11;--row-line:#26161c;
   --ok:#3be0a4;--ok-bg:#0d3a2c;--bad:#ff6d8a;--bad-bg:#46142a;--warn:#ffc15a;--warn-bg:#3d2a0b;
-  --neon-a:#8d6bff;--neon-b:#22d3ff;--sh:none;--pop-sh:0 18px 50px rgba(0,0,0,.6);
-  --toast-bg:#f0eeff;--toast-fg:#13112e;--toast-act:#5b3bff;--slider:#3a3670;--ph:#7a76a8;--dash:#3a3670;--danger-line:#6a2440;
+  --neon-a:#ff3d6a;--neon-b:#ff8a3d;--sh:none;--pop-sh:0 20px 54px rgba(0,0,0,.65);
+  --toast-bg:#fff1f4;--toast-fg:#1a1116;--toast-act:#e3153f;--slider:#4a2a36;--ph:#8a6f7b;--dash:#4a2a36;--danger-line:#6a2440;
   --tag-s:55%;--tag-bg-l:22%;--tag-fg-l:84%}
 
-/* Nền: hai quầng neon mờ cố định phía sau */
 body{background-color:var(--bg);
-  background-image:radial-gradient(900px 520px at 8% -8%,color-mix(in srgb,var(--neon-a) 16%,transparent),transparent 70%),
-                   radial-gradient(800px 480px at 100% 0%,color-mix(in srgb,var(--neon-b) 14%,transparent),transparent 70%);
+  background-image:radial-gradient(900px 520px at 6% -10%,color-mix(in srgb,var(--neon-a) 14%,transparent),transparent 70%),
+                   radial-gradient(760px 460px at 100% 0%,color-mix(in srgb,var(--neon-b) 13%,transparent),transparent 70%);
   background-attachment:fixed}
 ::selection{background:color-mix(in srgb,var(--neon-a) 30%,transparent)}
-:focus-visible{outline:0;box-shadow:var(--ring);border-radius:inherit}
+:focus-visible{outline:0;box-shadow:var(--ring)}
 
-/* ---- Nút: bo tròn, hover nâng + sáng viền, bấm nén xuống ---- */
-.btn,.btn-sm,.btn-icon,.chip,.pill,.seg button{border-radius:14px;border:1px solid var(--line);background:var(--card);
+/* ---- Nút / chip / pill: bo tròn, lia = nâng + sáng viền, bấm = nén ---- */
+.btn,.btn-sm,.btn-icon,.chip,.pill,.seg button{position:relative;overflow:hidden;border:1px solid var(--line);background:var(--card);border-radius:14px;
   transition:transform .22s var(--ease),box-shadow .25s ease,background-color .2s ease,border-color .2s ease,color .2s ease}
-.pill,.chip,.btn-sm{border-radius:99px}
-.btn-icon{border-radius:14px}
+.btn-sm,.chip,.pill{border-radius:99px}
 .btn.primary,.pill.on,.chip[aria-pressed=true],.btn[aria-pressed=true]{background:var(--grad);border-color:transparent;color:#fff;box-shadow:var(--glow-s)}
-.btn.primary::before,.pill.on::before{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.38) 50%,transparent 70%);transform:translateX(-120%);pointer-events:none}
+.btn.primary::before,.pill.on::before{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.4) 50%,transparent 70%);transform:translateX(-120%);pointer-events:none}
 .btn.danger,.btn-sm.danger{color:var(--bad);border-color:var(--danger-line)}
 @media(hover:hover){
   .btn:hover,.btn-sm:hover,.btn-icon:hover,.chip:hover,.pill:hover{background:var(--tint);border-color:var(--pri);color:var(--pri);transform:translateY(-2px);box-shadow:var(--glow-s)}
@@ -1068,77 +1066,63 @@ body{background-color:var(--bg);
 @keyframes neonPop{0%{transform:scale(.88)}60%{transform:scale(1.07)}100%{transform:scale(1)}}
 .fx-ripple{opacity:.3}
 
-/* ---- Nhóm chuyển (segmented) ---- */
 .seg{border-radius:99px;padding:4px;background:var(--seg);border:1px solid var(--line)}
 .seg button{border:0;border-radius:99px;background:none}
-.seg button.on{background:var(--grad);color:#fff;box-shadow:var(--glow-s)}
+.seg button.on,.theme-seg button.on{background:var(--grad);color:#fff;box-shadow:var(--glow-s)}
 
-/* ---- Ô nhập / combo ---- */
-input,textarea,.combo-btn{border-radius:14px;height:42px;border:1px solid var(--line);transition:border-color .2s,box-shadow .25s,transform .2s var(--ease)}
-textarea{height:auto}
-@media(hover:hover){input:hover,textarea:hover,.combo-btn:hover{border-color:color-mix(in srgb,var(--pri) 55%,var(--line))}}
-input:focus,textarea:focus,.combo.open .combo-btn,.pick.open .combo-btn{border-color:var(--pri);box-shadow:var(--ring),0 0 18px color-mix(in srgb,var(--pri) 22%,transparent)}
-.pop{border-radius:18px;border:1px solid var(--line);box-shadow:var(--pop-sh);backdrop-filter:blur(14px)}
-.combo-list li{border-radius:12px;transition:background-color .15s,transform .15s var(--ease)}
-@media(hover:hover){.combo-list li:hover{background:var(--tint);transform:translateX(3px)}}
-.combo-list li.sel{color:var(--pri);background:color-mix(in srgb,var(--pri) 10%,transparent)}
-.pk-d,.pk-months button,.pk-col button,.pk-head button,.pk-foot button{border-radius:12px;transition:background-color .15s,transform .15s var(--ease),box-shadow .2s}
-@media(hover:hover){.pk-d:hover,.pk-months button:hover,.pk-col button:hover{background:var(--tint);color:var(--pri);transform:scale(1.08)}}
+/* ---- Ô nhập, combo, lịch chọn ngày ---- */
+input,textarea,.combo-btn{border-radius:14px;background:var(--card);border:1px solid var(--line)}
+input:focus,textarea:focus,.combo.open .combo-btn,.pick.open .combo-btn{border-color:var(--pri);box-shadow:var(--ring)}
+@media(hover:hover){input:hover,textarea:hover,.combo-btn:hover{border-color:color-mix(in srgb,var(--pri) 55%,var(--line))}
+  .combo-list li:hover{background:var(--tint);transform:translateX(3px)}
+  .pk-d:hover,.pk-months button:hover,.pk-col button:hover{background:var(--tint);color:var(--pri);transform:scale(1.08)}}
+.pop{border-radius:20px;backdrop-filter:blur(14px);border-color:color-mix(in srgb,var(--pri) 25%,var(--line))}
+.combo-list li{border-radius:12px;transition:background-color .15s,transform .18s var(--ease)}
+.combo-list li.sel{color:var(--pri)}
+.pk-d,.pk-months button,.pk-col button{border-radius:12px;transition:background-color .15s,transform .18s var(--ease),box-shadow .2s}
 .pk-d.sel,.pk-months button.sel,.pk-col button.sel{background:var(--grad);color:#fff;box-shadow:var(--glow-s)}
 .pk-d.today,.pk-months button.today{box-shadow:inset 0 0 0 1.5px var(--pri)}
-
-/* ---- Checkbox / switch: sáng khi chọn ---- */
-.ck i{border-radius:7px;border-color:var(--slider);transition:all .2s var(--ease)}
+.stepper{border-radius:14px;overflow:hidden}
+.switch .slider{border-radius:99px}.switch input:checked+.slider{background:var(--grad);box-shadow:0 0 12px color-mix(in srgb,var(--neon-a) 55%,transparent)}
+.ck i{border-radius:7px;transition:all .2s var(--ease)}
 @media(hover:hover){.ck:hover i{border-color:var(--pri);box-shadow:var(--ring)}}
 .ck input:checked+i,.ck input:indeterminate+i{background:var(--grad);border-color:transparent;box-shadow:var(--glow-s);animation:neonPop .28s var(--ease)}
-.ck.ok input:checked+i{background:var(--ok);box-shadow:0 0 14px color-mix(in srgb,var(--ok) 55%,transparent)}
-.slider{transition:background .25s,box-shadow .25s}
-.switch input:checked+.slider{background:var(--grad)!important;box-shadow:0 0 14px color-mix(in srgb,var(--pri) 50%,transparent)}
-.dt-chk input:checked~.slider{background:var(--ok);box-shadow:0 0 14px color-mix(in srgb,var(--ok) 50%,transparent)}
 
-/* ---- Thẻ & bề mặt: bo lớn, vệt sáng theo con trỏ ---- */
-.stats,.table-wrap,.card,.rcard,.next,.ychart,.empty,.dt,.up-m,.hub .cal,.up{border-radius:24px}
-.card,.rcard,.stat,.up-it,.up-m,.dt,.next,.ychart,.table-wrap,.hub .cal{border:1px solid var(--line);box-shadow:var(--sh);
-  transition:transform .25s var(--ease),box-shadow .3s ease,border-color .25s ease}
-.stats{border:0;background:none;box-shadow:none;gap:14px;overflow:visible}
-.stat{border-radius:22px;background-color:var(--card);border:1px solid var(--line)}
-.stat:last-child{background:var(--grad);border:0;color:#fff;box-shadow:var(--glow)}
-.stat:last-child strong,.stat:last-child .label,.stat:last-child .btn-eye{color:#fff}
-.stat strong{font-weight:700}
-.pbar{border-radius:99px;overflow:hidden}.pbar i{background:var(--grad);box-shadow:0 0 10px color-mix(in srgb,var(--neon-b) 60%,transparent);border-radius:99px}
+/* ---- Thẻ: cùng một kiểu bo, đổ bóng, lia = viền sáng + vệt sáng theo con trỏ ---- */
+.card,.stat,.rcard,.up-it,.up-m,.dt,.next,.ychart,.table-wrap,.cal,.hub-side>*{border-radius:var(--r);background-color:var(--card);border:1px solid var(--line);box-shadow:var(--sh);
+  transition:transform .25s var(--ease),box-shadow .25s ease,border-color .2s ease,background-color .2s}
 @media(hover:hover){
-  .card:hover,.rcard:hover,.stat:hover,.up-it:hover,.up-m:hover,.dt:hover,.next:hover,.ychart:hover,.hub .cal:hover{
-    border-color:color-mix(in srgb,var(--pri) 50%,var(--line));
-    box-shadow:0 0 0 1px color-mix(in srgb,var(--pri) 24%,transparent),0 14px 36px color-mix(in srgb,var(--pri) 18%,transparent);
-    background-image:radial-gradient(320px circle at var(--mx,50%) var(--my,50%),color-mix(in srgb,var(--neon-a) 11%,transparent),transparent 65%)}
-  .stat:hover,.up-it:hover,.rcard:hover{transform:translateY(-3px)}
-  .stat:last-child:hover{background-image:radial-gradient(260px circle at var(--mx,50%) var(--my,50%),rgba(255,255,255,.28),transparent 65%);background-color:transparent;box-shadow:var(--glow)}
+  .card:hover,.stat:hover,.rcard:hover,.up-it:hover,.dt:hover,.next:hover,.ychart:hover{border-color:color-mix(in srgb,var(--pri) 55%,var(--line));box-shadow:var(--glow-s),var(--sh);
+    background-image:radial-gradient(320px circle at var(--mx,50%) var(--my,50%),color-mix(in srgb,var(--neon-a) 10%,transparent),transparent 65%)}
+  .stat:hover,.rcard:hover,.up-it:hover{transform:translateY(-3px)}
+  .stat:last-child:hover{background-image:radial-gradient(260px circle at var(--mx,50%) var(--my,50%),rgba(255,255,255,.3),transparent 65%);background-color:transparent;box-shadow:var(--glow)}
 }
-.next{background:var(--card);border-left:1px solid var(--line);position:relative;overflow:hidden}
-.next::before{content:"";position:absolute;left:0;top:14px;bottom:14px;width:4px;border-radius:0 4px 4px 0;background:var(--grad);box-shadow:0 0 14px var(--neon-b)}
-.nx-left{background:var(--tint);border:0;border-radius:99px}
-.up{background:linear-gradient(160deg,#1b1650,#0f0c33);border:1px solid color-mix(in srgb,var(--neon-a) 40%,transparent);box-shadow:var(--glow-s)}
-.top h1{background:var(--grad);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent;font-weight:800}
+.rcard:active,.up-it:active{transform:scale(.985);transition-duration:.07s}
+.stat:last-child{background:var(--grad);color:#fff;border-color:transparent;box-shadow:var(--glow-s)}
+.stat:last-child .label,.stat:last-child strong{color:#fff}
+.pbar{border-radius:99px;overflow:hidden}.pbar i{background:var(--grad);border-radius:99px;box-shadow:0 0 10px color-mix(in srgb,var(--neon-a) 60%,transparent)}
+.next{position:relative;overflow:hidden}
+.next::before{content:"";position:absolute;left:0;top:14px;bottom:14px;width:4px;border-radius:0 4px 4px 0;background:var(--grad);box-shadow:0 0 14px var(--neon-a)}
+.up{background:linear-gradient(160deg,#2c0c16,#15070c);border:1px solid color-mix(in srgb,var(--neon-a) 40%,transparent);box-shadow:var(--glow-s);border-radius:var(--r)}
 
-/* ---- Bảng ---- */
-.data th{background:var(--th-bg);color:var(--mut);letter-spacing:.02em}
-.data tr.row{transition:background-color .18s,box-shadow .2s}
+/* ---- Bảng + thẻ ca: dòng lia = vạch neon bên trái; được chọn = nền hồng + quầng ---- */
+.table-wrap{overflow:auto}
+.data th{background:var(--th-bg)}
+.data tr.row{transition:background-color .15s,box-shadow .2s}
 @media(hover:hover){.data tr.row:hover{background:var(--tint);box-shadow:inset 3px 0 0 var(--pri)}}
-.data tr.row.picked,.rcard.picked{background:color-mix(in srgb,var(--pri) 9%,transparent);box-shadow:inset 3px 0 0 var(--neon-b),inset 0 0 24px color-mix(in srgb,var(--pri) 10%,transparent)}
-.rcard.picked{border-color:var(--pri);box-shadow:var(--glow-s)}
-.tag,.tag[style]{border-radius:99px;font-weight:600}
-.badge,.nav-n{background:var(--grad);color:#fff;border:0;box-shadow:0 0 10px color-mix(in srgb,var(--pri) 50%,transparent)}
+.data tr.row.picked,.rcard.picked{background:color-mix(in srgb,var(--pri) 9%,transparent);box-shadow:inset 3px 0 0 var(--neon-a),inset 0 0 24px color-mix(in srgb,var(--pri) 10%,transparent)}
+.tag{border-radius:99px}
 
-/* ---- Lịch ---- */
-.hub .cal-cell{transition:background-color .2s,box-shadow .2s}
-@media(hover:hover){.hub .cal-cell:hover{background-image:radial-gradient(180px circle at var(--mx,50%) var(--my,50%),color-mix(in srgb,var(--neon-a) 13%,transparent),transparent 70%);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--pri) 40%,transparent)}}
-.hub .cal-cell.today .cal-d span{background:var(--grad);box-shadow:0 0 14px color-mix(in srgb,var(--neon-b) 70%,transparent)}
-.hub .cal-cell.picked{box-shadow:inset 0 0 0 2px var(--pri),0 0 22px color-mix(in srgb,var(--pri) 25%,transparent)}
-.hub .cal-chip{border-radius:10px}
-@media(hover:hover){.hub .cal-chip:hover{transform:translateY(-2px) scale(1.02);box-shadow:0 0 0 1px hsl(var(--th) 85% 60%),0 8px 18px hsl(var(--th) 90% 55%/.35)}}
-.hub .cal-chip.sel{outline:0;box-shadow:0 0 0 2px hsl(var(--th) 85% 60%),0 0 18px hsl(var(--th) 90% 60%/.55)}
+/* ---- Lịch tháng ---- */
+.cal{overflow:hidden}
+.hub .cal-cell{transition:background-color .2s,box-shadow .2s,transform .2s var(--ease)}
+@media(hover:hover){.hub .cal-cell:hover{background-image:radial-gradient(180px circle at var(--mx,50%) var(--my,50%),color-mix(in srgb,var(--neon-a) 13%,transparent),transparent 70%);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--pri) 40%,transparent)}
+  .hub .cal-chip:hover{transform:translateY(-2px) scale(1.02);box-shadow:0 0 0 1px hsl(var(--th) 85% 60%),0 8px 18px hsl(var(--th) 90% 55%/.35)}}
+.hub .cal-cell.today .cal-d span{background:var(--grad);color:#fff;box-shadow:0 0 14px color-mix(in srgb,var(--neon-a) 70%,transparent)}
+.hub .cal-cell.sel{box-shadow:inset 0 0 0 2px var(--pri),0 0 20px color-mix(in srgb,var(--neon-a) 25%,transparent)}
+.hub .cal-chip{border-radius:10px;transition:transform .2s var(--ease),box-shadow .2s}
 
-/* ---- Thanh bên: bo tròn, mục chọn = dải neon phát sáng ---- */
+/* ---- Thanh bên: mục chọn = dải neon phát sáng ---- */
 .bnav{background:color-mix(in srgb,var(--card) 86%,transparent);backdrop-filter:blur(16px);border-right:1px solid var(--line)}
 .nav-list>button{border-radius:16px;transition:background-color .2s,color .2s,transform .22s var(--ease),box-shadow .25s}
 @media(hover:hover){
@@ -1147,20 +1131,18 @@ input:focus,textarea:focus,.combo.open .combo-btn,.pick.open .combo-btn{border-c
 }
 .nav-list>button:active{transform:scale(.94)}
 .nav-list>button.on{background:var(--tint);color:var(--pri);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--pri) 45%,transparent),0 0 18px color-mix(in srgb,var(--pri) 25%,transparent)}
-.nav-list>button.on svg{filter:drop-shadow(0 0 6px color-mix(in srgb,var(--pri) 70%,transparent))}
 @media(min-width:901px){
   .nav-list>button.on{background:var(--grad);color:#fff;box-shadow:var(--glow)}
   .nav-list>button.on svg{color:#fff;filter:drop-shadow(0 0 4px rgba(255,255,255,.7))}
   .nav-list>button.on .nav-n{background:rgba(255,255,255,.25)}
 }
 .user-chip,.more-menu button{border-radius:16px;transition:background-color .2s,transform .2s var(--ease)}
-.avatar{background:var(--grad);box-shadow:0 0 14px color-mix(in srgb,var(--pri) 45%,transparent)}
+.avatar{background:var(--grad);color:#fff;box-shadow:0 0 14px color-mix(in srgb,var(--pri) 45%,transparent)}
 .more-menu{border-radius:20px;backdrop-filter:blur(14px)}
-.theme-seg button.on{background:var(--grad);color:#fff}
 
-/* ---- Hộp thoại, thanh chọn nhiều, FAB, toast ---- */
-dialog{border-radius:28px;border:1px solid color-mix(in srgb,var(--pri) 30%,var(--line));box-shadow:var(--pop-sh),0 0 60px color-mix(in srgb,var(--neon-a) 18%,transparent)}
-dialog::backdrop{background:rgba(22,19,61,.45);backdrop-filter:blur(6px)}
+/* ---- Hộp thoại, thanh chọn nhiều, FAB, toast, đăng nhập ---- */
+dialog{border-radius:28px;border:1px solid color-mix(in srgb,var(--pri) 30%,var(--line));box-shadow:var(--pop-sh),0 0 60px color-mix(in srgb,var(--neon-a) 16%,transparent)}
+dialog::backdrop{background:rgba(34,10,20,.45);backdrop-filter:blur(6px)}
 .btn-close{border-radius:12px;transition:background-color .2s,transform .2s var(--ease)}
 @media(hover:hover){.btn-close:hover{background:var(--bad-bg);color:var(--bad);transform:rotate(90deg)}}
 .sal-strip{border-radius:18px}
@@ -1168,8 +1150,9 @@ dialog::backdrop{background:rgba(22,19,61,.45);backdrop-filter:blur(6px)}
 #fab{background:var(--grad);color:#fff;box-shadow:var(--glow);border-radius:20px;transition:transform .22s var(--ease),box-shadow .25s}
 @media(hover:hover){#fab:hover{transform:translateY(-3px) rotate(90deg);box-shadow:0 0 0 1px var(--pri),0 10px 34px color-mix(in srgb,var(--neon-b) 55%,transparent)}}
 #toast{border-radius:99px;box-shadow:var(--glow-s),var(--pop-sh)}
-.login-card,.boot-card{border-radius:28px;border:1px solid color-mix(in srgb,var(--pri) 30%,var(--line));box-shadow:var(--pop-sh),0 0 60px color-mix(in srgb,var(--neon-a) 18%,transparent)}
+.login-card,.boot-card{border-radius:28px;border:1px solid color-mix(in srgb,var(--pri) 30%,var(--line));box-shadow:var(--pop-sh),0 0 60px color-mix(in srgb,var(--neon-a) 16%,transparent)}
 .sync[data-s=ok]{box-shadow:0 0 10px var(--ok)}
+.top h1{background:var(--grad);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
 
 @media(prefers-reduced-motion:reduce){*,::before,::after{animation:none!important;transition:none!important}}
-@media print{body{background:#fff!important}.stat:last-child{background:#fff!important;color:#000!important;box-shadow:none!important}.top h1{-webkit-text-fill-color:#000;color:#000}}
+@media print{body{background:#fff!important}.stat:last-child{background:#fff!important;color:#000!important;box-shadow:none!important}.stat:last-child .label,.stat:last-child strong{color:#000!important}.top h1{-webkit-text-fill-color:#000;color:#000}}
