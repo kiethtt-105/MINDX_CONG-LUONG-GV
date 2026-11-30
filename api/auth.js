@@ -1,5 +1,5 @@
 const crypto = require('crypto');
-const { HttpError, getEnv, session, limiter, route, readBody } = require('./_lib');
+const { str, HttpError, getEnv, session, limiter, route, readBody } = require('./_lib');
 
 const sha = s => crypto.createHash('sha256').update(String(s)).digest();
 
@@ -8,7 +8,6 @@ const ACTIONS = {
     limiter.check(req);
     const { APP_PIN } = getEnv();
     const body = readBody(req);
-    /* Mã giáo viên chỉ mang tính định danh/ghi nhật ký, không đối chiếu với danh sách nào */
     const code = str(body.code, 40).toUpperCase();
     const pin = String(body.pin || '');
     if (!code) throw new HttpError(400, 'NO_CODE', 'Vui lòng nhập mã giáo viên');
