@@ -1,4 +1,3 @@
-
 :root{
   --bg:#f4f5fb;--card:#fff;--ink:#1b1d3a;--mut:#6b6f93;--line:#e3e5f3;--seg:#ecedf8;
   --pri:#5b5fe8;--pri2:#4a4ed0;--tint:#eceeff;--on-pri:#fff;--mark:var(--tint);--mark-ink:var(--pri2);
@@ -799,3 +798,23 @@ dialog[open]::backdrop{animation:fade .2s ease}
 .data tr.day-row td{background:var(--th-bg);padding:9px 12px;font-size:13.5px;border-top:1px solid var(--line)}
 .data tr.day-row b{font-weight:600}
 .data tr.row td{border-bottom-color:var(--row-line)}
+
+/* ===== Theme đỏ theo logo (đặt cuối file để ghi đè các khối trên) ===== */
+:root{
+  --bg:#f6f5f4;--card:#fff;--ink:#1a1617;--mut:#6f6866;--line:#e8e4e2;--seg:#f0eeec;
+  --pri:#c4161c;--pri2:#a01015;--tint:#fbefee;--th-bg:#fbfaf9;--row-line:#f0edeb;
+  --toast-act:#ff8a90}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){
+  --bg:#121011;--card:#1a1718;--ink:#f1eeee;--mut:#a39c9b;--line:#2e2a2b;--seg:#231f20;
+  --pri:#e5424d;--pri2:#ff7a82;--tint:#2a1618;--th-bg:#151213;--row-line:#262223;
+  --toast-act:#e5424d}}
+:root[data-theme=dark]{
+  --bg:#121011;--card:#1a1718;--ink:#f1eeee;--mut:#a39c9b;--line:#2e2a2b;--seg:#231f20;
+  --pri:#e5424d;--pri2:#ff7a82;--tint:#2a1618;--th-bg:#151213;--row-line:#262223;
+  --toast-act:#e5424d}
+
+/* Bỏ cầu vồng theo loại trực: tag trung tính, viền trái dùng màu chủ đạo */
+.tag[style]{background:var(--seg);color:var(--ink)}
+.rcard,.up-it{border-left-color:var(--pri)}
+.data tr.row td:first-child{box-shadow:inset 3px 0 0 var(--pri)}
+.cal-chip{background:var(--tint);color:var(--ink);border-left-color:var(--pri)}
