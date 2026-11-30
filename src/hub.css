@@ -1,6 +1,6 @@
 /* Giao diện "Lịch làm": lịch là trung tâm */
 :root{--serif:'Playfair Display',Georgia,'Times New Roman',serif;--rail:76px;--ink-d:#1c1917;--sun:#fff8f6}
-body[data-page=cal] .top,body[data-page=cal] .bar,body[data-page=cal] .stats,body[data-page=cal] .next,body[data-page=cal] #hubHead:empty{display:none!important}
+body[data-page=cal] .bar,body[data-page=cal] .stats,body[data-page=cal] .next,body[data-page=cal] #hubHead:empty{display:none!important}
 .hub-head{display:none}
 body[data-page=cal] .hub-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;padding:30px 0 18px}
 .hh-l{position:relative;padding-left:0}
@@ -91,3 +91,27 @@ body:not([data-page=cal]) .hub-side{display:none}
 .btn:active,.btn-icon:active,.btn-sm:active{transform:scale(.96)}
 .up-r{transition:transform .15s var(--ease)}.up-r:hover{transform:translateX(3px)}
 .hub-head h2 em{font-weight:800}
+
+/* trang Lịch: giữ lại đồng bộ / giao diện sáng-tối / phím tắt / làm mới, chỉ ẩn tiêu đề và nút thêm trùng lặp */
+body[data-page=cal] .top{padding:14px 0 0;justify-content:flex-end}
+body[data-page=cal] .top-title,body[data-page=cal] #add{display:none}
+body[data-page=cal] .hub-head{padding-top:10px}
+.hub-head .eye{display:inline-grid;place-items:center;width:28px;height:28px;margin-left:6px;border-radius:8px;vertical-align:middle;color:var(--mut)}
+.hub-head .eye:hover{background:var(--seg);color:var(--ink)}
+.hub-head .eye svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+/* ---- thanh bên gọn gàng (máy tính) ---- */
+.hh-x{display:none}
+@media(min-width:901px){
+  .bnav{padding:14px 0 12px;align-items:center}
+  .nav-brand{display:flex;justify-content:center;padding:0 0 14px;margin:0 0 6px;border-bottom:1px solid var(--line);width:44px}
+  .nav-brand .logo-img{width:32px;height:32px}
+  .nav-list{overflow:visible;align-items:center;gap:6px;padding:6px 0;width:100%}
+  .nav-list>button{position:relative;width:46px;height:46px;border-radius:14px}
+  .nav-list>button:focus{outline:none}
+  .nav-list>button:focus-visible{outline:2px solid var(--pri);outline-offset:-2px}
+  .nav-sep{display:block;width:28px;height:1px;background:var(--line);margin:6px 0}
+  .nav-list>button .nav-n{display:grid;position:absolute;top:3px;right:3px;min-width:16px;height:16px;padding:0 4px;font:700 10px/16px 'Be Vietnam Pro',sans-serif;border-radius:99px;background:var(--pri);color:var(--on-pri);place-items:center}
+  .nav-list>button:hover span,.nav-list>button:focus-visible span{display:block;position:absolute;left:calc(100% + 12px);top:50%;transform:translateY(-50%);background:var(--ink-d);color:#fff;padding:6px 11px;border-radius:8px;font-size:13px;font-weight:600;white-space:nowrap;z-index:80;pointer-events:none;box-shadow:0 6px 18px rgba(0,0,0,.2)}
+  .nav-user{width:52px;padding:8px 0;border:1px solid var(--line);border-radius:16px;gap:8px;margin-top:6px}
+}
