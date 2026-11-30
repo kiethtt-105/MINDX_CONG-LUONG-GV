@@ -26,15 +26,18 @@ const ACTIONS = {
     }
     await logVisit(req, '', 'chu_web');
     limiter.reset(req);
-    return { role: 'owner', expiresAt: session.start(req, res).exp };
+    return { role: 'owner', expiresAt: (await session.start(req, res)).exp };
   }, { auth: false }),
 
   logout: route(['POST'], async (req, res) => {
-    session.end(req, res);
+    await session.end(req, res);
     return true;
   }, { auth: false }),
 
-  session: route(['GET'], async req => ({ expiresAt: req.session.exp }))
+  session: route(['GET'], async req => {
+    await gas('checkSession', {}, req.session.sid);
+    return { expiresAt: req.session.exp };
+  })
 };
 
 module.exports = (req, res) => {

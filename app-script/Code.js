@@ -3,10 +3,10 @@ const S_RANK = 'RANK_LUONG';
 const S_CFG = 'CAU_HINH';
 const S_DATA = 'CONG_LUONG';
 
-const HEAD = ['CODE', 'DATE', 'THÁNG', 'LOẠI TRỰC', 'CƠ SỞ', 'SHIFT', 'TIME', 'SALARY', 'LINK LMS', '%', 'GHI CHÚ', 'HỌC VIÊN', 'CANCEL', 'CHECK'];
-const COL = { CODE: 1, DATE: 2, MONTH: 3, TYPE: 4, BU: 5, SHIFT: 6, TIME: 7, SALARY: 8, LINK: 9, PCT: 10, NOTE: 11, STUDENTS: 12, CANCEL: 13, CHECK: 14 };
+const HEAD = ['CODE', 'DATE', 'THÁNG', 'LOẠI TRỰC', 'CƠ SỞ', 'SHIFT', 'TIME', 'SALARY', 'LINK LMS', '%', 'GHI CHÚ', 'HỌC VIÊN', 'CANCEL', 'CHECK', 'MÃ LỚP'];
+const COL = { CODE: 1, DATE: 2, MONTH: 3, TYPE: 4, BU: 5, SHIFT: 6, TIME: 7, SALARY: 8, LINK: 9, PCT: 10, NOTE: 11, STUDENTS: 12, CANCEL: 13, CHECK: 14, CLASS: 15 };
 const NCOL = HEAD.length;
-const TEXT_COLS = [COL.CODE, COL.MONTH, COL.TYPE, COL.BU, COL.SHIFT, COL.TIME, COL.LINK, COL.NOTE, COL.CANCEL];
+const TEXT_COLS = [COL.CODE, COL.MONTH, COL.TYPE, COL.BU, COL.SHIFT, COL.TIME, COL.LINK, COL.NOTE, COL.CANCEL, COL.CLASS];
 const FMTS = HEAD.map((_, i) => {
   const c = i + 1;
   return TEXT_COLS.indexOf(c) >= 0 ? '@' : c === COL.DATE ? 'dd/MM/yyyy' : c === COL.SALARY ? '#,##0' : 'General';
@@ -89,8 +89,46 @@ const ACTIONS_ = {
   remove: b => removeShifts(b),
   getConfig: () => getConfig(),
   saveConfig: b => saveConfig(b),
-  logVisit: b => logVisit(b)
+  logVisit: b => logVisit(b),
+  setSession: b => setSession_(b),
+  clearSession: () => clearSession_(),
+  checkSession: () => true
 };
+
+/* ═════════ PHIÊN ĐĂNG NHẬP: chỉ 1 phiên hiện hành ═════════ */
+const NO_SID_ = { setSession: 1, logVisit: 1 };
+
+function checkSession_(sid) {
+  const p = PropertiesService.getScriptProperties();
+  const cur = p.getProperty('SESSION_ID');
+  const exp = Number(p.getProperty('SESSION_EXP')) || 0;
+  if (!sid || !cur || sid !== cur || Date.now() >= exp) {
+    const e = new Error('SESSION_INVALID');
+    e.code = 'SESSION_INVALID';
+    throw e;
+  }
+}
+
+function setSession_(b) {
+  const sid = String(b.sid || '');
+  const exp = Number(b.exp);
+  if (sid.length < 16 || !(exp > Date.now())) throw new Error('Phiên không hợp lệ');
+  return locked_(() => {
+    const p = PropertiesService.getScriptProperties();
+    p.setProperty('SESSION_ID', sid);
+    p.setProperty('SESSION_EXP', String(exp));
+    return true;
+  });
+}
+
+function clearSession_() {
+  return locked_(() => {
+    const p = PropertiesService.getScriptProperties();
+    p.deleteProperty('SESSION_ID');
+    p.deleteProperty('SESSION_EXP');
+    return true;
+  });
+}
 
 function doPost(e) {
   let out;
@@ -98,9 +136,10 @@ function doPost(e) {
     const b = JSON.parse(e.postData.contents);
     if (b.token !== PropertiesService.getScriptProperties().getProperty('TOKEN')) throw new Error('unauthorized');
     if (!Object.prototype.hasOwnProperty.call(ACTIONS_, b.action)) throw new Error('unknown action');
+    if (!NO_SID_[b.action]) checkSession_(b.sid);
     out = { ok: true, data: ACTIONS_[b.action](b) };
   } catch (err) {
-    out = { ok: false, error: String(err.message || err) };
+    out = { ok: false, error: String(err.message || err), code: err.code || '' };
   }
   return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
 }

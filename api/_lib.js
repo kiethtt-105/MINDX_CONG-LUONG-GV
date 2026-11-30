@@ -9,9 +9,9 @@ class HttpError extends Error {
 }
 const bad = msg => new HttpError(400, 'BAD_REQUEST', msg);
 
-const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
-const maxDays = process.env.SESSION_MAX_DAYS === undefined ? 30 : Number(process.env.SESSION_MAX_DAYS);
-const SESSION_MAX_MS = maxDays > 0 ? maxDays * 24 * 60 * 60 * 1000 : Infinity;
+/* Phiên hết hạn lúc 24:00 (nửa đêm) giờ Việt Nam mỗi ngày. Việt Nam = UTC+7, không có giờ mùa hè. */
+const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
+const endOfDay = now => (Math.floor((now + VN_OFFSET_MS) / 86400000) + 1) * 86400000 - VN_OFFSET_MS;
 const COOKIE_NAME = 'gv_session';
 const CFG_KEYS = ['maLms', 'hoTen', 'username', 'emailMindx', 'emailCaNhan', 'chiNhanh', 'khoi', 'viTri', 'ngayVao', 'maHr', 'rank', 'rankHistory'];
 
@@ -48,9 +48,7 @@ function verify(token) {
   } catch {
     return null;
   }
-  if (!p || !p.iat || !p.exp) return null;
-  const now = Date.now();
-  if (p.exp <= now || p.iat + SESSION_MAX_MS <= now) return null;
+  if (!p || !p.sid || !p.exp || p.exp <= Date.now()) return null;
   return p;
 }
 
@@ -72,21 +70,25 @@ function writeCookie(req, res, token, maxAgeSec) {
   res.setHeader('Set-Cookie', parts.join('; '));
 }
 
-function issue(req, res, iat) {
-  const now = Date.now();
-  const s = { iat, exp: Math.min(now + SESSION_TTL_MS, iat + SESSION_MAX_MS) };
-  writeCookie(req, res, sign(s), null);
-  return s;
-}
-
+/* Chỉ 1 phiên hợp lệ tại một thời điểm: sid hiện hành được lưu ở Apps Script (SESSION_ID).
+   Đăng nhập mới ghi đè sid → phiên ở thiết bị cũ bị từ chối ở lần gọi kế tiếp. */
 const session = {
-  start: (req, res) => issue(req, res, Date.now()),
-  require(req, res) {
+  async start(req, res) {
+    const s = { sid: crypto.randomBytes(16).toString('hex'), exp: endOfDay(Date.now()) };
+    await gas('setSession', { sid: s.sid, exp: s.exp });
+    writeCookie(req, res, sign(s), null);
+    return s;
+  },
+  require(req) {
     const p = verify(readCookie(req));
     if (!p) throw new HttpError(401, 'SESSION_EXPIRED', 'Phiên đăng nhập đã hết hạn');
-    return issue(req, res, p.iat);
+    return p;
   },
-  end: (req, res) => writeCookie(req, res, '', 0)
+  async end(req, res) {
+    const p = verify(readCookie(req));
+    writeCookie(req, res, '', 0);
+    if (p) await gas('clearSession', {}, p.sid).catch(() => {});
+  }
 };
 
 const MAX_FAILS = 5;
@@ -151,7 +153,7 @@ function route(methods, handler, opts = {}) {
   };
 }
 
-async function gas(action, payload = {}) {
+async function gas(action, payload = {}, sid = '') {
   const { GAS_URL, GAS_TOKEN } = getEnv();
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 25000);
@@ -160,7 +162,7 @@ async function gas(action, payload = {}) {
     const r = await fetch(GAS_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ ...payload, action, token: GAS_TOKEN }),
+      body: JSON.stringify({ ...payload, action, sid, token: GAS_TOKEN }),
       redirect: 'follow',
       signal: ctrl.signal
     });
@@ -177,7 +179,10 @@ async function gas(action, payload = {}) {
   } catch {
     throw new HttpError(502, 'GAS_BAD_RESPONSE', 'Apps Script trả về dữ liệu không hợp lệ (kiểm tra lại deploy / quyền truy cập)');
   }
-  if (!json.ok) throw new HttpError(502, 'GAS_ERROR', json.error || 'Lỗi Apps Script');
+  if (!json.ok) {
+    if (json.code === 'SESSION_INVALID') throw new HttpError(401, 'SESSION_EXPIRED', 'Phiên đã hết hạn hoặc tài khoản vừa đăng nhập ở thiết bị khác');
+    throw new HttpError(502, 'GAS_ERROR', json.error || 'Lỗi Apps Script');
+  }
   return json.data;
 }
 
@@ -209,6 +214,7 @@ function cleanRow(r) {
     end: HHMM.test(end) ? end : '',
     salary: Math.max(0, num(r.salary)),
     link: str(r.link, 500),
+    classCode: str(r.classCode, 40),
     pct: r.pct === '' || r.pct == null ? '' : num(r.pct),
     note: str(r.note, 1000),
     students: cancel ? 0 : Math.min(50, Math.max(0, Math.floor(num(r.students)))),

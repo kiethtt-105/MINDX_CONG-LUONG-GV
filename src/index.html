@@ -114,7 +114,7 @@
             <button class="btn" id="btnPrint" type="button" title="In / lưu PDF (E)">In / PDF</button>
           </div>
           <div class="filter-panel" id="filter" hidden></div>
-          <div class="table-wrap" id="tWrap"><table class="data"><thead><tr><th class="c-sel"><label class="ck"><input type="checkbox" id="selAll"><i></i></label></th><th>Ngày</th><th>Loại trực</th><th>Cơ sở</th><th>Shift</th><th>Time</th><th class="n sal">Lương</th><th>Link LMS</th><th>Ghi chú</th><th>Cancel</th><th class="c-chk">Check</th></tr></thead><tbody id="tBody"></tbody><tfoot id="tFoot"></tfoot></table></div>
+          <div class="table-wrap" id="tWrap"><table class="data"><thead><tr><th class="c-sel"><label class="ck"><input type="checkbox" id="selAll"><i></i></label></th><th>Ngày</th><th>Loại trực</th><th>Cơ sở</th><th>Shift</th><th>Mã lớp</th><th>Time</th><th class="n sal">Lương</th><th>Link LMS</th><th>Ghi chú</th><th>Cancel</th><th class="c-chk">Check</th></tr></thead><tbody id="tBody"></tbody><tfoot id="tFoot"></tfoot></table></div>
           <div class="cards" id="tCards" hidden></div>
           <div class="empty" id="tEmpty" hidden></div>
         </section>
@@ -230,16 +230,17 @@
             <span class="mail-msg" id="mailMsg"></span>
           </div>
           <div class="field" id="quickBox" hidden><span class="flabel">Dùng lại ca gần đây</span><div class="chips" id="quickChips"></div></div>
-          <div class="field"><span class="flabel">Loại trực</span><div class="pills" id="fTypePills"></div></div>
+          <div class="field"><span class="flabel">Loại trực <i class="req">*</i></span><div class="pills" id="fTypePills"></div></div>
           <div class="row2">
-            <div class="field"><span class="flabel">Ngày</span><div id="fDate"></div></div>
-            <div class="field"><span class="flabel">Cơ sở</span><div id="fBu"></div></div>
+            <div class="field"><span class="flabel">Ngày <i class="req">*</i></span><div id="fDate"></div></div>
+            <div class="field"><span class="flabel">Cơ sở <i class="req">*</i></span><div id="fBu"></div></div>
           </div>
-          <div class="field"><span class="flabel">Ca / Shift</span><div id="fShift"></div></div>
+          <div class="field"><span class="flabel">Ca / Shift <i class="req">*</i></span><div id="fShift"></div></div>
           <div class="row2">
             <div class="field"><span class="flabel">Bắt đầu</span><div id="fStart"></div></div>
             <div class="field"><span class="flabel">Kết thúc</span><div id="fEnd"></div></div>
           </div>
+          <div class="field" id="classWrap" hidden><span class="flabel">Mã lớp <i class="req">*</i></span><input type="text" id="fClass" placeholder="VD: HCM-ABC-01" maxlength="40" autocomplete="off"></div>
           <div class="student-row">
             <div class="field">
               <span class="flabel">Số học viên</span>
@@ -267,7 +268,6 @@
             </label>
             <div class="repeat-fields" id="repeatFields" hidden>
               <div class="row2">
-                <div class="field"><span class="flabel">Tên lớp</span><input type="text" id="fClass" placeholder="Tên lớp"></div>
                 <div class="field"><span class="flabel">Buổi bắt đầu</span><input type="number" id="fSess" min="1" max="999" value="1"></div>
               </div>
               <div class="field"><span class="flabel">Đến ngày</span><div id="fUntil"></div></div>

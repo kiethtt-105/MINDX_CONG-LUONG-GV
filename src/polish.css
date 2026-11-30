@@ -195,3 +195,14 @@ dialog .modal-body{min-height:0;overflow-x:hidden;overflow-y:auto;scrollbar-widt
 
 /* Không hiện bản quyền ở thanh bên */
 .brand-foot{display:none!important}
+
+/* ═════ Nhóm theo ngày (dạng bảng) + trường bắt buộc ═════ */
+.data tr.day-row td{background:var(--tint);color:var(--ink);padding:10px 12px;border-top:1px solid var(--line);font-size:14.5px}
+.data tr.day-row .day-line{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.data tr.day-row .day-meta{margin-left:auto;color:var(--mut);font-weight:500}
+.data tr.row:nth-child(even){background:transparent}
+.req{color:var(--bad);font-style:normal;font-weight:700}
+.mut{color:var(--mut)}
+.field.invalid input,.field.invalid .combo-btn,.field.invalid .stepper{border-color:var(--bad)!important;box-shadow:0 0 0 3px color-mix(in srgb,var(--bad) 18%,transparent)}
+.field.invalid .pills{outline:2px solid var(--bad);outline-offset:4px;border-radius:12px}
+.field.invalid .flabel{color:var(--bad)}
