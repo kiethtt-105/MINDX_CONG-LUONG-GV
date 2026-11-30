@@ -9,7 +9,6 @@ class HttpError extends Error {
 }
 const bad = msg => new HttpError(400, 'BAD_REQUEST', msg);
 
-/* Phiên hết hạn lúc 24:00 (nửa đêm) giờ Việt Nam mỗi ngày. Việt Nam = UTC+7, không có giờ mùa hè. */
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
 const endOfDay = now => (Math.floor((now + VN_OFFSET_MS) / 86400000) + 1) * 86400000 - VN_OFFSET_MS;
 const COOKIE_NAME = 'gv_session';
@@ -62,7 +61,6 @@ function readCookie(req) {
 }
 
 function writeCookie(req, res, token, maxAgeSec) {
-  /* maxAgeSec = null → cookie phiên: tự mất khi đóng trình duyệt (không lưu đăng nhập) */
   const parts = [`${COOKIE_NAME}=${token}`, 'Path=/', 'HttpOnly', 'SameSite=Strict'];
   if (maxAgeSec !== null) parts.push(`Max-Age=${maxAgeSec}`);
   const https = String(req.headers['x-forwarded-proto'] || '').split(',')[0] === 'https';
@@ -70,8 +68,6 @@ function writeCookie(req, res, token, maxAgeSec) {
   res.setHeader('Set-Cookie', parts.join('; '));
 }
 
-/* Chỉ 1 phiên hợp lệ tại một thời điểm: sid hiện hành được lưu ở Apps Script (SESSION_ID).
-   Đăng nhập mới ghi đè sid → phiên ở thiết bị cũ bị từ chối ở lần gọi kế tiếp. */
 const session = {
   async start(req, res) {
     const s = { sid: crypto.randomBytes(16).toString('hex'), exp: endOfDay(Date.now()) };
@@ -237,6 +233,15 @@ const cleanIds = v => {
   return ids;
 };
 
+const KEY_ID = /^[a-z]{2,20}$/i;
+
+function cleanKeys(v) {
+  return asList(v, 'phím tắt').map(x => {
+    if (!x || typeof x !== 'object' || !KEY_ID.test(str(x.id, 20))) throw bad('Phím tắt không hợp lệ');
+    return { id: str(x.id, 20), label: str(x.label, 60), key: str(x.key, 20) };
+  });
+}
+
 function cleanConfig(c) {
   if (!c || typeof c !== 'object' || Array.isArray(c)) throw bad('Thiếu dữ liệu hồ sơ');
   const out = {};
@@ -246,4 +251,4 @@ function cleanConfig(c) {
   return out;
 }
 
-module.exports = { str, HttpError, getEnv, session, limiter, route, readBody, gas, parseYear, cleanRows, cleanIds, cleanConfig };
+module.exports = { str, HttpError, getEnv, session, limiter, route, readBody, gas, parseYear, cleanRows, cleanIds, cleanKeys, cleanConfig };

@@ -704,3 +704,12 @@ dialog[open]::backdrop{animation:fade .2s ease}
 }
 .btn:active,.btn-sm:active,.btn-icon:active,.chip:active,.pill:active,#fab:active{transform:translateY(0) scale(.95);box-shadow:none;transition-duration:.08s}
 .seg button:active{transform:scale(.94);transition-duration:.08s}
+.nav-list>button .nav-k{margin-left:auto;font:600 12px/1 ui-monospace,monospace;min-width:26px;padding:6px 7px;border-radius:8px;text-align:center;background:var(--seg);color:var(--mut);border:1px solid var(--line);transition:background-color .2s ease,color .2s ease,border-color .2s ease}
+.nav-n:not([hidden])+.nav-k{margin-left:8px}
+.nav-list>button:hover .nav-k{color:var(--ink);border-color:var(--pri)}
+@media screen and (min-width:901px){
+  .nav-list>button.on .nav-k{background:rgba(255,255,255,.22);color:#fff;border-color:transparent}
+}
+@media screen and (max-width:900px){
+  .nav-k{display:none}
+}

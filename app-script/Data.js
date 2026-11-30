@@ -348,3 +348,4 @@ function logVisit(b) {
     return true;
   });
 }
+

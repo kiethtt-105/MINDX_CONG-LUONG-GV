@@ -51,7 +51,8 @@ const Api = (() => {
     saveShifts: rows => call('save', { rows }),
     deleteShifts: ids => call('remove', { ids }),
     getProfile: () => call('getProfile'),
-    saveProfile: config => call('saveProfile', { config })
+    saveProfile: config => call('saveProfile', { config }),
+    saveKeys: keys => call('saveKeys', { keys })
   };
 })();
 
@@ -545,13 +546,18 @@ const PAGE_TITLES = { work: 'Bảng công', cal: 'Lịch tháng', up: 'Dự ki�
 const PERIOD_PAGES = ['work', 'cal', 'year'];
 const pageRenderers = {};
 const KEY_DEFS = [
-  ['Chung', [['add', 'Thêm ca', 'n'], ['today', 'Về hiện tại', 't'], ['prev', 'Tháng / năm trước', 'ArrowLeft'], ['next', 'Tháng / năm sau', 'ArrowRight'], ['month', 'Bảng công', '1'], ['cal', 'Lịch tháng', '2'], ['up', 'Dự kiến', '3'], ['year', 'Tổng kết năm', '4'], ['view', 'Đổi Bảng / Thẻ', 'v'], ['sal', 'Xem / ẩn lương', 's'], ['find', 'Tìm kiếm', 'f'], ['print', 'In / lưu PDF', 'e'], ['refresh', 'Làm mới', 'r'], ['profile', 'Hồ sơ', 'p'], ['help', 'Phím tắt', '?']]],
+  ['Trang', [['month', 'Bảng công', '1'], ['cal', 'Lịch tháng', '2'], ['up', 'Dự kiến', '3'], ['year', 'Tổng kết năm', '4'], ['hist', 'Lịch sử ca', '5'], ['recon', 'Đối soát HR', '6']]],
+  ['Chung', [['add', 'Thêm ca', 'n'], ['prev', 'Tháng / năm trước', 'ArrowLeft'], ['next', 'Tháng / năm sau', 'ArrowRight'], ['sal', 'Xem / ẩn lương', 's'], ['find', 'Tìm kiếm', 'f']]],
   ['Ca đã chọn', [['all', 'Chọn tất cả', 'a'], ['check', 'Check / bỏ check', 'c'], ['dup', 'Nhân đôi', 'd'], ['del', 'Xóa', 'Delete']]]
 ];
+const NAV_KEY = { work: 'month', cal: 'cal', up: 'up', year: 'year', hist: 'hist', recon: 'recon' };
 const KEYMAP_KEY = 'gv_keymap';
 const keyDefaults = () => Object.fromEntries(KEY_DEFS.flatMap(([, l]) => l.map(([id, , k]) => [id, k])));
 let keymap = keyDefaults();
-try { Object.assign(keymap, JSON.parse(localStorage.getItem(KEYMAP_KEY) || '{}')); } catch {}
+try {
+  const saved = JSON.parse(localStorage.getItem(KEYMAP_KEY) || '{}');
+  Object.keys(saved).forEach(a => { if (a in keymap) keymap[a] = saved[a]; });
+} catch {}
 let keyCapture = '';
 
 const on = (id, ev, fn) => { $(id)['on' + ev] = fn; };
@@ -794,6 +800,7 @@ async function pull() {
     cfg = d.cfg || {};
     BUS = d.bus || [];
     shifts = d.shifts || [];
+    applyRemoteKeys(d.keys);
     const stale = queue.length ? [] : rows.filter(r => r.type === 'FIXED' && r.salary !== calcSalary(r));
     stale.forEach(r => { r.salary = calcSalary(r); });
     chunk(stale, 100).forEach(c => enqueue({ k: 'save', rows: c.map(wire) }));
@@ -1324,16 +1331,16 @@ function updateSalaryPreview() {
 
 function renderQuick() {
   const seen = new Set(), out = [];
-  [...rows].sort((a, b) => b.date.localeCompare(a.date)).forEach(r => {
-    const k = [r.type, r.bu, r.start, r.end].join('|');
-    if (r.type && !r.cancel && !seen.has(k) && out.length < 5) {
+  [...rows].sort((a, b) => String(b.date).localeCompare(String(a.date))).forEach(r => {
+    const k = [r.type, r.bu, r.shift].join('|');
+    if (r.type && !seen.has(k) && out.length < 5) {
       seen.add(k);
       out.push(r);
     }
   });
   quick = out;
   $('quickBox').hidden = !!editId || !out.length;
-  $('quickChips').innerHTML = out.map((r, i) => `<button type="button" class="chip" data-qi="${i}">${esc(r.type)} · ${esc(r.bu)}${r.start ? ' · ' + esc(r.start) + '-' + esc(r.end) : ''}</button>`).join('');
+  $('quickChips').innerHTML = out.map((r, i) => `<button type="button" class="chip" data-qi="${i}">${esc([r.type, r.bu, r.shift].filter(Boolean).join(' · '))}</button>`).join('');
 }
 
 function lastType() {
@@ -1864,10 +1871,56 @@ on('selClear', 'click', () => {
 
 on('btnProfile', 'click', () => setPage('profile'));
 const keyLabel = k => ({ ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', Delete: 'Del', ' ': 'Space' }[k] || (k.length === 1 ? k.toUpperCase() : k));
+const KEYS_DIRTY = 'gv_keys_dirty';
+const KEY_ALIAS = { '←': 'ArrowLeft', left: 'ArrowLeft', arrowleft: 'ArrowLeft', '→': 'ArrowRight', right: 'ArrowRight', arrowright: 'ArrowRight', '↑': 'ArrowUp', up: 'ArrowUp', arrowup: 'ArrowUp', '↓': 'ArrowDown', down: 'ArrowDown', arrowdown: 'ArrowDown', del: 'Delete', delete: 'Delete', space: ' ', enter: 'Enter' };
+const normKey = v => {
+  const s = String(v == null ? '' : v).trim();
+  return KEY_ALIAS[s.toLowerCase()] || (s.length === 1 ? s.toLowerCase() : s);
+};
+const keyRows = () => KEY_DEFS.flatMap(([, l]) => l.map(([id, d]) => ({ id, label: d, key: keyLabel(keymap[id]) })));
+const persistKeys = () => { try { localStorage.setItem(KEYMAP_KEY, JSON.stringify(keymap)); } catch {} };
+let keysTimer = 0;
+function pushKeys() {
+  try { localStorage.setItem(KEYS_DIRTY, '1'); } catch {}
+  clearTimeout(keysTimer);
+  keysTimer = setTimeout(async () => {
+    try {
+      await Api.saveKeys(keyRows());
+      try { localStorage.removeItem(KEYS_DIRTY); } catch {}
+    } catch {}
+  }, 600);
+}
+function applyRemoteKeys(remote) {
+  let dirty = false;
+  try { dirty = localStorage.getItem(KEYS_DIRTY) === '1'; } catch {}
+  if (!remote || !Object.keys(remote).length || dirty) return pushKeys();
+  Object.keys(keymap).forEach(a => {
+    const v = normKey(remote[a]);
+    if (v) keymap[a] = v;
+  });
+  persistKeys();
+  renderNavKeys();
+  if ($('keysDlg').open) renderKeys();
+}
+function renderNavKeys() {
+  document.querySelectorAll('#bnav .nav-list>button[data-nav]').forEach(b => {
+    const act = NAV_KEY[b.dataset.nav];
+    let k = b.querySelector('.nav-k');
+    if (!act || !keymap[act]) return k && k.remove();
+    if (!k) {
+      k = document.createElement('span');
+      k.className = 'nav-k';
+      b.appendChild(k);
+    }
+    k.textContent = keyLabel(keymap[act]);
+  });
+}
 function renderKeys() {
+  renderNavKeys();
   $('keysBody').innerHTML = KEY_DEFS.map(([t, l]) => `<div class="keys-grp"><h4>${t}</h4>${l.map(([id, d]) => `<div class="keys-row"><span>${d}</span><button type="button" class="keys-edit${keyCapture === id ? ' cap' : ''}" data-a="${id}">${keyCapture === id ? 'Nhấn phím…' : `<kbd>${esc(keyLabel(keymap[id]))}</kbd>`}</button></div>`).join('')}</div>`).join('')
     + '<div class="keys-grp"><h4>Cố định</h4><div class="keys-row"><span>Bỏ chọn / đóng</span><span class="keys-k"><kbd>Esc</kbd></span></div><div class="keys-row"><span>Lưu ca</span><span class="keys-k"><kbd>Ctrl</kbd><kbd>Enter</kbd></span></div></div>';
 }
+renderNavKeys();
 const openKeys = () => {
   keyCapture = '';
   renderKeys();
@@ -1893,13 +1946,15 @@ document.addEventListener('keydown', e => {
   if (other) keymap[other] = keymap[keyCapture];
   keymap[keyCapture] = k;
   keyCapture = '';
-  try { localStorage.setItem(KEYMAP_KEY, JSON.stringify(keymap)); } catch {}
+  persistKeys();
+  pushKeys();
   renderKeys();
 }, true);
 on('keysReset', 'click', () => {
   keymap = keyDefaults();
   keyCapture = '';
   try { localStorage.removeItem(KEYMAP_KEY); } catch {}
+  pushKeys();
   renderKeys();
 });
 
@@ -1909,13 +1964,17 @@ $('quickChips').onclick = e => {
   const r = quick[Number(b.dataset.qi)];
   cmbBu.setValue(r.bu);
   cmbShift.setValue(r.shift || '');
-  pkStart.setValue(r.start || '');
-  pkEnd.setValue(r.end || '');
-  showShiftTime();
+  if (r.shift) onShiftChange();
+  else {
+    pkStart.setValue(r.start || '');
+    pkEnd.setValue(r.end || '');
+    showShiftTime();
+  }
   $('fCancelled').checked = false;
   $('fStudents').value = r.students || 0;
   $('fClass').value = r.classCode || '';
   setType(r.type);
+  updateSalaryPreview();
 };
 
 on('add', 'click', () => openForm());
@@ -2131,12 +2190,12 @@ document.addEventListener('keydown', e => {
   const period = PERIOD_PAGES.includes(page);
   const fns = {
     add: () => openForm(),
-    today: goToday,
     month: () => setPage('work'),
     cal: () => setPage('cal'),
     up: () => setPage('up'),
     year: () => setPage('year'),
-    view: () => setView(VIEWS[(VIEWS.indexOf(view) + 1) % VIEWS.length]),
+    hist: () => setPage('hist'),
+    recon: () => setPage('recon'),
     sal: toggleSal,
     find: () => {
       if (page !== 'work') setPage('work');
@@ -2145,10 +2204,6 @@ document.addEventListener('keydown', e => {
       const q = $('filter').querySelector('[data-q]');
       if (q) q.focus();
     },
-    print: () => window.print(),
-    refresh: () => $('refresh').click(),
-    profile: () => setPage('profile'),
-    help: openKeys,
     all: () => {
       visibleList().forEach(r => sel.add(r.id));
       renderAll();
