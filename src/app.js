@@ -132,7 +132,7 @@ function showConfirm(msg, title = 'Xác nhận') {
 }
 
 const floats = new Set();
-const closeFloats = () => floats.forEach(f => f.close());
+const closeFloats = () => floats.forEach(f => { if (!f.pop.hidden) f.close(); });
 
 function Float(root, anchor, pop, { sameWidth = false } = {}) {
   const f = {
@@ -179,7 +179,7 @@ window.addEventListener('resize', () => floats.forEach(f => { if (!f.pop.hidden)
 window.addEventListener('scroll', e => {
   if (e.target.nodeType === 1 && e.target.closest('.pop')) return;
   closeFloats();
-}, true);
+}, { capture: true, passive: true });
 
 function Combo(el, { placeholder = 'Chọn...', searchable = false, onChange = () => {} } = {}) {
   let opts = [], val = '', hl = -1, shown = [];
@@ -473,7 +473,7 @@ function Pick(el, { mode = 'date', placeholder = '', clearable = false, onChange
 const CONFIG = {
   TYPE_HUES: { FIXED: 245, MAKEUP: 28 },
   HUE_POOL: [160, 330, 190, 48, 280, 8, 215, 100],
-  MOTION: { countMs: 600, staggerMs: 30, staggerMax: 10 },
+  MOTION: { countMs: 380, staggerMs: 0, staggerMax: 0 },
   BRAND: { name: 'BCC', full: 'Bảng Công Giáo Viên', tagline: 'Bảng chấm công & lương giáo viên', author: 'Tuấn Kiệt', year: 2026, version: '3.2' },
   PAY: {
     FIXED: { base: 80000, perStudent: 30000, cap: 300000, cancel: 50000 },
@@ -574,10 +574,14 @@ const byDateDesc = (a, b) => b.date.localeCompare(a.date) || (a.start || '').loc
 
 let rows = [], ranks = [], cfg = {}, BUS = [], TYPES = [], shifts = [];
 let scope = 'month';
-let view = 'cards';
-let lastListView = 'cards';
+const savedView = (() => { try { return localStorage.getItem('gv_view'); } catch { return null; } })();
+let view = VIEWS.includes(savedView) ? savedView : 'cards';
+let lastListView = view;
 let page = 'work';
 let editId = null, formType = '', showSal = false, fopen = false;
+const SAL_KEY = 'gv_sal';
+try { showSal = sessionStorage.getItem(SAL_KEY) === '1'; } catch {}
+const saveSal = () => { try { sessionStorage.setItem(SAL_KEY, showSal ? '1' : '0'); } catch {} };
 let year = new Date().getFullYear(), month = ymOf(new Date());
 let repeatDows = new Set(), dowAuto = true, quick = [], queue = [], flushing = false;
 const flt = { q: '' };
@@ -718,6 +722,7 @@ function ping() {
 function hideSal() {
   if (!showSal) return;
   showSal = false;
+  saveSal();
   if (!$('app').hidden) renderAll();
 }
 const bumpIdle = () => {};
@@ -1331,6 +1336,14 @@ function renderQuick() {
   $('quickChips').innerHTML = out.map((r, i) => `<button type="button" class="chip" data-qi="${i}">${esc(r.type)} · ${esc(r.bu)}${r.start ? ' · ' + esc(r.start) + '-' + esc(r.end) : ''}</button>`).join('');
 }
 
+function lastType() {
+  let v = '';
+  try {
+    v = localStorage.getItem('gv_type') || '';
+  } catch {}
+  return TYPES.includes(v) ? v : (TYPES[0] || '');
+}
+
 function lastBu() {
   let v = '';
   try {
@@ -1428,7 +1441,7 @@ function openForm(id = null, preset = null, isDup = false) {
   syncShifts();
   editId = id || null;
   const t = today();
-  const base = { date: t.startsWith(month) ? t : month + '-01', type: TYPES[0] || '', bu: lastBu(), shift: '', start: '', end: '', cancel: false, students: 0, link: '', note: '' };
+  const base = { date: t.startsWith(month) ? t : month + '-01', type: lastType(), bu: lastBu(), shift: '', start: '', end: '', cancel: false, students: 0, link: '', note: '' };
   const r = id ? findRow(id) : preset ? { ...base, ...preset } : base;
   if (!r) return;
 
@@ -1447,6 +1460,7 @@ function openForm(id = null, preset = null, isDup = false) {
   $('fNote').value = r.note || '';
   $('fDel').hidden = !id;
   $('fDup').hidden = !id;
+  $('fNext').hidden = !!id;
   renderQuick();
 
   $('mailBox').hidden = !!id;
@@ -1523,7 +1537,7 @@ function onRepeatToggle() {
   updateRepeatUI();
 }
 
-async function saveForm() {
+async function saveForm(next = false) {
   const miss = missingOf(readForm());
   markInvalid(miss);
   if (miss.length) return toast('Còn thiếu: ' + miss.map(x => x[0]).join(', '), { ms: 4500 });
@@ -1555,13 +1569,17 @@ async function saveForm() {
 
   try {
     localStorage.setItem('gv_bu', list[0].bu);
+    if (list[0].type) localStorage.setItem('gv_type', list[0].type);
   } catch {}
+  const again = next === true && !editId && !$('fRepeat').checked;
+  const keep = { date: list[0].date, type: list[0].type, bu: list[0].bu, shift: list[0].shift, start: list[0].start, end: list[0].end };
   $('dlg').close();
   if (scope === 'month' && !$('fRepeat').checked) {
     month = list[0].date.slice(0, 7);
     year = Number(month.slice(0, 4));
   }
   commitRows(list, list.length > 1 ? 'Đã tạo ' + list.length + ' ca' : 'Đã lưu ca');
+  if (again) openForm(null, keep);
 }
 
 function openDup() {
@@ -1676,6 +1694,7 @@ async function applyRank() {
 
 function showLogin(errorMsg = '') {
   showSal = false;
+  saveSal();
   document.querySelectorAll('dialog[open]').forEach(d => d.close());
   closeFloats();
   $('loginScreen').hidden = false;
@@ -1707,6 +1726,7 @@ function bootDone() {
 function toggleSal() {
   if (showSal) return hideSal();
   showSal = true;
+  saveSal();
   bumpIdle();
   renderAll();
 }
@@ -1931,6 +1951,7 @@ on('f', 'submit', e => {
   e.preventDefault();
   saveForm();
 });
+on('fNext', 'click', () => saveForm(true));
 on('fMinus', 'click', () => stepStudents(-1));
 on('fPlus', 'click', () => stepStudents(1));
 on('fCancelled', 'change', () => {
@@ -2159,12 +2180,17 @@ window.addEventListener('load', async () => {
     return;
   }
   try {
+    const warm = loadCache();
+    if (warm) {
+      hideLogin();
+      renderAll();
+      bootStep(1, 'ok');
+      bootDone();
+    }
     await Api.session(true);
     bootStep(1, 'ok');
     hideLogin();
-    if (loadCache()) {
-      renderAll();
-      bootDone();
+    if (warm) {
       loadAll();
     } else {
       bootStep(2, 'run');

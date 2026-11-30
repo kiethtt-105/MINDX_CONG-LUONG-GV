@@ -8,7 +8,8 @@
   <meta name="copyright" content="© 2026 Tuấn Kiệt" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" />
+  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" onload="this.onload=null;this.rel='stylesheet'" />
+  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" /></noscript>
   <meta name="theme-color" content="#2747c8" media="(prefers-color-scheme: light)" />
   <meta name="theme-color" content="#0f1420" media="(prefers-color-scheme: dark)" />
   <meta name="color-scheme" content="light dark" />
@@ -112,7 +113,7 @@
             <button class="btn" id="btnPrint" type="button" title="In / lưu PDF (E)">In / PDF</button>
           </div>
           <div class="filter-panel" id="filter" hidden></div>
-          <div class="table-wrap" id="tWrap"><table class="data"><thead><tr><th class="c-sel"><label class="ck"><input type="checkbox" id="selAll"><i></i></label></th><th>Ngày</th><th>Loại trực</th><th>Cơ sở</th><th>Shift</th><th>Mã lớp</th><th>Time</th><th class="n sal">Lương</th><th>Link LMS</th><th>Ghi chú</th><th>Cancel</th><th class="c-chk">Check</th></tr></thead><tbody id="tBody"></tbody><tfoot id="tFoot"></tfoot></table></div>
+          <div class="table-wrap" id="tWrap"><table class="data"><thead><tr><th class="c-sel"><label class="ck"><input type="checkbox" id="selAll"><i></i></label></th><th>Ngày</th><th>Loại trực</th><th>Cơ sở</th><th>Shift</th><th>Mã lớp</th><th>Time</th><th class="n sal">Lương</th><th>Link LMS</th><th>Ghi chú</th><th>Cancel</th><th class="c-chk">Đã check</th></tr></thead><tbody id="tBody"></tbody><tfoot id="tFoot"></tfoot></table></div>
           <div class="cards" id="tCards" hidden></div>
           <div class="empty" id="tEmpty" hidden></div>
         </section>
@@ -243,6 +244,7 @@
         <div class="actions">
           <button type="button" class="btn" id="fDup" hidden>⧉ Nhân đôi</button>
           <button type="button" class="btn danger" id="fDel" hidden>Xóa</button>
+          <button type="button" class="btn" id="fNext">Lưu &amp; thêm tiếp</button>
           <button type="submit" class="btn primary" id="fSave">Lưu ca</button>
         </div>
       </div>
