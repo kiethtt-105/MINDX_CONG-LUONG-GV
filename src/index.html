@@ -298,7 +298,6 @@
   <div id="toast" role="status" aria-live="polite"></div>
   <script src="app.js"></script>
   <script>
-/* UX nhỏ: hiện/ẩn mật khẩu, ẩn FAB khi cuộn xuống, báo offline, báo có bản mới */
 (function(){
   document.addEventListener('click',function(e){var b=e.target.closest('.pw-eye');if(!b)return;var i=document.getElementById(b.dataset.eye);if(!i)return;var show=i.type==='password';i.type=show?'text':'password';b.setAttribute('aria-pressed',show);b.setAttribute('aria-label',show?'Ẩn mật khẩu':'Hiện mật khẩu');});
   var y=0,fab=document.getElementById('fab');

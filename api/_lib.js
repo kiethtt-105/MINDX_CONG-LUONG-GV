@@ -10,7 +10,6 @@ class HttpError extends Error {
 const bad = msg => new HttpError(400, 'BAD_REQUEST', msg);
 
 const COOKIE_NAME = 'gv_session';
-/* Dùng cá nhân: đăng nhập một lần, giữ 30 ngày; mỗi lần gọi API được gia hạn thêm */
 const SESSION_MS = 30 * 24 * 60 * 60 * 1000;
 const fresh = (sid, now = Date.now()) => ({ sid, exp: now + SESSION_MS });
 const CFG_KEYS = ['maLms', 'hoTen', 'username', 'emailMindx', 'emailCaNhan', 'chiNhanh', 'khoi', 'viTri', 'ngayVao', 'maHr', 'rank', 'rankHistory'];

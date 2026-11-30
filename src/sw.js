@@ -12,7 +12,6 @@ self.addEventListener('activate', e => e.waitUntil((async () => {
   await clients.claim();
   if (old.length) (await self.clients.matchAll()).forEach(c => c.postMessage({ type: 'UPDATED' }));
 })()));
-/* Font, ảnh, icon: trả bản đã lưu ngay, cập nhật ngầm cho lần sau */
 const swr = (e, c) => c.match(e.request).then(hit => {
   const net = fetch(e.request).then(r => {
     if (r.ok || r.type === 'opaque') c.put(e.request, r.clone());
@@ -21,8 +20,6 @@ const swr = (e, c) => c.match(e.request).then(hit => {
   e.waitUntil(net.catch(() => {}));
   return hit || net;
 });
-/* Mã nguồn (html/css/js): ưu tiên bản mới nhất từ mạng (tối đa 2,5 giây), chậm/offline thì dùng bản đã lưu.
-   Nhờ vậy deploy xong chỉ cần F5 một lần là có bản mới. Dữ liệu ca vẫn hiện ngay từ localStorage nên không bị chậm. */
 const fresh = (e, c) => new Promise(resolve => {
   let done = false;
   const fallback = async () => (await c.match(e.request)) || (await c.match('/index.html'));

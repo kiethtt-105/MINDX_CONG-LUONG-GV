@@ -715,7 +715,6 @@ function enqueue(op) {
 function setSync(st) {
   const e = $('sync');
   const n = queue.length;
-  /* còn thay đổi chưa gửi thì không được báo xanh "đã đồng bộ" */
   if (st === 'ok' && n) st = 'busy';
   e.dataset.s = st;
   const okTxt = 'Đã đồng bộ' + (lastSyncAt ? ' lúc ' + hhmm(lastSyncAt) : '');
@@ -741,7 +740,6 @@ async function flush() {
   } catch (e) {
     if (e.code === 'NETWORK') setSync('off');
     else if (e.code !== 'SESSION_EXPIRED') {
-      /* Chỉ bỏ thay đổi khi máy chủ từ chối hẳn (lỗi 4xx); lỗi tạm thời (timeout, Apps Script chậm, 5xx) thì giữ lại và tự thử lại */
       const permanent = e.status >= 400 && e.status < 500 && ![401, 408, 429].includes(e.status);
       if (permanent) {
         queue.shift();
@@ -761,7 +759,6 @@ async function flush() {
   }
   flushFails = 0;
   flushing = false;
-  /* Lưu xong chỉ cần cập nhật cache: dữ liệu cục bộ đã đúng, khỏi tải lại cả bảng (đỡ chậm + đỡ giật) */
   if (sent) { lastSyncAt = Date.now(); saveCache(); }
   setSync('ok');
 }
@@ -787,7 +784,6 @@ document.addEventListener('visibilitychange', () => {
   ping();
   if (!$('app').hidden && Date.now() - lastPullAt > 120000) loadAll();
 });
-/* Đang mở app thì cứ 5 phút báo máy chủ một lần để phiên không hết hạn; đóng tab thì ngừng báo; phiên hết hạn sau 30 ngày không hoạt động */
 setInterval(ping, 5 * 60 * 1000);
 window.addEventListener('beforeunload', e => {
   if (queue.length || flushing) {
@@ -795,7 +791,6 @@ window.addEventListener('beforeunload', e => {
     e.returnValue = '';
   }
 });
-/* Đóng/tải lại tab trong lúc còn nút "Hoàn tác": chốt việc xóa vào hàng đợi để không bị hiện lại */
 window.addEventListener('pagehide', () => {
   if (tPend) {
     const p = tPend;
@@ -860,7 +855,6 @@ async function pull() {
   setSync('busy');
   try {
     const d = await Api.bootstrap('');
-    /* Dữ liệu máy chủ không đổi thì khỏi vẽ lại cả trang (đỡ giật) */
     const sig = JSON.stringify([d.rows, d.ranks, d.cfg, d.bus, d.shifts, d.keys]);
     lastPullAt = lastSyncAt = Date.now();
     if (sig === lastSig && !queue.length) { setSync('ok'); return true; }
@@ -888,7 +882,6 @@ async function pull() {
 let loading = null;
 function loadAll(force = false) {
   if (!rows.length && loadCache()) renderAll();
-  /* Dữ liệu trên máy còn mới (<20 giây) thì khỏi hỏi máy chủ; bấm "Làm mới" thì luôn tải */
   if (!force && rows.length && !queue.length && Date.now() - lastPullAt < 45000) { setSync('ok'); return Promise.resolve(); }
   if (loading) return loading;
   loading = (async () => {
@@ -897,7 +890,6 @@ function loadAll(force = false) {
       if (!queue.length) {
         try { await pull(); }
         catch (e1) {
-          /* Apps Script khởi động nguội / chậm: có dữ liệu trên máy thì thử lại âm thầm một lần, không báo lỗi */
           if (rows.length && e1.status >= 500 && navigator.onLine) { await new Promise(r => setTimeout(r, 1500)); await pull(); }
           else throw e1;
         }
@@ -1460,7 +1452,7 @@ function renderQuick() {
     }
   });
   quick = out;
-  $('quickBox').hidden = true; /* ẩn mục "Dùng lại ca gần đây" */
+  $('quickBox').hidden = true; 
   $('quickChips').innerHTML = out.map((r, i) => `<button type="button" class="chip" data-qi="${i}">${esc([r.type, r.bu, r.shift].filter(Boolean).join(' · '))}</button>`).join('');
 }
 
@@ -1892,7 +1884,6 @@ on('btnLogin', 'click', async () => {
       renderAll();
       loadAll();
     } else {
-      /* Chưa có dữ liệu lưu sẵn: giữ màn tải đến khi có dữ liệu, không để app trống/"Chưa có ca" */
       bootShow();
       bootStep(1, 'ok');
       bootStep(2, 'run');
@@ -2399,13 +2390,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     setSync('ok');
     return;
   }
-  /* Có dữ liệu lưu sẵn: hiện ngay, rồi đồng bộ ngầm (không chờ máy chủ) */
   if (loadCache()) {
     hideLogin();
     renderAll();
     bootStep(1, 'ok');
     bootDone();
-    /* Để trình duyệt vẽ xong dữ liệu đã lưu rồi mới làm mới ngầm */
     setTimeout(loadAll, 0);
     return;
   }
@@ -2784,7 +2773,6 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').cat
 })();
 
 
-/* ===== Giao diện "Lịch làm": lịch là trung tâm ===== */
 (() => {
   let selId = null, selDate = null, lastMonth = '', lastKey = '', byDay = {};
   const DOW = ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
@@ -2862,14 +2850,12 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').cat
 })();
 
 
-/* Bấm Back/Forward hoặc đổi #hash thì chuyển đúng trang */
 window.addEventListener('hashchange', () => {
   let h = '';
   try { h = decodeURIComponent(location.hash.slice(1)); } catch {}
   if (PAGE_TITLES[h] && h !== page && !$('app').hidden) setPage(h);
 });
 
-/* Neon: vệt sáng đi theo con trỏ trên thẻ / ô số liệu / dòng ca */
 (() => {
   if (!matchMedia('(hover:hover)').matches) return;
   const SEL = '.card,.stat,.rcard,.up-it,.up-m,.dt,.next,.up,.ychart,.cal-cell,.boot-card';

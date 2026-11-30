@@ -713,7 +713,6 @@ dialog[open]::backdrop{animation:fade .2s ease}
   .nav-k{display:none}
 }
 
-/* ===== Lớp giao diện tinh gọn: trung tính, một màu nhấn duy nhất, không gradient/phát sáng ===== */
 :root{
   --bg:#f4f5f7;--card:#fff;--ink:#14171f;--mut:#667085;--line:#e4e7ec;--seg:#eef0f3;
   --pri:#0f766e;--pri2:#0b5f59;--tint:#eaf4f2;--th-bg:#fafbfc;--row-line:#eef0f3;
@@ -740,14 +739,12 @@ dialog[open]::backdrop{animation:fade .2s ease}
   .seg button.on:hover{background:var(--card);color:var(--ink);box-shadow:0 1px 2px rgba(16,24,40,.10)}
 }
 
-/* Thanh bên: mục đang chọn = nền nhạt + vạch màu bên trái */
 .nav-list>button{border-radius:10px;font-weight:500}
 .nav-list>button.on{background:var(--tint);color:var(--ink);font-weight:600;box-shadow:inset 3px 0 0 var(--pri)}
 .nav-list>button.on svg{color:var(--pri)}
 .nav-n{background:transparent;color:var(--mut);font-weight:500;padding:0 4px}
 .nav-list>button.on .nav-n{color:var(--ink)}
 
-/* Thẻ & số liệu */
 .stats,.table-wrap,.card,.rcard,.next,.ychart{border-radius:14px;box-shadow:var(--sh)}
 :root[data-theme=dark] .stats,:root[data-theme=dark] .table-wrap,:root[data-theme=dark] .card,:root[data-theme=dark] .rcard,:root[data-theme=dark] .next,:root[data-theme=dark] .ychart{box-shadow:none}
 .stat .label{font-size:13px;font-weight:500}
@@ -761,25 +758,22 @@ dialog[open]::backdrop{animation:fade .2s ease}
 .rcard{border-left-width:3px}
 .rcard-sal{color:var(--ink)}
 
-/* Bảng */
 .data th{background:transparent;text-transform:none;letter-spacing:0;font-size:12.5px;font-weight:500;color:var(--mut)}
 .data td{padding:12px 10px;font-variant-numeric:tabular-nums}
 .tag,.tag[style]{border-radius:6px;font-weight:500;font-size:12px;padding:2px 8px}
 .tag.cancel{background:var(--bad-bg);color:var(--bad)}
 .tag.todo{background:var(--warn-bg);color:var(--warn)}
 
-/* ===== Bố cục: bớt trống hai bên, chỉ còn MỘT thanh cuộn (cuộn cả trang) ===== */
 .shell{padding:0 36px 72px}
 .top,.main{max-width:1640px}
 @media(min-width:901px){
-  #tWrap{max-height:none;overflow:clip}          /* bỏ thanh cuộn riêng của bảng */
-  #tWrap thead th{top:0;background:var(--card)}  /* tiêu đề cột vẫn dính khi cuộn trang */
+  #tWrap{max-height:none;overflow:clip}          
+  #tWrap thead th{top:0;background:var(--card)}  
 }
 @media(min-width:1500px){
   .shell{padding-inline:44px}
 }
 
-/* Bộ lọc nhiều nhóm */
 .filter-panel{flex-direction:column;align-items:stretch;gap:12px}
 .fl-top{display:flex;gap:10px;align-items:center}
 .fl-top input{flex:1}
@@ -788,18 +782,16 @@ dialog[open]::backdrop{animation:fade .2s ease}
 .fl-g>b{min-width:84px;font-size:13px;font-weight:500;color:var(--mut)}
 .fl-g .pill{flex-direction:row;padding:4px 12px;font-size:13px}
 
-/* ===== Tinh chỉnh chi tiết ===== */
-/* Thanh bên: số phím tắt mờ, chỉ rõ khi rê chuột; số đếm "Dự kiến" là chấm nhấn nhỏ */
+
 .nav-list>button .nav-k{background:transparent;border-color:transparent;font:500 11.5px/1 'Be Vietnam Pro',system-ui,sans-serif;min-width:0;padding:4px 6px;opacity:.5}
 .nav-list>button:hover .nav-k{opacity:1;border-color:var(--line);color:var(--ink)}
 .nav-list>button.on .nav-k{background:transparent;color:var(--pri);border-color:transparent;opacity:.85}
 .nav-n,.nav-list>button.on .nav-n{background:var(--pri);color:var(--on-pri);border:0;font-size:11.5px;font-weight:600;line-height:18px;padding:0 7px}
-/* Bảng: tiêu đề nhóm ngày nhẹ nhàng hơn */
+
 .data tr.day-row td{background:var(--th-bg);padding:9px 12px;font-size:13.5px;border-top:1px solid var(--line)}
 .data tr.day-row b{font-weight:600}
 .data tr.row td{border-bottom-color:var(--row-line)}
 
-/* ===== Theme đỏ theo logo (đặt cuối file để ghi đè các khối trên) ===== */
 :root{
   --bg:#f6f5f4;--card:#fff;--ink:#1a1617;--mut:#6f6866;--line:#e8e4e2;--seg:#f0eeec;
   --pri:#c4161c;--pri2:#a01015;--tint:#fbefee;--th-bg:#fbfaf9;--row-line:#f0edeb;
@@ -813,22 +805,18 @@ dialog[open]::backdrop{animation:fade .2s ease}
   --pri:#e5424d;--pri2:#ff7a82;--tint:#2a1618;--th-bg:#151213;--row-line:#262223;
   --toast-act:#e5424d}
 
-/* Bỏ cầu vồng theo loại trực: tag trung tính, viền trái dùng màu chủ đạo */
 .tag[style]{background:var(--seg);color:var(--ink)}
 .rcard,.up-it{border-left-color:var(--pri)}
 .data tr.row td:first-child{box-shadow:inset 3px 0 0 var(--pri)}
 .cal-chip{background:var(--tint);color:var(--ink);border-left-color:var(--pri)}
 
-/* ===== Giao diện A · "Giấy sáng" (chỉ là lớp ghi đè CSS, không đụng HTML/JS) ===== */
 .top h1{font-size:30px;font-weight:800;letter-spacing:-.02em}
 
-/* Thanh bên: mục đang chọn = nền đỏ nhạt, bỏ vạch trái; hồ sơ nằm trong khung */
 .nav-list>button{border-radius:12px;min-height:44px}
 .nav-list>button.on{background:var(--tint);color:var(--pri2);box-shadow:none;font-weight:600}
 .nav-list>button.on svg,.nav-list>button.on .nav-k{color:var(--pri2)}
 .nav-user{border:1px solid var(--line);border-radius:14px;padding:8px}
 
-/* Số liệu: 4 thẻ rời, thẻ lương nổi bật (đảo màu theo sáng/tối) */
 .stats{background:none;border:0;box-shadow:none;overflow:visible;gap:16px}
 .stat{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 20px;box-shadow:var(--sh)}
 .stat:last-child{border-right:1px solid var(--ink);background:var(--ink);color:var(--bg);border-color:var(--ink)}
@@ -849,12 +837,10 @@ dialog[open]::backdrop{animation:fade .2s ease}
 }
 @media print{.stat:last-child{background:#fff;color:#000;border-color:#ccc}.stat:last-child strong,.stat:last-child .label{color:#000}}
 
-/* Thẻ "Ca tiếp theo": nền đỏ nhạt, viền đỏ mờ */
 .next{background:var(--tint);border:1px solid color-mix(in srgb,var(--pri) 28%,var(--line));border-left-width:1px;border-radius:16px}
 .nx-tag{color:var(--pri2);font-weight:600}
 .nx-left{background:var(--card);border:1px solid var(--line)}
 
-/* Bảng: thẻ lớn bo tròn, tiêu đề cột đậm hơn, hàng gọn hơn, loại trực có màu nhẹ */
 .table-wrap,.cal,.ychart,.card,.rcard,.empty{border-radius:16px}
 .data th{background:var(--th-bg);font-weight:600;font-size:12.5px}
 .data td{padding:10px;font-size:14.5px}
@@ -869,8 +855,6 @@ dialog[open]::backdrop{animation:fade .2s ease}
 .avt-act{display:flex;gap:8px;flex-wrap:wrap}
 
 
-/* ===== hub (giao diện Lịch / Dự kiến / thanh bên) ===== */
-/* Giao diện "Lịch làm": lịch là trung tâm */
 :root{--serif:'Playfair Display',Georgia,'Times New Roman',serif;--rail:76px;--ink-d:#1c1917;--sun:#fff8f6}
 body[data-page=cal] .bar,body[data-page=cal] .stats,body[data-page=cal] .next,body[data-page=cal] #hubHead:empty{display:none!important}
 .hub-head{display:none}
@@ -918,7 +902,6 @@ body:not([data-page=cal]) .hub-side{display:none}
 @media(max-width:1100px){.hub{grid-template-columns:1fr}.hub-side{position:static;grid-template-columns:1fr 1fr}}
 @media(max-width:700px){.hub-side{grid-template-columns:1fr}.hub .cal-cell{min-height:76px;padding:4px}.hub .cal-chip small,.hub .cal-chip span{display:none}.hub-head h2{font-size:38px}}
 
-/* ---- chỉnh lại: bớt nhiễu, đồng bộ màu theo loại trực ---- */
 .hub-head h2,.dt h3,.up-d{font-variant-numeric:lining-nums;font-feature-settings:"lnum"}
 .hub .cal-chip{background:hsl(var(--th) 70% 94%);color:hsl(var(--th) 55% 24%);border-left:3px solid hsl(var(--th) 55% 48%)}
 .hub .cal-chip b{font-weight:700}
@@ -937,7 +920,6 @@ body:not([data-page=cal]) .hub-side{display:none}
 :root[data-theme=dark] .hub .cal-chip,:root[data-theme=dark] .dt .tag[style]{background:hsl(var(--th) 40% 20%);color:hsl(var(--th) 70% 85%)}
 
 
-/* ---- hiệu ứng: chỉ ở các khoảnh khắc có ý nghĩa ---- */
 @keyframes chipIn{from{opacity:0;transform:translateY(6px) scale(.96)}to{opacity:1;transform:none}}
 @keyframes dtIn{from{opacity:0;transform:translateX(10px)}to{opacity:1;transform:none}}
 .hub .cal.mon-in .cal-chip{animation:chipIn .38s var(--ease) backwards;animation-delay:calc(var(--i,0)*14ms)}
@@ -950,7 +932,6 @@ body:not([data-page=cal]) .hub-side{display:none}
 .up-r{transition:transform .15s var(--ease)}.up-r:hover{transform:translateX(3px)}
 .hub-head h2 em{font-weight:800}
 
-/* trang Lịch: giữ lại đồng bộ / giao diện sáng-tối / phím tắt / làm mới, chỉ ẩn tiêu đề và nút thêm trùng lặp */
 body[data-page=cal] .top{padding:14px 0 0;justify-content:flex-end}
 body[data-page=cal] .top-title,body[data-page=cal] #add{display:none}
 body[data-page=cal] .hub-head{padding-top:10px}
@@ -960,7 +941,6 @@ body[data-page=cal] .hub-head{padding-top:10px}
 
 .hh-x{display:none}
 
-/* ---- thanh bên dựng lại (máy tính): icon + nhãn nhỏ bên dưới ---- */
 @media(min-width:901px){
   :root{--rail:84px;--nav-w:84px}
   .shell{padding:0 28px 72px}.top,.main{max-width:1320px}
@@ -984,7 +964,6 @@ body[data-page=cal] .hub-head{padding-top:10px}
   .nav-user .user-txt{display:none}
   .nav-user .user-chip{padding:0;border-radius:50%}
 }
-/* ---- Tab "Dự kiến": thoáng hơn, dễ đọc hơn ---- */
 .up-list{gap:16px}
 .up-m{padding:4px 20px 18px;border-radius:20px}
 .up-m summary{padding:16px 2px;font-size:17px}
@@ -1003,14 +982,6 @@ body[data-page=cal] .hub-head{padding-top:10px}
 .up-it .up-bu{color:var(--mut)}
 @media(max-width:700px){.up-m{padding:2px 14px 14px}.up-it{padding:12px}}
 
-/* ==========================================================================
-   NEON LIGHT v2 — lớp giao diện cuối cùng (ghi đè các lớp phía trên)
-   Màu thương hiệu đỏ → cam neon · nền sáng ấm · bo tròn lớn · mọi thẻ cùng một ngôn ngữ:
-     lia chuột = nâng nhẹ + viền sáng + vệt sáng theo con trỏ
-     bấm       = nén xuống + ripple
-     được chọn = nền gradient + quầng neon
-   Đổi màu cả app: chỉ cần sửa --neon-a / --neon-b / --pri bên dưới.
-   ========================================================================== */
 :root{
   --bg:#fcf8f9;--card:#fff;--ink:#22141b;--mut:#7d6a74;--line:#f1e3e8;--seg:#f7ecef;
   --pri:#e3153f;--pri2:#bf0f33;--tint:#fff0f3;--on-pri:#fff;--th-bg:#fdf6f8;--row-line:#f6eaee;
@@ -1046,7 +1017,6 @@ body{background-color:var(--bg);
 ::selection{background:color-mix(in srgb,var(--neon-a) 30%,transparent)}
 :focus-visible{outline:0;box-shadow:var(--ring)}
 
-/* ---- Nút / chip / pill: bo tròn, lia = nâng + sáng viền, bấm = nén ---- */
 .btn,.btn-sm,.btn-icon,.chip,.pill,.seg button{position:relative;overflow:hidden;border:1px solid var(--line);background:var(--card);border-radius:14px;
   transition:transform .22s var(--ease),box-shadow .25s ease,background-color .2s ease,border-color .2s ease,color .2s ease}
 .btn-sm,.chip,.pill{border-radius:99px}
@@ -1070,7 +1040,6 @@ body{background-color:var(--bg);
 .seg button{border:0;border-radius:99px;background:none}
 .seg button.on,.theme-seg button.on{background:var(--grad);color:#fff;box-shadow:var(--glow-s)}
 
-/* ---- Ô nhập, combo, lịch chọn ngày ---- */
 input,textarea,.combo-btn{border-radius:14px;background:var(--card);border:1px solid var(--line)}
 input:focus,textarea:focus,.combo.open .combo-btn,.pick.open .combo-btn{border-color:var(--pri);box-shadow:var(--ring)}
 @media(hover:hover){input:hover,textarea:hover,.combo-btn:hover{border-color:color-mix(in srgb,var(--pri) 55%,var(--line))}
@@ -1088,7 +1057,6 @@ input:focus,textarea:focus,.combo.open .combo-btn,.pick.open .combo-btn{border-c
 @media(hover:hover){.ck:hover i{border-color:var(--pri);box-shadow:var(--ring)}}
 .ck input:checked+i,.ck input:indeterminate+i{background:var(--grad);border-color:transparent;box-shadow:var(--glow-s);animation:neonPop .28s var(--ease)}
 
-/* ---- Thẻ: cùng một kiểu bo, đổ bóng, lia = viền sáng + vệt sáng theo con trỏ ---- */
 .card,.stat,.rcard,.up-it,.up-m,.dt,.next,.ychart,.table-wrap,.cal,.hub-side>*{border-radius:var(--r);background-color:var(--card);border:1px solid var(--line);box-shadow:var(--sh);
   transition:transform .25s var(--ease),box-shadow .25s ease,border-color .2s ease,background-color .2s}
 @media(hover:hover){
@@ -1105,7 +1073,6 @@ input:focus,textarea:focus,.combo.open .combo-btn,.pick.open .combo-btn{border-c
 .next::before{content:"";position:absolute;left:0;top:14px;bottom:14px;width:4px;border-radius:0 4px 4px 0;background:var(--grad);box-shadow:0 0 14px var(--neon-a)}
 .up{background:linear-gradient(160deg,#2c0c16,#15070c);border:1px solid color-mix(in srgb,var(--neon-a) 40%,transparent);box-shadow:var(--glow-s);border-radius:var(--r)}
 
-/* ---- Bảng + thẻ ca: dòng lia = vạch neon bên trái; được chọn = nền hồng + quầng ---- */
 .table-wrap{overflow:auto}
 .data th{background:var(--th-bg)}
 .data tr.row{transition:background-color .15s,box-shadow .2s}
@@ -1113,7 +1080,6 @@ input:focus,textarea:focus,.combo.open .combo-btn,.pick.open .combo-btn{border-c
 .data tr.row.picked,.rcard.picked{background:color-mix(in srgb,var(--pri) 9%,transparent);box-shadow:inset 3px 0 0 var(--neon-a),inset 0 0 24px color-mix(in srgb,var(--pri) 10%,transparent)}
 .tag{border-radius:99px}
 
-/* ---- Lịch tháng ---- */
 .cal{overflow:hidden}
 .hub .cal-cell{transition:background-color .2s,box-shadow .2s,transform .2s var(--ease)}
 @media(hover:hover){.hub .cal-cell:hover{background-image:radial-gradient(180px circle at var(--mx,50%) var(--my,50%),color-mix(in srgb,var(--neon-a) 13%,transparent),transparent 70%);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--pri) 40%,transparent)}
@@ -1122,7 +1088,6 @@ input:focus,textarea:focus,.combo.open .combo-btn,.pick.open .combo-btn{border-c
 .hub .cal-cell.sel{box-shadow:inset 0 0 0 2px var(--pri),0 0 20px color-mix(in srgb,var(--neon-a) 25%,transparent)}
 .hub .cal-chip{border-radius:10px;transition:transform .2s var(--ease),box-shadow .2s}
 
-/* ---- Thanh bên: mục chọn = dải neon phát sáng ---- */
 .bnav{background:color-mix(in srgb,var(--card) 86%,transparent);backdrop-filter:blur(16px);border-right:1px solid var(--line)}
 .nav-list>button{border-radius:16px;transition:background-color .2s,color .2s,transform .22s var(--ease),box-shadow .25s}
 @media(hover:hover){
@@ -1140,7 +1105,6 @@ input:focus,textarea:focus,.combo.open .combo-btn,.pick.open .combo-btn{border-c
 .avatar{background:var(--grad);color:#fff;box-shadow:0 0 14px color-mix(in srgb,var(--pri) 45%,transparent)}
 .more-menu{border-radius:20px;backdrop-filter:blur(14px)}
 
-/* ---- Hộp thoại, thanh chọn nhiều, FAB, toast, đăng nhập ---- */
 dialog{border-radius:28px;border:1px solid color-mix(in srgb,var(--pri) 30%,var(--line));box-shadow:var(--pop-sh),0 0 60px color-mix(in srgb,var(--neon-a) 16%,transparent)}
 dialog::backdrop{background:rgba(34,10,20,.45);backdrop-filter:blur(6px)}
 .btn-close{border-radius:12px;transition:background-color .2s,transform .2s var(--ease)}
@@ -1186,7 +1150,6 @@ input.ro:focus{box-shadow:none;border-color:var(--line)}
   .rank-form .btn{width:100%}
 }
 
-/* ---- UX tweaks ---- */
 .pw-wrap{position:relative}
 .pw-wrap input{padding-right:44px}
 .pw-eye{position:absolute;right:4px;top:0;height:40px;width:40px;display:grid;place-items:center;color:var(--mut);border-radius:10px}
@@ -1201,12 +1164,10 @@ input.ro:focus{box-shadow:none;border-color:var(--line)}
   #fab.away{transform:translateY(90px);opacity:0;pointer-events:none}
 }
 @media(max-width:700px){
-  /* lịch mobile: chip hiện thành chấm màu thay vì ẩn chữ */
   .hub .cal-chip{min-height:8px;height:8px;width:8px;padding:0;border-radius:50%;display:inline-block;margin:1px}
 }
 
 @media(max-width:900px){
-  /* nhãn thanh điều hướng dưới: cho xuống dòng thay vì cắt "…" */
   .bnav .nav-list>button span{white-space:normal;overflow:visible;text-overflow:clip;font-size:11.5px;line-height:1.15;text-align:center}
 }
 #loginScreen:not([hidden])~#fab,#boot:not([hidden])~#fab{display:none!important}

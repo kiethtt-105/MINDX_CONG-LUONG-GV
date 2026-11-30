@@ -26,7 +26,6 @@ const ACTIONS = {
     return true;
   }, { auth: false }),
 
-  /* Đánh thức Apps Script (cold start vài giây) trong lúc người dùng đang gõ mật khẩu */
   warm: route(['GET'], async () => {
     if (Date.now() - lastWarm < 60000) return true;
     lastWarm = Date.now();
