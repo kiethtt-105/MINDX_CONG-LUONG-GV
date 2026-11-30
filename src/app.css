@@ -1204,3 +1204,9 @@ input.ro:focus{box-shadow:none;border-color:var(--line)}
   /* lịch mobile: chip hiện thành chấm màu thay vì ẩn chữ */
   .hub .cal-chip{min-height:8px;height:8px;width:8px;padding:0;border-radius:50%;display:inline-block;margin:1px}
 }
+
+@media(max-width:900px){
+  /* nhãn thanh điều hướng dưới: cho xuống dòng thay vì cắt "…" */
+  .bnav .nav-list>button span{white-space:normal;overflow:visible;text-overflow:clip;font-size:11.5px;line-height:1.15;text-align:center}
+}
+#loginScreen:not([hidden])~#fab,#boot:not([hidden])~#fab{display:none!important}
