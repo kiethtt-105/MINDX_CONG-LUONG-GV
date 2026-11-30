@@ -1,4 +1,3 @@
-/* ═════════ SHEET CÔNG LƯƠNG ═════════ */
 function dataSheet_() {
   let s = ss_().getSheetByName(S_DATA);
   const isNew = !s;
@@ -28,7 +27,6 @@ function formatDataSheet_(s) {
   });
   s.getRange(2, COL.CHECK, rows, 1).insertCheckboxes();
   s.getRange(2, COL.CANCEL, rows, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(['CANCEL'], true).setAllowInvalid(true).build());
-  /* Tô đỏ dòng thiếu thông tin bắt buộc (sửa tay trực tiếp trên sheet vẫn thấy ngay) */
   const rule = SpreadsheetApp.newConditionalFormatRule()
     .whenFormulaSatisfied('=AND(COUNTA($A2:$M2)>0,OR($B2="",$D2="",$E2="",$F2="",AND(OR($D2="TA",$D2="LEC",$D2="MAKEUP"),OR($O2="",N($L2)<1))))')
     .setBackground('#fde2e4')
@@ -87,7 +85,6 @@ function nextRow_(s) {
   return 2;
 }
 
-/* CANCEL chỉ áp dụng cho loại FIXED */
 const isFixed_ = t => /fixed|cố định/i.test(String(t || ''));
 const isCancel_ = (type, v) => isFixed_(type) && /cancel|confirmed/i.test(String(v == null ? '' : v));
 const cancelOf_ = (type, v) => (isCancel_(type, v) ? 'CANCEL' : '');
@@ -105,7 +102,6 @@ function normalizeCancel_() {
   });
 }
 
-/* ═════════ CA TRỰC: đọc / lưu / xóa ═════════ */
 function listShifts(b) {
   const y = String((b && b.year) || '').trim();
   const s = dataSheet_();
@@ -173,7 +169,6 @@ function writeRows_(s, at, items) {
 const CLASS_TYPES_ = ['TA', 'LEC', 'MAKEUP'];
 const isClassType_ = t => CLASS_TYPES_.indexOf(String(t || '').trim().toUpperCase()) >= 0;
 
-/* Thông tin bắt buộc khi TẠO ca: DATE, LOẠI TRỰC, CƠ SỞ, SHIFT; TA/LEC/MAKEUP thêm MÃ LỚP + HỌC VIÊN ≥ 1 */
 function missing_(r) {
   const m = [];
   if (!ISO_RE.test(String(r.date || ''))) m.push('Ngày');
@@ -200,7 +195,6 @@ function saveShifts(b) {
   return locked_(() => {
     const s = dataSheet_();
     const index = indexIds_();
-    /* Ca mới: bắt buộc đủ thông tin (ca cũ đang sửa/tick check thì không chặn, tránh kẹt dữ liệu cũ) */
     rows.forEach(r => {
       const id = String(r.id || '').trim();
       if (id && index[id]) return;
@@ -231,7 +225,6 @@ function removeShifts(b) {
   });
 }
 
-/* ═════════ BẢNG RANK / CƠ SỞ / CA (sheet RANK_LUONG) ═════════ */
 function typeRules_(s) {
   const c = colByHeader_(s, 'LOẠI TRỰC') || 7;
   const m = {}, order = [];
@@ -298,7 +291,6 @@ function getShifts() {
   return out;
 }
 
-/* ═════════ HỒ SƠ (sheet CAU_HINH) ═════════ */
 function getConfig() {
   const s = ss_().getSheetByName(S_CFG);
   const o = {}, canon = {};
@@ -334,7 +326,6 @@ function saveConfig(b) {
   });
 }
 
-/* ═════════ NHẬT KÝ TRUY CẬP (sheet LUOT_TRUY_CAP) ═════════ */
 function logVisit(b) {
   const safe = (v, n) => { const t = String(v == null ? '' : v).slice(0, n); return /^[=+\-@]/.test(t) ? "'" + t : t; };
   return locked_(() => {
@@ -349,3 +340,35 @@ function logVisit(b) {
   });
 }
 
+function keysSheet_() {
+  let s = ss_().getSheetByName(S_KEYS);
+  if (!s) {
+    s = ss_().insertSheet(S_KEYS);
+    s.getRange(1, 1, 1, 3).setValues([['ACTION', 'MÔ TẢ', 'PHÍM']]).setFontWeight('bold');
+    s.setFrozenRows(1);
+  }
+  return s;
+}
+
+function getKeys_() {
+  const s = ss_().getSheetByName(S_KEYS);
+  const o = {};
+  dataRows_(s, 1, 3).forEach(r => {
+    const id = String(r[0] || '').trim();
+    const k = String(r[2] == null ? '' : r[2]).trim();
+    if (id && k) o[id] = k;
+  });
+  return o;
+}
+
+function saveKeys_(b) {
+  const list = Array.isArray(b.keys) ? b.keys : [];
+  if (!list.length) throw new Error('Thiếu dữ liệu phím tắt');
+  return locked_(() => {
+    const s = keysSheet_();
+    if (s.getLastRow() > 1) s.getRange(2, 1, s.getLastRow() - 1, 3).clearContent();
+    const vals = list.map(x => [String(x.id), String(x.label), String(x.key)]);
+    s.getRange(2, 1, vals.length, 3).setNumberFormat('@').setValues(vals);
+    return true;
+  });
+}

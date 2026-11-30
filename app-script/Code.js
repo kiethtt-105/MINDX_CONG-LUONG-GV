@@ -1,7 +1,7 @@
-/* ═════════ CẤU HÌNH ═════════ */
 const S_RANK = 'RANK_LUONG';
 const S_CFG = 'CAU_HINH';
 const S_DATA = 'CONG_LUONG';
+const S_KEYS = 'PHIM_TAT';
 
 const HEAD = ['CODE', 'DATE', 'THÁNG', 'LOẠI TRỰC', 'CƠ SỞ', 'SHIFT', 'TIME', 'SALARY', 'LINK LMS', '%', 'GHI CHÚ', 'HỌC VIÊN', 'CANCEL', 'CHECK', 'MÃ LỚP'];
 const COL = { CODE: 1, DATE: 2, MONTH: 3, TYPE: 4, BU: 5, SHIFT: 6, TIME: 7, SALARY: 8, LINK: 9, PCT: 10, NOTE: 11, STUDENTS: 12, CANCEL: 13, CHECK: 14, CLASS: 15 };
@@ -13,7 +13,6 @@ const FMTS = HEAD.map((_, i) => {
 });
 const CFG_KEYS = ['maLms', 'hoTen', 'username', 'emailMindx', 'emailCaNhan', 'chiNhanh', 'khoi', 'viTri', 'ngayVao', 'maHr', 'rank', 'rankHistory'];
 
-/* ═════════ TIỆN ÍCH ═════════ */
 const ss_ = () => SpreadsheetApp.getActive();
 const tz_ = () => ss_().getSpreadsheetTimeZone();
 const pad_ = n => ('0' + n).slice(-2);
@@ -70,14 +69,14 @@ function cached_(key, fn, fresh) {
   return out;
 }
 
-/* ═════════ API (Vercel gọi vào đây) ═════════ */
 const ACTIONS_ = {
   bootstrap: b => ({
     rows: listShifts(b),
     ranks: cached_('ranks', getRanks),
     cfg: getConfig(),
     bus: cached_('bus', getBus),
-    shifts: cached_('shifts', getShifts)
+    shifts: cached_('shifts', getShifts),
+    keys: getKeys_()
   }),
   catalog: () => ({
     ranks: cached_('ranks', getRanks, true),
@@ -89,13 +88,13 @@ const ACTIONS_ = {
   remove: b => removeShifts(b),
   getConfig: () => getConfig(),
   saveConfig: b => saveConfig(b),
+  saveKeys: b => saveKeys_(b),
   logVisit: b => logVisit(b),
   setSession: b => setSession_(b),
   clearSession: () => clearSession_(),
   checkSession: () => true
 };
 
-/* ═════════ PHIÊN ĐĂNG NHẬP: chỉ 1 phiên hiện hành ═════════ */
 const NO_SID_ = { setSession: 1, logVisit: 1 };
 
 function checkSession_(sid) {
@@ -153,13 +152,13 @@ function doGet() {
   );
 }
 
-/* ═════════ SETUP (chạy tay 1 lần trong editor) ═════════ */
 function setup() {
   const ss = SpreadsheetApp.getActive();
   let cf = ss.getSheetByName(S_CFG);
   if (!cf) cf = ss.insertSheet(S_CFG);
   if (cf.getLastRow() === 0) cf.getRange(1, 1, 1, 2).setValues([['KEY', 'VALUE']]).setFontWeight('bold');
 
+  keysSheet_();
   formatDataSheet_(dataSheet_());
   normalizeCancel_();
 
@@ -168,7 +167,6 @@ function setup() {
   Logger.log('TOKEN (dán vào biến GAS_TOKEN trên Vercel): ' + p.getProperty('TOKEN'));
 }
 
-/* Tự điền CODE + THÁNG khi sửa tay trên sheet */
 function onEdit(e) {
   if (!e || !e.range) return;
   const s = e.range.getSheet();
