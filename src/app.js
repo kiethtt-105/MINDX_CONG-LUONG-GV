@@ -513,6 +513,16 @@ const FIELDS = [
   ['ngayVao', 'Ngày vào', 'date'],
   ['maHr', 'Mã HR']
 ];
+const LOCK_KEYS = ['maLms', 'username', 'emailMindx', 'maHr'];
+const cfgVals = () => {
+  const c = {};
+  document.querySelectorAll('#cfgFields [data-k]').forEach(i => { c[i.dataset.k] = i._p ? i._p.getValue() : i.value.trim(); });
+  return c;
+};
+const syncCfgBtn = () => {
+  const c = cfgVals();
+  $('cfgSave').disabled = !Object.keys(c).some(k => String(c[k] || '').trim() !== String(cfg[k] || '').trim());
+};
 const PAY = CONFIG.PAY;
 const SEED_FROM = '2000-01-01';
 const SAL_IDLE_MS = 2 * 60 * 1000;
@@ -589,19 +599,15 @@ const SAL_KEY = 'gv_sal';
 try { showSal = sessionStorage.getItem(SAL_KEY) === '1'; } catch {}
 const saveSal = () => { try { sessionStorage.setItem(SAL_KEY, showSal ? '1' : '0'); } catch {} };
 let year = new Date().getFullYear(), month = ymOf(new Date());
-/* Nhớ trang đang xem: F5 không còn nhảy về Lịch. Ưu tiên #hash, rồi đến bản đã lưu, cuối cùng mới là mặc định. */
 const NAV_STORE = 'gv_nav_v1';
 function restoreNav() {
   let n = {};
   try { n = JSON.parse(localStorage.getItem(NAV_STORE) || '{}') || {}; } catch {}
-  let h = '';
-  try { h = decodeURIComponent((location.hash || '').slice(1)); } catch {}
-  const p = PAGE_TITLES[h] ? h : PAGE_TITLES[n.page] ? n.page : 'cal';
   if (/^\d{4}-\d{2}$/.test(n.month || '')) { month = n.month; year = Number(n.month.slice(0, 4)); }
-  if (p === 'year' && /^\d{4}$/.test(String(n.year || ''))) year = Number(n.year);
-  page = p;
-  scope = p === 'year' ? 'year' : 'month';
-  if (p === 'cal') view = 'cal';
+  page = 'work';
+  scope = 'month';
+  if (view === 'cal') view = 'cards';
+  lastListView = view;
 }
 function saveNav() {
   try { localStorage.setItem(NAV_STORE, JSON.stringify({ page, month, year })); } catch {}
@@ -1289,8 +1295,9 @@ function renderProfile() {
   if (!typing) {
     $('cfgFields').innerHTML = FIELDS.map(([k, l, t2]) => t2 === 'date'
       ? `<div class="field"><span class="flabel">${l}</span><div data-k="${k}" data-pick></div></div>`
-      : `<label${t2 === 'full' ? ' class="full"' : ''}>${l}<input data-k="${k}" type="text" value="${esc(cfg[k] || '')}"></label>`).join('');
-    document.querySelectorAll('#cfgFields [data-pick]').forEach(d => Pick(d, { mode: 'date', clearable: true }).setValue(cfg[d.dataset.k] || ''));
+      : `<label${t2 === 'full' ? ' class="full"' : ''}>${l}<input data-k="${k}" type="text" value="${esc(cfg[k] || '')}"${LOCK_KEYS.includes(k) && cfg[k] ? ' readonly class="ro"' : ''}></label>`).join('');
+    document.querySelectorAll('#cfgFields [data-pick]').forEach(d => Pick(d, { mode: 'date', clearable: true, onChange: syncCfgBtn }).setValue(cfg[d.dataset.k] || ''));
+    syncCfgBtn();
   }
   cmbRank.setOptions([...new Set(ranks.map(r => r.rank))].map(n => ({ value: n, label: n })));
   if (!cmbRank.getValue() && now) cmbRank.setValue(now);
@@ -1312,9 +1319,9 @@ function renderProfile() {
   const mine = now ? ranks.filter(r => r.rank === now) : [];
   $('rkPriceTitle').textContent = now ? 'Đơn giá — Rank ' + now : 'Đơn giá theo rank';
   $('rkTable').innerHTML = mine.length
-    ? `<thead><tr><th>Phân loại</th><th class="n">Đơn giá / giờ</th><th>Dùng %</th></tr></thead>
+    ? `<thead><tr><th>Phân loại</th><th class="n">Đơn giá / giờ</th><th class="c">Dùng %</th></tr></thead>
        <tbody>${mine.map(r => `
-         <tr><td>${esc(r.type)}</td><td class="n">${money(r.rate)}${r.flat ? ' / ca' : ''}</td><td>${r.usePct ? 'Có' : 'Không'}</td></tr>`).join('')}</tbody>`
+         <tr><td>${esc(r.type)}</td><td class="n">${money(r.rate)}${r.flat ? ' / ca' : ''}</td><td class="c"><span class="tag pct${r.usePct ? ' on' : ''}">${r.usePct ? 'Có' : 'Không'}</span></td></tr>`).join('')}</tbody>`
     : `<tbody><tr><td class="empty" style="box-shadow:none">${now ? 'Rank này chưa có đơn giá' : 'Chọn rank rồi áp dụng để xem đơn giá'}</td></tr></tbody>`;
 }
 
@@ -2176,10 +2183,17 @@ $('dlg').addEventListener('keydown', e => {
   }
 });
 
+$('cfgFields').addEventListener('input', syncCfgBtn);
+$('cfgFields').addEventListener('dblclick', e => {
+  const i = e.target.closest('input.ro');
+  if (!i) return;
+  i.readOnly = false;
+  i.classList.remove('ro');
+  i.focus();
+});
 on('cfgSave', 'click', async () => {
   if (!navigator.onLine) return toast('Đang offline');
-  const c = {};
-  document.querySelectorAll('#cfgFields [data-k]').forEach(i => { c[i.dataset.k] = i._p ? i._p.getValue() : i.value.trim(); });
+  const c = cfgVals();
   try {
     await Api.saveProfile(c);
     cfg = { ...cfg, ...c };
