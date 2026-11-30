@@ -688,3 +688,5 @@ body:has(#loginScreen:not([hidden])) .app-credit{position:fixed;left:0;right:0;b
   .nav-list>button.on .nav-n{background:rgba(255,255,255,.22);color:#fff}
 }
 ::selection{background:color-mix(in srgb,var(--pri) 30%,transparent);color:inherit}
+.shift-time{margin-top:-4px;font-size:14.5px;font-weight:600;color:var(--pri2)}
+.shift-time.bad{color:var(--bad)}

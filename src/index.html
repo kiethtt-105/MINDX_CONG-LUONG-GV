@@ -222,16 +222,14 @@
             <span class="mail-msg" id="mailMsg"></span>
           </div>
           <div class="field" id="quickBox" hidden><span class="flabel">Dùng lại ca gần đây</span><div class="chips" id="quickChips"></div></div>
-          <div class="field"><span class="flabel">Loại trực <i class="req">*</i></span><div class="pills" id="fTypePills"></div></div>
+          <div class="field"><span class="flabel">Loại trực <i class="req">*</i></span><div id="fType"></div></div>
           <div class="row2">
             <div class="field"><span class="flabel">Ngày <i class="req">*</i></span><div id="fDate"></div></div>
             <div class="field"><span class="flabel">Cơ sở <i class="req">*</i></span><div id="fBu"></div></div>
           </div>
           <div class="field"><span class="flabel">Ca / Shift <i class="req">*</i></span><div id="fShift"></div></div>
-          <div class="row2">
-            <div class="field"><span class="flabel">Bắt đầu</span><div id="fStart"></div></div>
-            <div class="field"><span class="flabel">Kết thúc</span><div id="fEnd"></div></div>
-          </div>
+          <div class="shift-time" id="shiftTime" hidden></div>
+          <div hidden><div id="fStart"></div><div id="fEnd"></div></div>
           <div class="field" id="classWrap" hidden><span class="flabel">Mã lớp <i class="req">*</i></span><input type="text" id="fClass" placeholder="VD: HCM-ABC-01" maxlength="40" autocomplete="off"></div>
           <div class="student-row">
             <div class="field">

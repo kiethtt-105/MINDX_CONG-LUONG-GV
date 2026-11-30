@@ -528,11 +528,11 @@ const needClass = t => CLASS_TYPES.includes(String(t || '').trim().toUpperCase()
 /* Thông tin bắt buộc khi tạo/sửa ca: [nhãn, id phần tử để tô đỏ] */
 function missingOf(r) {
   const m = [];
-  if (!r.type) m.push(['Loại trực', 'fTypePills']);
+  if (!r.type) m.push(['Loại trực', 'fType']);
   if (!r.date) m.push(['Ngày', 'fDate']);
   if (!r.bu) m.push(['Cơ sở', 'fBu']);
   if (!r.shift) m.push(['Shift', 'fShift']);
-  if (!r.start || !r.end) m.push(['Giờ bắt đầu/kết thúc', 'fStart']);
+  else if (!r.start || !r.end) m.push(['Shift này chưa có giờ (thêm giờ vào bảng RANK_LUONG)', 'fShift']);
   if (needClass(r.type)) {
     if (!r.classCode) m.push(['Mã lớp', 'fClass']);
     if (!(Number(r.students) >= 1)) m.push(['Số học viên', 'fStudents']);
@@ -595,6 +595,7 @@ let upInit = false;
 const findRow = id => rows.find(r => r.id === id);
 
 const cmbBu = Combo($('fBu'), { placeholder: 'Chọn cơ sở', searchable: true });
+const cmbType = Combo($('fType'), { placeholder: 'Chọn loại trực', searchable: true, onChange: v => setType(v) });
 const cmbShift = ShiftPills($('fShift'), () => onShiftChange());
 const cmbRank = Combo($('cfgRank'), { placeholder: 'Chọn rank', searchable: true });
 const pkDate = Pick($('fDate'), { mode: 'date' });
@@ -1206,7 +1207,9 @@ function syncTypes() {
 }
 
 function renderPills() {
-  $('fTypePills').innerHTML = TYPES.map(t => `<button type="button" class="pill ${t === formType ? 'on' : ''}" data-t="${esc(t)}">${esc(t)}</button>`).join('');
+  const list = formType && !TYPES.includes(formType) ? [...TYPES, formType] : TYPES;
+  cmbType.setOptions(list.map(t => ({ value: t, label: t })));
+  cmbType.setValue(formType);
 }
 
 function setType(t) {
@@ -1225,14 +1228,21 @@ function syncShifts() {
   cmbShift.setOptions([...(shifts || []).map(s => ({ value: s.shift, label: s.shift, sub: s.time && s.time !== s.shift ? s.time : '' }))]);
 }
 
+/* Giờ bắt đầu/kết thúc KHÔNG nhập riêng nữa: lấy hoàn toàn từ Shift đã chọn */
+function showShiftTime() {
+  const s = pkStart.getValue(), e = pkEnd.getValue(), box = $('shiftTime');
+  box.hidden = !cmbShift.getValue();
+  box.textContent = s && e ? 'Giờ: ' + s + ' – ' + e : 'Shift này chưa có giờ trong bảng RANK_LUONG';
+  box.classList.toggle('bad', !(s && e));
+}
+
 function onShiftChange() {
-  const found = (shifts || []).find(s => s.shift === cmbShift.getValue());
-  if (!found || !found.time) return updateSalaryPreview();
-  const parts = found.time.split(/\s*[-–]\s*/);
-  if (parts.length >= 2) {
-    pkStart.setValue(parts[0].trim());
-    pkEnd.setValue(parts[1].trim());
-  }
+  const v = cmbShift.getValue();
+  const found = (shifts || []).find(s => s.shift === v);
+  const m = String((found && found.time) || v || '').match(/(\d{1,2}):(\d{2})\s*[-–]\s*(\d{1,2}):(\d{2})/);
+  pkStart.setValue(m ? pad(m[1]) + ':' + m[2] : '');
+  pkEnd.setValue(m ? pad(m[3]) + ':' + m[4] : '');
+  showShiftTime();
   updateSalaryPreview();
 }
 
@@ -1384,10 +1394,12 @@ function applyMail() {
     got.push(fmtFull(p.date));
   }
   if (p.start && p.end) {
-    cmbShift.setValue('');
+    const hit = (shifts || []).find(s => String(s.time || '').replace(/\s/g, '') === p.start + '-' + p.end);
+    cmbShift.setValue(hit ? hit.shift : '');
     pkStart.setValue(p.start);
     pkEnd.setValue(p.end);
-    got.push(p.start + '–' + p.end);
+    showShiftTime();
+    got.push(hit ? hit.shift : p.start + '–' + p.end + ' (chưa có shift tương ứng — hãy chọn Shift)');
   }
   if (p.bu) {
     const known = matchBu(p.bu);
@@ -1433,6 +1445,7 @@ function openForm(id = null, preset = null, isDup = false) {
   cmbShift.setValue(r.shift || '');
   pkStart.setValue(r.start || '');
   pkEnd.setValue(r.end || '');
+  showShiftTime();
   $('fCancelled').checked = !!r.cancel;
   $('fStudents').value = r.students || 0;
   $('fClass').value = r.classCode || '';
@@ -1880,6 +1893,7 @@ $('quickChips').onclick = e => {
   cmbShift.setValue(r.shift || '');
   pkStart.setValue(r.start || '');
   pkEnd.setValue(r.end || '');
+  showShiftTime();
   $('fCancelled').checked = false;
   $('fStudents').value = r.students || 0;
   $('fClass').value = r.classCode || '';
@@ -1919,10 +1933,6 @@ on('f', 'submit', e => {
   e.preventDefault();
   saveForm();
 });
-$('fTypePills').onclick = e => {
-  const b = e.target.closest('.pill');
-  if (b) setType(b.dataset.t);
-};
 on('fMinus', 'click', () => stepStudents(-1));
 on('fPlus', 'click', () => stepStudents(1));
 on('fCancelled', 'change', () => {
