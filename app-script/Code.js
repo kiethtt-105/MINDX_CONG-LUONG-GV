@@ -90,62 +90,11 @@ const ACTIONS_ = {
   saveConfig: b => saveConfig(b),
   saveKeys: b => saveKeys_(b),
   logVisit: b => logVisit(b),
-  setSession: b => setSession_(b),
-  clearSession: b => clearSession_(b.sid),
+  /* giữ lại để bản Vercel cũ không lỗi; app dùng cá nhân nên không còn kiểm tra phiên ở đây */
+  setSession: () => true,
+  clearSession: () => true,
   checkSession: () => true
 };
-
-const NO_SID_ = { setSession: 1, logVisit: 1 };
-
-const MAX_SESSIONS_ = 2; // số thiết bị được đăng nhập cùng lúc
-
-function readSessions_() {
-  const p = PropertiesService.getScriptProperties();
-  let list = [];
-  try { list = JSON.parse(p.getProperty('SESSIONS') || '[]'); } catch (e) {}
-  if (!Array.isArray(list)) list = [];
-  // tương thích bản cũ (1 phiên): đưa phiên cũ vào đầu danh sách
-  const old = p.getProperty('SESSION_ID');
-  if (old && !list.some(x => x && x.sid === old)) {
-    list.unshift({ sid: old, exp: Number(p.getProperty('SESSION_EXP')) || 0 });
-  }
-  const now = Date.now();
-  return list.filter(x => x && x.sid && Number(x.exp) > now);
-}
-
-function writeSessions_(list) {
-  const p = PropertiesService.getScriptProperties();
-  p.setProperty('SESSIONS', JSON.stringify(list));
-  p.deleteProperty('SESSION_ID');
-  p.deleteProperty('SESSION_EXP');
-}
-
-function checkSession_(sid) {
-  if (!sid || !readSessions_().some(x => x.sid === sid)) {
-    const e = new Error('SESSION_INVALID');
-    e.code = 'SESSION_INVALID';
-    throw e;
-  }
-}
-
-function setSession_(b) {
-  const sid = String(b.sid || '');
-  const exp = Number(b.exp);
-  if (sid.length < 16 || !(exp > Date.now())) throw new Error('Phiên không hợp lệ');
-  return locked_(() => {
-    const list = readSessions_().filter(x => x.sid !== sid);
-    list.push({ sid, exp });
-    writeSessions_(list.slice(-MAX_SESSIONS_)); // vượt quá thì đẩy phiên cũ nhất ra
-    return true;
-  });
-}
-
-function clearSession_(sid) {
-  return locked_(() => {
-    writeSessions_(readSessions_().filter(x => x.sid !== String(sid || '')));
-    return true;
-  });
-}
 
 function doPost(e) {
   let out;
@@ -153,7 +102,6 @@ function doPost(e) {
     const b = JSON.parse(e.postData.contents);
     if (b.token !== PropertiesService.getScriptProperties().getProperty('TOKEN')) throw new Error('unauthorized');
     if (!Object.prototype.hasOwnProperty.call(ACTIONS_, b.action)) throw new Error('unknown action');
-    if (!NO_SID_[b.action]) checkSession_(b.sid);
     out = { ok: true, data: ACTIONS_[b.action](b) };
   } catch (err) {
     out = { ok: false, error: String(err.message || err), code: err.code || '' };

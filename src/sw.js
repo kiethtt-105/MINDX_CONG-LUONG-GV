@@ -1,4 +1,4 @@
-const C = 'gv-shell-v15';
+const C = 'gv-shell-v16';
 const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
 const FILES = ['/', '/index.html', '/app.css', '/hub.css', '/app.js', '/img/logo.svg', '/manifest.json', '/favicon.png', '/img/icons/icon-192.png', '/img/icons/icon-512.png'];
 self.addEventListener('install', e => {
@@ -23,18 +23,14 @@ self.addEventListener('fetch', e => {
   if (FONT_HOSTS.includes(u.hostname)) return e.respondWith(caches.open(C).then(c => swr(e, c)));
   if (u.origin !== location.origin || u.pathname.startsWith('/api/')) return;
   if (u.pathname.startsWith('/img/') || u.pathname.startsWith('/favicon')) return e.respondWith(caches.open(C).then(c => swr(e, c)));
-  /* Mã nguồn (html/css/js): ưu tiên bản mới, mạng chậm quá 1,5 giây thì dùng bản đã lưu */
-  e.respondWith((async () => {
-    const c = await caches.open(C);
-    const fresh = fetch(e.request).then(r => {
+  /* Mã nguồn (html/css/js): mở ngay từ bản đã lưu, cập nhật ngầm cho lần sau */
+  e.respondWith(caches.open(C).then(async c => {
+    const hit = await c.match(e.request);
+    const net = fetch(e.request).then(r => {
       if (r.ok) c.put(e.request, r.clone());
       return r;
     });
-    fresh.catch(() => {});
-    try {
-      return await Promise.race([fresh, new Promise((_, rej) => setTimeout(rej, 1500))]);
-    } catch {
-      return (await c.match(e.request)) || (await c.match('/index.html')) || fresh;
-    }
-  })());
+    e.waitUntil(net.catch(() => {}));
+    return hit || net.catch(async () => (await c.match('/index.html')) || Response.error());
+  }));
 });

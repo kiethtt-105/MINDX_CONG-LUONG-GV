@@ -1,17 +1,7 @@
 const crypto = require('crypto');
-const { str, gas, HttpError, getEnv, session, limiter, route, readBody } = require('./_lib');
+const { HttpError, getEnv, session, limiter, route, readBody } = require('./_lib');
 
 const sha = s => crypto.createHash('sha256').update(String(s)).digest();
-
-/* Ghi lượt truy cập vào sheet LUOT_TRUY_CAP (không lưu IP; chờ tối đa 4s, lỗi thì bỏ qua) */
-const logVisit = (req, code, role) => {
-  const h = req.headers;
-  const geo = [h['x-vercel-ip-country'], decodeURIComponent(h['x-vercel-ip-city'] || '')].filter(Boolean).join('/');
-  return Promise.race([
-    gas('logVisit', { code, role, geo, ua: str(h['user-agent'], 120) }).catch(() => {}),
-    new Promise(r => setTimeout(r, 4000))
-  ]);
-};
 
 const ACTIONS = {
   login: route(['POST'], async (req, res) => {
@@ -25,10 +15,8 @@ const ACTIONS = {
     if (!pin) throw new HttpError(400, 'NO_PIN', 'Vui lòng nhập mật khẩu');
     if (!crypto.timingSafeEqual(sha(pin), sha(APP_PIN))) {
       limiter.fail(req);
-      await logVisit(req, code, 'sai_pin');
       throw new HttpError(401, 'BAD_PIN', 'Sai mật khẩu hoặc mã giáo viên');
     }
-    await logVisit(req, code, 'chu_web');
     limiter.reset(req);
     return { role: 'owner', expiresAt: (await session.start(req, res)).exp };
   }, { auth: false }),
@@ -38,10 +26,7 @@ const ACTIONS = {
     return true;
   }, { auth: false }),
 
-  session: route(['GET'], async req => {
-    await gas('checkSession', {}, req.session.sid);
-    return { expiresAt: req.session.exp };
-  })
+  session: route(['GET'], async req => ({ expiresAt: req.session.exp }))
 };
 
 module.exports = (req, res) => {

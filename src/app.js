@@ -641,7 +641,7 @@ function ShiftPills(el, onChange, { sticky = false, empty = 'Chưa có ca nào t
 
 function saveCache() {
   try {
-    localStorage.setItem(CACHE_KEY, JSON.stringify({ rows, ranks, cfg, BUS, shifts, savedAt: Date.now() }));
+    localStorage.setItem(CACHE_KEY, JSON.stringify({ rows, ranks, cfg, BUS, shifts, sig: lastSig, savedAt: Date.now() }));
   } catch {}
 }
 
@@ -654,6 +654,7 @@ function loadCache() {
     cfg = d.cfg || {};
     BUS = d.BUS || [];
     shifts = d.shifts || [];
+    lastSig = d.sig || '';
     return true;
   } catch {
     return false;
@@ -662,6 +663,9 @@ function loadCache() {
 
 const clearCache = () => localStorage.removeItem(CACHE_KEY);
 ['gv_pin', 'gv_pin_expire', 'gv_cache_v1', 'gv_cache_v2', 'gv_cache_v3', 'gv_year', 'gv_month', 'gv_cols', 'gv_heat'].forEach(k => localStorage.removeItem(k));
+
+let lastSyncAt = 0, lastPullAt = 0;
+const hhmm = t => new Date(t).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
 
 function loadQueue() {
   try {
@@ -683,9 +687,12 @@ function enqueue(op) {
 
 function setSync(st) {
   const e = $('sync');
-  e.dataset.s = st;
   const n = queue.length;
-  e.title = n ? 'Chờ đồng bộ ' + n + ' thay đổi' : { ok: 'Đã đồng bộ', busy: 'Đang đồng bộ...', off: 'Đang offline', err: 'Chưa đồng bộ được' }[st];
+  /* còn thay đổi chưa gửi thì không được báo xanh "đã đồng bộ" */
+  if (st === 'ok' && n) st = 'busy';
+  e.dataset.s = st;
+  const okTxt = 'Đã đồng bộ' + (lastSyncAt ? ' lúc ' + hhmm(lastSyncAt) : '');
+  e.title = n ? 'Chờ đồng bộ ' + n + ' thay đổi' : { ok: okTxt, busy: 'Đang đồng bộ...', off: 'Đang offline — dữ liệu được giữ trên máy', err: 'Chưa đồng bộ được — sẽ tự thử lại' }[st];
   e.classList.toggle('pending', n > 0);
 }
 
@@ -727,7 +734,8 @@ async function flush() {
   }
   flushFails = 0;
   flushing = false;
-  if (sent) await pull();
+  /* Lưu xong chỉ cần cập nhật cache: dữ liệu cục bộ đã đúng, khỏi tải lại cả bảng (đỡ chậm + đỡ giật) */
+  if (sent) { lastSyncAt = Date.now(); saveCache(); }
   setSync('ok');
 }
 
@@ -747,7 +755,11 @@ function hideSal() {
   if (!$('app').hidden) renderAll();
 }
 const bumpIdle = () => {};
-document.addEventListener('visibilitychange', () => { if (!document.hidden) ping(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  ping();
+  if (!$('app').hidden && Date.now() - lastPullAt > 120000) loadAll();
+});
 /* Đang mở app thì cứ 5 phút báo máy chủ một lần để phiên không hết hạn; đóng tab thì ngừng báo và phiên tự hết sau 30 phút */
 setInterval(ping, 5 * 60 * 1000);
 /* Mã GV / mã LMS luôn in hoa khi gõ (giữ nguyên vị trí con trỏ) */
@@ -833,6 +845,7 @@ async function pull() {
     const d = await Api.bootstrap('');
     /* Dữ liệu máy chủ không đổi thì khỏi vẽ lại cả trang (đỡ giật) */
     const sig = JSON.stringify([d.rows, d.ranks, d.cfg, d.bus, d.shifts, d.keys]);
+    lastPullAt = lastSyncAt = Date.now();
     if (sig === lastSig && !queue.length) { setSync('ok'); return true; }
     lastSig = sig;
     if (!queue.length) rows = (d.rows || []).filter(r => !hiding.has(r.id));
@@ -846,7 +859,7 @@ async function pull() {
     chunk(stale, 100).forEach(c => enqueue({ k: 'save', rows: c.map(wire) }));
     saveCache();
     renderAll();
-    setSync(queue.length ? 'off' : 'ok');
+    setSync('ok');
     if (stale.length) flush();
     return true;
   } catch (e) {
@@ -1816,7 +1829,7 @@ on('btnLogin', 'click', async () => {
   try {
     await Api.login(code, pin);
     try { localStorage.setItem('gv_code', code); } catch {}
-    try { sessionStorage.setItem(TAB_KEY, '1'); } catch {}
+    try { localStorage.setItem(TAB_KEY, '1'); } catch {}
     hideLogin();
     loadAll();
   } catch (err) {
@@ -2140,6 +2153,7 @@ on('logout', 'click', async () => {
   const msg = queue.length ? 'Còn ' + queue.length + ' thay đổi chưa đồng bộ. Đăng xuất?' : 'Bạn chắc chắn muốn đăng xuất?';
   if (!(await showConfirm(msg, 'Đăng xuất'))) return;
   await Api.logout().catch(() => {});
+  try { localStorage.removeItem(TAB_KEY); } catch {}
   clearCache();
   rows = [];
   showLogin();
@@ -2299,46 +2313,35 @@ window.addEventListener('load', async () => {
   loadQueue();
   setSync('busy');
   let fresh = false;
-  try { fresh = !sessionStorage.getItem(TAB_KEY); } catch {}
+  try { fresh = !localStorage.getItem(TAB_KEY); } catch {}
   if (fresh) {
-    if (!queue.length) clearCache();
     bootStep(1, 'ok');
     bootDone();
     showLogin();
     setSync('ok');
     return;
   }
+  /* Có dữ liệu lưu sẵn: hiện ngay, rồi đồng bộ ngầm (không chờ máy chủ) */
+  if (loadCache()) {
+    hideLogin();
+    renderAll();
+    bootStep(1, 'ok');
+    bootDone();
+    loadAll();
+    return;
+  }
   try {
-    const warm = loadCache();
-    if (warm) {
-      hideLogin();
-      renderAll();
-      bootStep(1, 'ok');
-      bootDone();
-    }
     await Api.session(true);
     bootStep(1, 'ok');
     hideLogin();
-    if (warm) {
-      loadAll();
-    } else {
-      bootStep(2, 'run');
-      await loadAll();
-      bootStep(2, 'ok');
-      bootDone();
-    }
+    bootStep(2, 'run');
+    await loadAll();
+    bootStep(2, 'ok');
+    bootDone();
   } catch (e) {
-    if (e.code === 'NETWORK' && loadCache()) {
-      hideLogin();
-      renderAll();
-      setSync('off');
-      bootDone();
-      toast('Đang offline — hiển thị dữ liệu đã lưu');
-    } else {
-      bootStep(1, 'err');
-      bootDone();
-      showLogin(e.code === 'SESSION_EXPIRED' ? '' : e.message);
-    }
+    bootStep(1, 'err');
+    bootDone();
+    showLogin(e.code === 'SESSION_EXPIRED' ? '' : e.message);
   }
 });
 
