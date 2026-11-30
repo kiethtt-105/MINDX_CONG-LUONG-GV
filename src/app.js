@@ -1785,7 +1785,7 @@ function toggleSal() {
 on('btnLogin', 'click', async () => {
   const code = $('codeInput').value.trim().toUpperCase();
   const pin = $('pinInput').value.trim();
-  const need = !code ? ['Vui lòng nhập mã giáo viên', 'codeInput'] : !pin ? ['Vui lòng nhập mã PIN', 'pinInput'] : null;
+  const need = !code ? ['Vui lòng nhập mã giáo viên', 'codeInput'] : !pin ? ['Vui lòng nhập mật khẩu', 'pinInput'] : null;
   if (need) {
     $('loginError').hidden = false;
     $('loginError').textContent = need[0];
@@ -1802,7 +1802,7 @@ on('btnLogin', 'click', async () => {
     hideLogin();
     loadAll();
   } catch (err) {
-    showLogin(err.message || 'Sai mã PIN');
+    showLogin(err.message || 'Sai mật khẩu hoặc mã giáo viên');
   } finally {
     $('btnLogin').disabled = false;
     $('btnLogin').textContent = 'Đăng nhập';

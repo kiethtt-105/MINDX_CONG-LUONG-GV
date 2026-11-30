@@ -22,11 +22,11 @@ const ACTIONS = {
     const code = str(body.code, 40).toUpperCase();
     const pin = String(body.pin || '');
     if (!code) throw new HttpError(400, 'NO_CODE', 'Vui lòng nhập mã giáo viên');
-    if (!pin) throw new HttpError(400, 'NO_PIN', 'Vui lòng nhập mã PIN');
+    if (!pin) throw new HttpError(400, 'NO_PIN', 'Vui lòng nhập mật khẩu');
     if (!crypto.timingSafeEqual(sha(pin), sha(APP_PIN))) {
       limiter.fail(req);
       await logVisit(req, code, 'sai_pin');
-      throw new HttpError(401, 'BAD_PIN', 'Sai mã PIN');
+      throw new HttpError(401, 'BAD_PIN', 'Sai mật khẩu hoặc mã giáo viên');
     }
     await logVisit(req, code, 'chu_web');
     limiter.reset(req);

@@ -43,8 +43,8 @@
       <div class="login-form">
         <label for="codeInput">Mã GV hoặc mã LMS</label>
         <input type="text" id="codeInput" placeholder="Nhập mã GV hoặc mã LMS" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" />
-        <label for="pinInput">Mã PIN</label>
-        <input type="password" id="pinInput" placeholder="Nhập mã PIN" autocomplete="current-password" />
+        <label for="pinInput">Mật khẩu</label>
+        <input type="password" id="pinInput" placeholder="Nhập mật khẩu" autocomplete="current-password" />
         <button class="btn primary full" id="btnLogin">Đăng nhập</button>
         <p id="loginError" class="login-error" hidden></p>
       </div>
@@ -280,9 +280,9 @@
 
   <dialog id="pinDlg">
     <form id="pinForm" class="modal" novalidate>
-      <div class="modal-header"><h2>Nhập mã PIN để xem lương</h2><button type="button" class="btn-close" id="pinX" aria-label="Đóng">×</button></div>
+      <div class="modal-header"><h2>Nhập mật khẩu để xem lương</h2><button type="button" class="btn-close" id="pinX" aria-label="Đóng">×</button></div>
       <div class="modal-body">
-        <input type="password" id="pinAsk" placeholder="Mã PIN" autocomplete="current-password">
+        <input type="password" id="pinAsk" placeholder="Mật khẩu" autocomplete="current-password">
         <p id="pinErr" class="login-error" hidden></p>
       </div>
       <div class="modal-foot end"><button type="button" class="btn" id="pinCancel">Hủy</button><button type="submit" class="btn primary" id="pinOk">Xem lương</button></div>
