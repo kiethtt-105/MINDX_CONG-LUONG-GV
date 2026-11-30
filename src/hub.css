@@ -56,3 +56,22 @@ body:not([data-page=cal]) .hub-side{display:none}
 }
 @media(max-width:1100px){.hub{grid-template-columns:1fr}.hub-side{position:static;grid-template-columns:1fr 1fr}}
 @media(max-width:700px){.hub-side{grid-template-columns:1fr}.hub .cal-cell{min-height:76px;padding:4px}.hub .cal-chip small,.hub .cal-chip span{display:none}.hub-head h2{font-size:38px}}
+
+/* ---- chỉnh lại: bớt nhiễu, đồng bộ màu theo loại trực ---- */
+.hub-head h2,.dt h3,.up-d{font-variant-numeric:lining-nums;font-feature-settings:"lnum"}
+.hub .cal-chip{background:hsl(var(--th) 70% 94%);color:hsl(var(--th) 55% 24%);border-left:3px solid hsl(var(--th) 55% 48%)}
+.hub .cal-chip b{font-weight:700}
+.hub .cal-chip small{color:inherit}
+.hub .cal-chip.is-cancel{background:var(--bad-bg);color:var(--bad);border-left-color:var(--bad)}
+.hub .cal-chip:hover{filter:brightness(.97);background:hsl(var(--th) 70% 92%)}
+.dt .tag[style]{background:hsl(var(--th) 70% 92%);color:hsl(var(--th) 55% 24%);font-size:12px;margin:0}
+.hub .cal-cell{border-color:var(--row-line)}
+.hub .cal-cell.picked{background:transparent}
+.hub .cal-cell.today:not(.picked) .cal-d span{box-shadow:none}
+.hub .cal-head{border-bottom:1px solid var(--row-line)}
+.up-d{display:grid;justify-items:center;gap:2px;font:800 26px/1 var(--serif)}
+.up-d small{font:600 10px/1 'Be Vietnam Pro',system-ui,sans-serif;letter-spacing:.04em;color:#a8a29e}
+.up-r{align-items:center}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .hub .cal-chip,:root:not([data-theme=light]) .dt .tag[style]{background:hsl(var(--th) 40% 20%);color:hsl(var(--th) 70% 85%)}}
+:root[data-theme=dark] .hub .cal-chip,:root[data-theme=dark] .dt .tag[style]{background:hsl(var(--th) 40% 20%);color:hsl(var(--th) 70% 85%)}
+@media(min-width:901px){.nav-brand{display:none}.nav-list{padding-top:14px}}
