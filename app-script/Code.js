@@ -91,17 +91,37 @@ const ACTIONS_ = {
   saveKeys: b => saveKeys_(b),
   logVisit: b => logVisit(b),
   setSession: b => setSession_(b),
-  clearSession: () => clearSession_(),
+  clearSession: b => clearSession_(b.sid),
   checkSession: () => true
 };
 
 const NO_SID_ = { setSession: 1, logVisit: 1 };
 
-function checkSession_(sid) {
+const MAX_SESSIONS_ = 2; // số thiết bị được đăng nhập cùng lúc
+
+function readSessions_() {
   const p = PropertiesService.getScriptProperties();
-  const cur = p.getProperty('SESSION_ID');
-  const exp = Number(p.getProperty('SESSION_EXP')) || 0;
-  if (!sid || !cur || sid !== cur || Date.now() >= exp) {
+  let list = [];
+  try { list = JSON.parse(p.getProperty('SESSIONS') || '[]'); } catch (e) {}
+  if (!Array.isArray(list)) list = [];
+  // tương thích bản cũ (1 phiên): đưa phiên cũ vào đầu danh sách
+  const old = p.getProperty('SESSION_ID');
+  if (old && !list.some(x => x && x.sid === old)) {
+    list.unshift({ sid: old, exp: Number(p.getProperty('SESSION_EXP')) || 0 });
+  }
+  const now = Date.now();
+  return list.filter(x => x && x.sid && Number(x.exp) > now);
+}
+
+function writeSessions_(list) {
+  const p = PropertiesService.getScriptProperties();
+  p.setProperty('SESSIONS', JSON.stringify(list));
+  p.deleteProperty('SESSION_ID');
+  p.deleteProperty('SESSION_EXP');
+}
+
+function checkSession_(sid) {
+  if (!sid || !readSessions_().some(x => x.sid === sid)) {
     const e = new Error('SESSION_INVALID');
     e.code = 'SESSION_INVALID';
     throw e;
@@ -113,18 +133,16 @@ function setSession_(b) {
   const exp = Number(b.exp);
   if (sid.length < 16 || !(exp > Date.now())) throw new Error('Phiên không hợp lệ');
   return locked_(() => {
-    const p = PropertiesService.getScriptProperties();
-    p.setProperty('SESSION_ID', sid);
-    p.setProperty('SESSION_EXP', String(exp));
+    const list = readSessions_().filter(x => x.sid !== sid);
+    list.push({ sid, exp });
+    writeSessions_(list.slice(-MAX_SESSIONS_)); // vượt quá thì đẩy phiên cũ nhất ra
     return true;
   });
 }
 
-function clearSession_() {
+function clearSession_(sid) {
   return locked_(() => {
-    const p = PropertiesService.getScriptProperties();
-    p.deleteProperty('SESSION_ID');
-    p.deleteProperty('SESSION_EXP');
+    writeSessions_(readSessions_().filter(x => x.sid !== String(sid || '')));
     return true;
   });
 }

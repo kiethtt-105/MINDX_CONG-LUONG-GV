@@ -342,8 +342,8 @@ function logVisit(b) {
 
 function keysSheet_() {
   let s = ss_().getSheetByName(S_KEYS);
-  if (!s) {
-    s = ss_().insertSheet(S_KEYS);
+  if (!s) s = ss_().insertSheet(S_KEYS);
+  if (s.getLastRow() === 0) {
     s.getRange(1, 1, 1, 3).setValues([['ACTION', 'MÔ TẢ', 'PHÍM']]).setFontWeight('bold');
     s.setFrozenRows(1);
   }
