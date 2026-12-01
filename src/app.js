@@ -656,14 +656,14 @@ function vHome() {
   const stChips = [['', 'Tất cả'], ['chua', 'Chưa check'], ['da', 'Đã check'], ['huy', 'Cancel']]
     .map(([v, l]) => `<button type="button" class="chip${flt.st === v ? ' on' : ''}" data-act="fst" data-v="${v}">${l}</button>`).join('');
   const tpChips = TYPES.map(t => `<button type="button" class="chip${flt.type === t ? ' on' : ''}" data-act="ftype" data-v="${esc(t)}">${esc(t)}</button>`).join('');
-  return periodBar(monthLabel(month))
+  return '<div class="col-a">' + periodBar(monthLabel(month))
     + `<section class="hero"><span class="lb">Lương ${monthLabel(month).toLowerCase()}</span><b class="amt">${mny(sumSal(list))}</b>
       <div class="mini"><span><b>${list.length}</b>ca</span><span><b>${fmtSt(sumSt(list))}</b>giờ</span><span><b>${nChk}/${list.length}</b>đã check</span>${fut ? `<span><b>${fut}</b>sắp tới</span>` : ''}</div>
       <div class="bar"><i style="width:${list.length ? (nChk / list.length * 100).toFixed(1) : 0}%"></i></div></section>`
-    + '<section class="next" id="nx" hidden></section>'
+    + '<section class="next" id="nx" hidden></section></div><div class="col-b">'
     + `<div class="filters">${stChips}${tpChips ? '<i class="chip sep"></i>' + tpChips : ''}</div>`
     + `<div class="tools"><label class="search">${ico('search')}<input type="search" id="q" placeholder="Tìm ca" value="${esc(flt.q)}" autocomplete="off" /></label><button type="button" class="btn sm${selMode ? ' primary' : ''}" data-act="selMode">Chọn</button></div>`
-    + '<div class="list" id="hList"></div>';
+    + '<div class="list" id="hList"></div></div>';
 }
 
 function vCal() {
@@ -684,10 +684,10 @@ function vCal() {
     cells += `<button type="button" class="cal-cell${a.length ? ' has' : ''}${iso === t ? ' today' : ''}${iso === calSel ? ' sel' : ''}" data-act="calDay" data-d="${iso}"><span class="d">${d}</span><span class="cal-dots">${dots}</span></button>`;
   }
   const day = (by[calSel] || []).slice().sort(byDateAsc);
-  return periodBar(monthLabel(month))
+  return '<div class="col-a">' + periodBar(monthLabel(month))
     + `<div class="cal"><div class="cal-wd">${['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map(x => `<span>${x}</span>`).join('')}</div><div class="cal-grid">${cells}</div></div>`
-    + `<div class="cal-day"><div class="day-h"><b>${fmtDate(calSel)}</b>${calSel === t ? '<span class="today-tag">Hôm nay</span>' : ''}<span class="sum">${day.length ? day.length + ' ca · ' + mny(sumSal(day)) : ''}</span></div>`
-    + `<div class="day-items">${day.map(item).join('')}</div><button type="button" class="btn primary block" style="margin-top:12px" data-act="addDate">Thêm ca</button></div>`;
+    + `</div><div class="col-b"><div class="cal-day"><div class="day-h"><b>${fmtDate(calSel)}</b>${calSel === t ? '<span class="today-tag">Hôm nay</span>' : ''}<span class="sum">${day.length ? day.length + ' ca · ' + mny(sumSal(day)) : ''}</span></div>`
+    + `<div class="day-items">${day.map(item).join('')}</div><button type="button" class="btn primary block" style="margin-top:12px" data-act="addDate">Thêm ca</button></div></div>`;
 }
 
 function vUp() {

@@ -339,3 +339,29 @@ dialog.sheet.small{width:min(92vw,380px);margin:auto;border-radius:22px}
   .row2{gap:10px}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+@media(min-width:1024px){
+  #app{width:min(100%,1280px);padding-left:240px}
+  .appbar{padding-left:8px;padding-right:24px}
+  .view{padding:8px 24px 48px 8px}
+  .view:not(:has(.col-a)){max-width:820px}
+  .view:has(.col-a){display:grid;grid-template-columns:minmax(340px,420px) minmax(0,1fr);gap:28px;align-items:start}
+  .col-a{position:sticky;top:76px}
+  .filters{margin:0 0 12px;padding:2px 0;flex-wrap:wrap;overflow:visible}
+  .tabbar{left:max(20px,calc(50% - 620px));top:88px;bottom:auto;transform:none;width:204px;height:auto;display:flex;flex-direction:column;gap:4px;padding:10px;border:1px solid var(--line);border-radius:22px;background:var(--card);box-shadow:var(--sh);-webkit-backdrop-filter:none;backdrop-filter:none}
+  .tabbar button{flex-direction:row;justify-content:flex-start;gap:12px;width:100%;height:48px;padding:0 14px;border-radius:14px;font-size:14.5px}
+  .tabbar button:hover{background:var(--seg)}
+  .tabbar button.on{background:var(--tint)}
+  .tabbar button i{height:auto}
+  .tabbar .ic{width:22px;height:22px}
+  .tabbar .tab-add{order:-1;justify-content:center;width:100%;height:48px;margin:0 0 8px;border-radius:14px;box-shadow:0 8px 18px -8px rgba(196,22,28,.6);font-size:14.5px;font-weight:700}
+  .tabbar .tab-add:hover{background:var(--pri2)}
+  .tabbar .tab-add::after{content:'Thêm ca'}
+  .tabbar .tab-add .ic{width:20px;height:20px}
+  .tabbar em{top:15px;left:auto;right:12px}
+  .selbar{bottom:28px;left:calc(50% + 120px)}
+  #toast{bottom:32px;left:calc(50% + 120px)}
+  .upd-bar{bottom:28px}
+  .cal-cell{min-height:60px}
+  .day-items{grid-template-columns:1fr}
+}
