@@ -69,7 +69,6 @@ const IC = {
   check: '<path d="M5 12l4 4 10-10"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
   caret: '<path d="M6 9l6 6 6-6"/>',
-  year: '<path d="M4 20V11M10 20V4M16 20v-7M2 20h20"/>',
   recon: '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 12l3 3 5-6"/>',
   out: '<path d="M9 4H5v16h4M16 8l4 4-4 4M20 12H9"/>',
   list: '<path d="M5 6h14M5 12h14M5 18h9"/>',
@@ -615,27 +614,26 @@ async function saveCfg() {
   }
 }
 
-let cur = 'home', month = ymOf(new Date()), year = new Date().getFullYear(), calSel = today(), rcYm = month;
+let cur = 'home', month = ymOf(new Date()), calSel = today(), rcYm = month;
 let selMode = false;
 const sel = new Set();
 const flt = { q: '', type: '', st: '', bu: '', nolink: false, diff: false, all: false };
 const NAV_KEY = 'gv_nav';
 const fltCount = () => (flt.all ? 1 : 0) + (flt.bu ? 1 : 0) + (flt.nolink ? 1 : 0) + (flt.diff ? 1 : 0);
 const resetFlt = () => Object.assign(flt, { q: '', type: '', st: '', bu: '', nolink: false, diff: false, all: false });
-const saveNav = () => { try { sessionStorage.setItem(NAV_KEY, JSON.stringify({ cur, month, year, calSel, rcYm, flt })); } catch {} };
+const saveNav = () => { try { sessionStorage.setItem(NAV_KEY, JSON.stringify({ cur, month, calSel, rcYm, flt })); } catch {} };
 let editId = null, formType = '', repeatDows = new Set();
 let hrText = '', rcTps = [], rcFilter = '', rcResult = [], lastViewKey = '', lpT = 0, lpFired = false, booting = false;
 const skBlock = (h, w = '100%') => `<div class="sk" style="height:${h}px;width:${w}"></div>`;
 const skeleton = () => '<div class="col-a">' + skBlock(40) + skBlock(138) + skBlock(76) + '</div><div class="col-b">' + skBlock(38) + '<div class="sk-list">' + Array.from({ length: 6 }, () => skBlock(56)).join('') + '</div></div>';
-const TITLES = { home: 'Tổng quan', cal: 'Lịch', up: 'Sắp tới', set: 'Cài đặt', year: 'Tổng kết năm', recon: 'Đối soát', profile: 'Hồ sơ & Rank', keys: 'Phím tắt', sound: 'Âm thanh & rung' };
-const SUB = { year: 'home', keys: 'set', sound: 'set' };
+const TITLES = { home: 'Tổng quan', cal: 'Lịch', up: 'Sắp tới', set: 'Cài đặt', recon: 'Đối soát', profile: 'Hồ sơ & Rank', keys: 'Phím tắt', sound: 'Âm thanh & rung' };
+const SUB = { keys: 'set', sound: 'set' };
 (function restoreNav() {
   try {
     const n = JSON.parse(sessionStorage.getItem(NAV_KEY) || 'null');
     if (!n || typeof n !== 'object') return;
     if (typeof n.cur === 'string' && n.cur in TITLES) cur = n.cur;
     if (/^\d{4}-\d{2}$/.test(n.month)) month = n.month;
-    if (Number.isInteger(n.year) && n.year > 1999 && n.year < 2200) year = n.year;
     if (/^\d{4}-\d{2}-\d{2}$/.test(n.calSel)) calSel = n.calSel;
     if (/^\d{4}-\d{2}$/.test(n.rcYm)) rcYm = n.rcYm;
     if (n.flt && typeof n.flt === 'object') {
@@ -843,7 +841,7 @@ function vHome() {
   const tab = (act, v, ic, label, on) => `<button type="button" class="ptab${on ? ' on' : ''}" data-act="${act}"${v ? ` data-v="${v}"` : ''}>${ico(ic)}${label}</button>`;
   return '<div class="tps">'
     + `<section class="pf-card"><div class="pf-ban"><span class="pf-av">${esc(String(nm).trim().charAt(0).toUpperCase() || 'G')}</span><div class="pf-nm"><b>${esc(nm.toUpperCase())}</b><span>${esc(cfg.username || cfg.maLms || '')}</span></div><button type="button" class="btn sm pf-up" data-act="rkReload">Cập nhật</button></div>`
-    + `<div class="pf-bar"><div class="pf-tabs">${tab('', '', 'recon', 'Kiểm tra công &amp; lương', true)}${tab('go', 'year', 'year', 'Tổng kết năm', false)}</div>`
+    + `<div class="pf-bar"><div class="pf-tabs">${tab('', '', 'recon', 'Kiểm tra công &amp; lương', true)}</div>`
     + periodBar(monthLabel(month), { today: 'Tháng này' }).replace('class="period"', 'class="period pf-period"') + '</div></section>'
     + '<section class="next" id="nx" hidden></section>'
     + `<section class="tps-card"><div class="tps-head"><div><h2>Công đã check của bạn</h2><p>${flt.all ? 'Tất cả các tháng' : esc(monthLabel(month))}</p></div>`
@@ -903,29 +901,6 @@ function vSet() {
     + `<div class="menu">${row('go', 'keys', 'key', 'Phím tắt')}${row('go', 'sound', 'sound', 'Âm thanh &amp; rung')}${row('logout', '', 'out', 'Đăng xuất', 'out')}</div>` + '</div>';
 }
 
-function vYear() {
-  const t = today(), nowKey = ymOf(new Date());
-  const yr = rows.filter(r => r.date.startsWith(String(year)) && r.date <= t);
-  const ms = Array.from({ length: 12 }, (_, i) => {
-    const key = year + '-' + pad(i + 1);
-    const l = yr.filter(r => r.date.startsWith(key));
-    return { key, i: i + 1, ca: l.length, chk: l.filter(r => r.check).length, st: sumSt(l), sal: sumSal(l) };
-  });
-  const have = ms.filter(x => x.ca);
-  const head = periodBar('Năm ' + year, { pick: false, today: 'Năm nay' });
-  if (!have.length) return head + '<div class="empty"><b>Chưa có ca</b></div>';
-  const val = x => (showSal ? x.sal : x.st);
-  const span = ms.slice(ms.indexOf(have[0]), ms.indexOf(have[have.length - 1]) + 1);
-  const max = Math.max(0, ...span.map(val));
-  const total = span.reduce((s, x) => s + val(x), 0);
-  const short = v => (!v ? '' : showSal ? (v / 1e6).toFixed(1).replace('.', ',') + 'tr' : String(Math.round(v * 10) / 10).replace('.', ',') + 'h');
-  const chart = span.map(x => `<button type="button" class="${x.key === nowKey ? 'now' : ''}" data-act="yMonth" data-m="${x.key}"><span class="bv">${short(val(x))}</span><span class="bb"><i style="height:${max ? (val(x) / max * 100).toFixed(1) : 0}%"></i></span><span>T${x.i}</span></button>`).join('');
-  const table = have.map(x => `<tr data-act="yMonth" data-m="${x.key}"><td><b>Tháng ${x.i}</b></td><td class="n">${x.ca}</td><td class="n">${fmtSt(x.st)}</td><td class="n">${mny(x.sal)}</td><td class="n">${x.chk}/${x.ca}</td></tr>`).join('');
-  return head
-    + `<div class="card"><div class="y-total"><span>${showSal ? 'Tổng lương' : 'Tổng giờ'}</span><b>${showSal ? money(total) : fmtSt(total) + ' giờ'}</b></div><div class="chart" style="--cols:${span.length}">${chart}</div></div>`
-    + `<div class="card scroll-x"><table class="tbl"><thead><tr><th>Tháng</th><th class="n">Ca</th><th class="n">Giờ</th><th class="n">Lương</th><th class="n">Check</th></tr></thead><tbody>${table}</tbody></table></div>`;
-}
-
 function vProfile() {
   const t = today(), now = rankAt(t), h = parseHist();
   const fields = FIELDS.map(([k, l, ty]) => {
@@ -946,7 +921,7 @@ function vProfile() {
 }
 
 const DEFAULT_KEYS = [
-  ['home', 'Tổng quan', '1'], ['cal', 'Lịch', '2'], ['up', 'Sắp tới', '3'], ['profile', 'Hồ sơ', '4'], ['recon', 'Đối soát', '5'], ['set', 'Cài đặt', '6'], ['year', 'Tổng kết năm', 'Y'],
+  ['home', 'Tổng quan', '1'], ['cal', 'Lịch', '2'], ['up', 'Sắp tới', '3'], ['profile', 'Hồ sơ', '4'], ['recon', 'Đối soát', '5'], ['set', 'Cài đặt', '6'],
   ['add', 'Thêm ca', 'N'], ['prev', 'Tháng / năm trước', '←'], ['next', 'Tháng / năm sau', '→'], ['sal', 'Xem / ẩn lương', 'S'], ['find', 'Tìm kiếm', 'F'],
   ['all', 'Chọn tất cả', 'A'], ['check', 'Check / bỏ check', 'C'], ['dup', 'Nhân đôi', 'D'], ['del', 'Xóa', 'Del']
 ];
@@ -1147,10 +1122,10 @@ function renderView() {
   }
   const y = window.scrollY;
   const lt = $('hList') ? $('hList').scrollTop : 0;
-  if (booting && !rows.length && ['home', 'cal', 'up', 'year'].includes(cur)) { v.innerHTML = skeleton(); return; }
+  if (booting && !rows.length && ['home', 'cal', 'up'].includes(cur)) { v.innerHTML = skeleton(); return; }
   Dd.close();
   Pk.close();
-  v.innerHTML = ({ home: vHome, cal: vCal, up: vUp, set: vSet, year: vYear, recon: vRecon, profile: vProfile, keys: vKeys, sound: vSound })[cur]();
+  v.innerHTML = ({ home: vHome, cal: vCal, up: vUp, set: vSet, recon: vRecon, profile: vProfile, keys: vKeys, sound: vSound })[cur]();
   Pk.init(v);
   if (cur === 'home') {
     fillList();
@@ -1183,11 +1158,11 @@ function go(v, opts = {}) {
 const monthKey = () => (cur === 'recon' ? rcYm : month);
 function setMonthKey(ym) {
   if (cur === 'recon') rcYm = ym;
-  else { month = ym; year = Number(ym.slice(0, 4)); }
+  else month = ym;
   renderAll();
 }
 function navPeriod(n) {
-  if (cur === 'year') { year += n; renderAll(); } else setMonthKey(stepMonth(monthKey(), n));
+  setMonthKey(stepMonth(monthKey(), n));
 }
 
 let mdYear = 0, mdKey = '', mdCb = null;
@@ -1533,7 +1508,6 @@ async function saveForm(next = false) {
   $('dlg').close();
   if ((cur === 'home' || cur === 'cal') && !$('fRepeat').checked) {
     month = list[0].date.slice(0, 7);
-    year = Number(month.slice(0, 4));
     if (cur === 'cal') calSel = list[0].date;
   }
   commitRows(list, list.length > 1 ? 'Đã tạo ' + list.length + ' ca' : 'Đã lưu ca');
@@ -1608,9 +1582,8 @@ const ACT = {
   prev: () => navPeriod(-1),
   next: () => navPeriod(1),
   goToday: () => {
-    if (cur === 'year') year = new Date().getFullYear();
-    else if (cur === 'recon') rcYm = ymOf(new Date());
-    else { month = ymOf(new Date()); year = new Date().getFullYear(); calSel = today(); }
+    if (cur === 'recon') rcYm = ymOf(new Date());
+    else { month = ymOf(new Date()); calSel = today(); }
     renderAll();
   },
   pickMonth: () => openMonthPick(monthKey(), setMonthKey),
@@ -1656,7 +1629,6 @@ const ACT = {
       if (e.code !== 'SESSION_EXPIRED') toast('Lỗi: ' + e.message);
     }
   },
-  yMonth: b => { month = b.dataset.m; year = Number(month.slice(0, 4)); go('home'); },
   rcRun: () => {
     hrText = $('rcText').value;
     try {
@@ -1731,10 +1703,9 @@ const KEY_ACT = {
   profile: () => go('profile'),
   recon: () => go('recon'),
   set: () => go('set'),
-  year: () => go('year'),
   add: () => openForm(),
-  prev: () => { if (['home', 'cal', 'year', 'recon'].includes(cur)) navPeriod(-1); },
-  next: () => { if (['home', 'cal', 'year', 'recon'].includes(cur)) navPeriod(1); },
+  prev: () => { if (['home', 'cal', 'recon'].includes(cur)) navPeriod(-1); },
+  next: () => { if (['home', 'cal', 'recon'].includes(cur)) navPeriod(1); },
   sal: toggleSal,
   find: () => {
     if (cur !== 'home') go('home');
