@@ -1038,9 +1038,12 @@ function parseTps(text) {
   }).filter(Boolean);
 }
 
+const monthEnd = ym => { const [y, m] = ym.split('-').map(Number); return ym + '-' + pad(new Date(y, m, 0).getDate()); };
+const rcMonths = () => [...new Set(rcResult.map(x => x.h.date.slice(0, 7)))].sort();
+
 function compareTps(list) {
   if (!list.length) return [];
-  const dates = list.map(h => h.date).sort(), lo = dates[0], hi = dates[dates.length - 1];
+  const dates = list.map(h => h.date).sort(), lo = dates[0].slice(0, 7) + '-01', hi = monthEnd(dates[dates.length - 1].slice(0, 7));
   const pool = rows.filter(r => r.date >= lo && r.date <= hi), used = new Set(), out = [];
   list.forEach(h => {
     const m = pool.find(r => !used.has(r.id) && r.date === h.date && r.start === h.start);
@@ -1094,9 +1097,15 @@ function fillRc() {
   const cmp = rcResult.length > 0;
   const cnt = k => rcResult.filter(x => x.s === k).length;
   const list = cmp ? rcResult.filter(x => !rcFilter || x.s === rcFilter) : rcTps.map(h => ({ s: '', h, bad: {}, alt: {}, why: [] }));
+  let done = '';
+  if (cmp) {
+    const ms = rcMonths(), set = new Set(ms);
+    const all = rows.filter(r => set.has(r.date.slice(0, 7))), chk = all.filter(r => r.check).length, left = all.length - chk;
+    done = `<div class="rc-done${left ? '' : ' ok'}"><div><b>${left ? 'Chưa hoàn tất' : 'Hoàn tất đối soát'}</b><span>${chk}/${all.length} ca trong sổ đã check · ${ms.map(monthLabel).join(', ')}</span></div>${left ? `<button type="button" class="btn sm primary" data-act="rcAll">Check tất cả ${left} ca còn lại</button>` : ''}</div>`;
+  }
   const chips = cmp ? '<div class="chips">' + [['', 'Tất cả', rcResult.length], ['ok', 'Khớp', cnt('ok')], ['diff', 'Chưa khớp', cnt('diff')], ['hr', 'Thiếu ở sổ', cnt('hr')], ['mine', 'Thừa ở sổ', cnt('mine')]]
     .map(([v, l, n]) => `<button type="button" class="chip${rcFilter === v ? ' on' : ''}" data-act="rcF" data-v="${v}">${l} · ${n}</button>`).join('') + '</div>' : '';
-  el.innerHTML = `<section class="tps-card"><div class="tps-head"><div><h2>${cmp ? 'Kết quả đối soát' : 'Dữ liệu đã dán từ TPS'}</h2><p>${rcTps.length} dòng${cmp ? ' · ô đỏ là ô không khớp, "sổ" là giá trị đang có trong sổ' : ''}</p></div></div>${chips}`
+  el.innerHTML = `<section class="tps-card"><div class="tps-head"><div><h2>${cmp ? 'Kết quả đối soát' : 'Dữ liệu đã dán từ TPS'}</h2><p>${rcTps.length} dòng${cmp ? ' · ô đỏ là ô không khớp, "sổ" là giá trị đang có trong sổ' : ''}</p></div></div>${done}${chips}`
     + `<div class="tps-scroll"><table class="tps-tbl rc-tbl"><thead><tr><th>Thời gian</th><th>Loại</th><th>Vai trò</th><th>Lớp/OH</th><th>Cơ sở</th><th class="c">Students</th><th class="c">Công</th><th>Lương</th><th class="c">TPS</th>${cmp ? '<th>Kết quả</th>' : ''}</tr></thead><tbody>${list.map(rcRowHtml).join('') || `<tr><td colspan="10" class="c">Không có dòng nào</td></tr>`}</tbody></table></div></section>`;
 }
 
@@ -1678,6 +1687,15 @@ const ACT = {
     if (ids.length) { setChecked(ids, true); toast('Đã check ' + ids.length + ' ca khớp'); }
   },
   rcF: b => { rcFilter = b.dataset.v; fillRc(); },
+  rcAll: async () => {
+    const set = new Set(rcMonths());
+    const ids = rows.filter(r => set.has(r.date.slice(0, 7)) && !r.check).map(r => r.id);
+    if (!ids.length) return;
+    const bad = rcResult.filter(x => x.s !== 'ok').length;
+    if (!(await showConfirm('Check ' + ids.length + ' ca còn lại trong sổ của ' + [...set].map(monthLabel).join(', ') + (bad ? ' (còn ' + bad + ' dòng chưa khớp với TPS)' : '') + '?', 'Check tất cả'))) return;
+    setChecked(ids, true);
+    toast('Đã check ' + ids.length + ' ca');
+  },
   theme: b => {
     const v = b.dataset.v, r = document.documentElement;
     try { if (v === 'auto') localStorage.removeItem('gv_theme'); else localStorage.setItem('gv_theme', v); } catch {}

@@ -927,3 +927,11 @@ input.pk[readonly]{background:var(--card);color:var(--ink);cursor:pointer}
 .pk-ms{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
 .pk-c{height:42px;border-radius:12px;font-size:15px;font-weight:700;background:var(--seg);transition:background var(--t-fast)}
 @media(hover:hover){.pk-d:not(.on):hover,.pk-c:not(.on):hover,.pk-nav:hover{background:var(--tint)}}
+
+/* đối soát: trạng thái hoàn tất theo tháng */
+.rc-done{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;padding:14px 16px;border-radius:var(--r-md);background:var(--warn-bg);border:1px solid var(--line)}
+.rc-done>div{display:grid;gap:2px}
+.rc-done b{font-size:16px;color:var(--warn)}
+.rc-done span{font-size:14px;color:var(--mut)}
+.rc-done.ok{background:var(--ok-bg);border-color:var(--ok-line)}
+.rc-done.ok b{color:var(--ok-ink)}
