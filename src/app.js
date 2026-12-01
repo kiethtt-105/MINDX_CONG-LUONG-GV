@@ -831,7 +831,7 @@ function vSound() {
   return `<div class="card"><div class="head"><h3>Âm thanh &amp; rung</h3><button type="button" class="btn sm" data-act="fxReset">Mặc định</button></div>`
     + sw('on', 'Bật âm thanh', s.on) + sw('haptic', 'Rung khi thao tác (Android)', s.haptic)
     + `<label class="f"><span>Âm lượng · <b id="fxVolN">${Math.round(s.vol * 100)}%</b></span><input type="range" data-fx="vol" min="0" max="100" step="5" value="${Math.round(s.vol * 100)}" /></label></div>`
-    + `<div class="card"><div class="head"><h3>Kiểu âm theo sự kiện</h3></div><p class="hint">Chọn "Tắt" để bỏ âm cho sự kiện đó. Cài đặt lưu trên thiết bị này.</p>${list}</div>`;
+    + `<div class="card"><div class="head"><h3>Kiểu âm theo sự kiện</h3></div>${list}</div>`;
 }
 
 function vHome() {
@@ -960,7 +960,7 @@ const normKey = e => {
 
 function vKeys() {
   const list = DEFAULT_KEYS.map(([id, label]) => `<label class="key-row"><span>${esc(label)}</span><input class="key-in" data-kid="${id}" value="${esc(keyOf(id))}" readonly autocomplete="off" aria-label="${esc(label)}" /></label>`).join('');
-  return `<div class="card"><div class="head"><h3>Phím tắt</h3><button type="button" class="btn sm" data-act="resetKeys">Mặc định</button></div><p class="hint">Bấm vào ô rồi nhấn phím muốn gán. Thay đổi đồng bộ hai chiều với sheet PHIM_TAT.</p>${list}<button type="button" class="btn primary block" data-act="saveKeys">Lưu phím tắt</button></div>`;
+  return `<div class="card"><div class="head"><h3>Phím tắt</h3><button type="button" class="btn sm" data-act="resetKeys">Mặc định</button></div><div class="key-grid">${list}</div><button type="button" class="btn primary block" data-act="saveKeys">Lưu phím tắt</button></div>`;
 }
 
 const RC = CONFIG.RECON;
@@ -1113,8 +1113,8 @@ function fillRc() {
 
 function vRecon() {
   return '<div class="tps"><div class="rc-grid">'
-    + `<section class="card"><div class="head"><h3>Dán bảng công từ TPS</h3></div><p class="hint">Vào TPS, bôi đen cả bảng (từ dòng tiêu đề) rồi dán vào ô bên dưới. App sẽ so với sổ và tự check các ca khớp.</p>`
-    + `<label class="f"><span>Dữ liệu TPS</span><textarea id="rcText" class="rc-text" placeholder="Dán bảng công tại đây">${esc(hrText)}</textarea></label>`
+    + `<section class="card"><div class="head"><h3>Dán bảng công từ TPS</h3></div>`
+    + `<label class="f"><span>Dữ liệu TPS</span><textarea id="rcText" class="rc-text">${esc(hrText)}</textarea></label>`
     + `<div class="rc-actions"><button type="button" class="btn primary lg" data-act="rcRun">So sánh &amp; check</button>${rcOkIds().length ? `<button type="button" class="btn lg" data-act="rcCheck">Check ${rcOkIds().length} ca khớp</button>` : ''}</div></section>`
     + '</div><div id="rcOut"></div></div>';
 }
