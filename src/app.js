@@ -475,7 +475,7 @@ function deleteRows(list) {
   renderAll();
   toast(list.length > 1 ? 'Đã xóa ' + list.length + ' ca' : 'Đã xóa ca', {
     label: 'Hoàn tác',
-    ms: 5000,
+    ms: 6000,
     onAction: () => {
       ids.forEach(id => hiding.delete(id));
       putLocal(list);
@@ -539,7 +539,9 @@ let selMode = false;
 const sel = new Set();
 const flt = { q: '', type: '', st: '' };
 let editId = null, formType = '', repeatDows = new Set();
-let hrText = '', rcResult = [], lastViewKey = '', lpT = 0, lpFired = false;
+let hrText = '', rcResult = [], lastViewKey = '', lpT = 0, lpFired = false, booting = false;
+const skBlock = (h, w = '100%') => `<div class="sk" style="height:${h}px;width:${w}"></div>`;
+const skeleton = () => '<div class="col-a">' + skBlock(40) + skBlock(138) + skBlock(76) + '</div><div class="col-b">' + skBlock(38) + '<div class="sk-list">' + Array.from({ length: 6 }, () => skBlock(56)).join('') + '</div></div>';
 const TITLES = { home: 'Tổng quan', cal: 'Lịch', up: 'Sắp tới', me: 'Tài khoản', year: 'Tổng kết năm', recon: 'Đối soát HR', profile: 'Hồ sơ & Rank', keys: 'Phím tắt' };
 const SUB = { year: 'me', recon: 'me', profile: 'me', keys: 'me' };
 const stKey = r => (r.cancel ? 'huy' : r.check ? 'da' : 'chua');
@@ -668,11 +670,18 @@ function vHome() {
   const stChips = [['', 'Tất cả'], ['chua', 'Chưa check'], ['da', 'Đã check'], ['huy', 'Cancel']]
     .map(([v, l]) => `<button type="button" class="chip${flt.st === v ? ' on' : ''}" data-act="fst" data-v="${v}">${l}</button>`).join('');
   const tpChips = TYPES.map(t => `<button type="button" class="chip${flt.type === t ? ' on' : ''}" data-act="ftype" data-v="${esc(t)}">${esc(t)}</button>`).join('');
+  const cs = sumSal(list);
+  const prevKey = stepMonth(month, -1);
+  const cut = month === today().slice(0, 7) ? today().slice(8) : '99';
+  const ps = sumSal(rows.filter(r => r.date.startsWith(prevKey) && r.date.slice(8) <= cut && r.date <= today()));
+  const delta = showSal && ps > 0 && list.length ? Math.round((cs - ps) / ps * 100) : null;
+  const kpi = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
   return '<div class="col-a">' + periodBar(monthLabel(month))
-    + `<section class="hero"><span class="lb">Lương ${monthLabel(month).toLowerCase()}</span><b class="amt">${mny(sumSal(list))}</b>
-      <div class="mini"><span><b>${list.length}</b>ca</span><span><b>${fmtSt(sumSt(list))}</b>giờ</span><span><b>${nChk}/${list.length}</b>đã check</span>${fut ? `<span><b>${fut}</b>sắp tới</span>` : ''}</div>
+    + `<section class="hero"><span class="lb">Lương ${monthLabel(month).toLowerCase()}</span><b class="amt">${mny(cs)}</b>${delta !== null ? `<span class="delta ${delta >= 0 ? 'up' : 'dn'}">${delta >= 0 ? '▲' : '▼'} ${Math.abs(delta)}% so với cùng kỳ tháng trước</span>` : ''}
       <div class="bar"><i style="width:${list.length ? (nChk / list.length * 100).toFixed(1) : 0}%"></i></div></section>`
-    + '<section class="next" id="nx" hidden></section>' + typeCard(list) + '</div><div class="col-b">'
+    + '<section class="next" id="nx" hidden></section>'
+    + `<div class="kpis">${kpi(list.length, 'Ca')}${kpi(fmtSt(sumSt(list)), 'Giờ')}${kpi(nChk + '/' + list.length, 'Đã check')}${kpi(fut, 'Sắp tới')}</div>`
+    + typeCard(list) + '</div><div class="col-b">'
     + `<div class="filters">${stChips}${tpChips ? '<i class="chip sep"></i>' + tpChips : ''}</div>`
     + `<div class="tools"><label class="search">${ico('search')}<input type="search" id="q" placeholder="Tìm ca" value="${esc(flt.q)}" autocomplete="off" /></label><button type="button" class="btn sm${selMode ? ' primary' : ''}" data-act="selMode">Chọn</button></div>`
     + '<div class="list" id="hList"></div></div>';
@@ -878,6 +887,7 @@ function renderView() {
     return;
   }
   const y = window.scrollY;
+  if (booting && !rows.length && ['home', 'cal', 'up', 'year'].includes(cur)) { v.innerHTML = skeleton(); return; }
   v.innerHTML = ({ home: vHome, cal: vCal, up: vUp, me: vMe, year: vYear, recon: vRecon, profile: vProfile, keys: vKeys })[cur]();
   window.scrollTo(0, y);
   if (cur === 'home') { fillList(); fillNext(); }
@@ -1277,10 +1287,9 @@ function endSel() {
 async function bulkDelete() {
   const list = [...sel].map(findRow).filter(Boolean);
   if (!list.length) return;
-  if (await showConfirm('Xóa ' + list.length + ' ca đã chọn?', 'Xóa ca')) {
-    endSel();
-    deleteRows(list);
-  }
+  if (list.length > 10 && !(await showConfirm('Xóa ' + list.length + ' ca đã chọn?', 'Xóa ca'))) return;
+  endSel();
+  deleteRows(list);
 }
 
 function bulkCheck() {
@@ -1556,10 +1565,8 @@ $('fDup').onclick = dupForm;
 $('fDel').onclick = async () => {
   const r = editId && findRow(editId);
   if (!r) return;
-  if (await showConfirm('Xóa ca ngày ' + fmtFull(r.date) + '?', 'Xóa ca')) {
-    $('dlg').close();
-    deleteRows([r]);
-  }
+  $('dlg').close();
+  deleteRows([r]);
 };
 
 $('dupForm').addEventListener('submit', e => {
@@ -1645,11 +1652,10 @@ $('loginForm').addEventListener('submit', async e => {
       renderAll();
       loadAll();
     } else {
-      $('boot').hidden = false;
-      $('boot').classList.remove('out');
       hideLogin();
-      await loadAll();
-      bootDone();
+      booting = true;
+      renderAll();
+      try { await loadAll(); } finally { booting = false; renderAll(); }
     }
   } catch (err) {
     bootDone();
@@ -1736,8 +1742,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   try {
     await Api.session(true);
     hideLogin();
-    await loadAll();
+    booting = true;
+    renderAll();
     bootDone();
+    try { await loadAll(); } finally { booting = false; renderAll(); }
   } catch (e) {
     bootDone();
     showLogin(e.code === 'SESSION_EXPIRED' ? '' : e.message);

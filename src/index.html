@@ -5,8 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Bảng Công Giáo Viên</title>
   <meta name="author" content="Tuấn Kiệt" />
-  <meta name="theme-color" content="#ffffff" />
-  <meta name="color-scheme" content="light" />
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#150e11" media="(prefers-color-scheme: dark)" />
+  <meta name="color-scheme" content="light dark" />
+  <script>try{var t=localStorage.getItem("gv_theme");if(t==="dark"||t==="light")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
   <meta name="apple-mobile-web-app-title" content="BCC" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
@@ -73,6 +75,7 @@
         <div class="sal-strip"><span>Lương dự kiến</span><strong id="fSal"></strong></div>
         <div class="f" id="mailBox"><span>Dán mail Office Hour</span><textarea id="fMail" rows="3"></textarea><em class="mail-msg" id="mailMsg"></em></div>
         <div class="f" id="quickBox" hidden><span>Dùng lại</span><div class="chips" id="quickChips"></div></div>
+        <section class="grp"><h3 class="grp-t">Thời gian &amp; địa điểm</h3>
         <div class="f" data-f="type"><span>Loại trực</span><div class="pills" id="fType"></div></div>
         <div class="row2">
           <label class="f" data-f="date"><span>Ngày</span><input type="date" id="fDate" /></label>
@@ -83,6 +86,8 @@
           <label class="f"><span>Bắt đầu</span><input type="time" id="fStart" /></label>
           <label class="f"><span>Kết thúc</span><input type="time" id="fEnd" /></label>
         </div>
+        </section>
+        <section class="grp"><h3 class="grp-t">Chi tiết ca</h3>
         <label class="f" id="classWrap" data-f="class" hidden><span>Mã lớp</span><input type="text" id="fClass" maxlength="40" autocomplete="off" /></label>
         <div class="row2 center">
           <div class="f" data-f="students"><span>Số học viên</span>
@@ -92,7 +97,8 @@
         </div>
         <label class="f"><span>Link LMS</span><input type="url" id="fLink" inputmode="url" autocomplete="off" /></label>
         <label class="f" id="noteField"><span>Ghi chú</span><textarea id="fNote" rows="2"></textarea></label>
-        <div class="f" id="repeatBox">
+        </section>
+        <div class="f grp" id="repeatBox">
           <label class="switch"><input type="checkbox" id="fRepeat" /><i></i><span>Lặp theo tuần</span></label>
           <div class="repeat" id="repeatFields" hidden>
             <div class="row2">
