@@ -609,7 +609,7 @@ const fltCount = () => (flt.all ? 1 : 0) + (flt.bu ? 1 : 0) + (flt.nolink ? 1 : 
 const resetFlt = () => Object.assign(flt, { q: '', type: '', st: '', bu: '', nolink: false, diff: false, all: false });
 const saveNav = () => { try { sessionStorage.setItem(NAV_KEY, JSON.stringify({ cur, month, year, calSel, rcYm, flt })); } catch {} };
 let editId = null, formType = '', repeatDows = new Set();
-let hrText = '', rcResult = [], lastViewKey = '', lpT = 0, lpFired = false, booting = false;
+let hrText = '', rcTps = [], rcFilter = '', rcResult = [], lastViewKey = '', lpT = 0, lpFired = false, booting = false;
 const skBlock = (h, w = '100%') => `<div class="sk" style="height:${h}px;width:${w}"></div>`;
 const skeleton = () => '<div class="col-a">' + skBlock(40) + skBlock(138) + skBlock(76) + '</div><div class="col-b">' + skBlock(38) + '<div class="sk-list">' + Array.from({ length: 6 }, () => skBlock(56)).join('') + '</div></div>';
 const TITLES = { home: 'Tổng quan', cal: 'Lịch', up: 'Sắp tới', me: 'Tài khoản', year: 'Tổng kết năm', recon: 'Đối soát HR', profile: 'Hồ sơ & Rank', keys: 'Phím tắt', sound: 'Âm thanh & rung' };
@@ -1008,12 +1008,15 @@ function parseTps(text) {
   return recs.map(({ m, parts }) => {
     const t = parts.join('\t').split('\t').map(x => x.trim()).filter(Boolean);
     if (!/^(OFFICE_HOURS|CLASS)$/i.test(t[0] || '')) return null;
+    const rest = t.slice(6);
+    const sal = rest.find(x => /^\d[\d.,\s]*(₫|đ|d)?$/i.test(x) && /\d{3}/.test(x));
     return {
       date: m[5] + '-' + pad(m[4]) + '-' + pad(m[3]),
       start: hmS(m[1], m[2]), end: '',
       kind: t[0].toUpperCase(), role: t[1] || '', lop: t[2] || '', bu: t[3] || '',
       students: Number(t[4]) || 0, cong: Number(String(t[5] || '').replace(',', '.')) || 0,
-      tps: (t.find(x => /^(checked|unchecked)$/i.test(x)) || '').toLowerCase(), salary: 0
+      tps: (t.find(x => /^(checked|unchecked)$/i.test(x)) || '').toLowerCase(),
+      salary: sal ? numOf(sal) : 0, salTxt: sal ? '' : (rest.find(x => /rate/i.test(x)) || '')
     };
   }).filter(Boolean);
 }
@@ -1024,36 +1027,67 @@ function compareTps(list) {
   const pool = rows.filter(r => r.date >= lo && r.date <= hi), used = new Set(), out = [];
   list.forEach(h => {
     const m = pool.find(r => !used.has(r.id) && r.date === h.date && r.start === h.start);
-    if (!m) return out.push({ s: 'hr', h, why: [h.role + ' · ' + h.lop + ' · TPS có, sổ chưa có'] });
+    if (!m) return out.push({ s: 'hr', h, bad: {}, alt: {}, why: ['TPS có, sổ chưa có ca này'] });
     used.add(m.id);
     h.end = m.end;
-    const why = [];
-    if (normS(m.type) !== normS(h.role)) why.push('Vai trò: TPS ' + h.role + ' ≠ ' + m.type);
-    if (h.bu && normS(m.bu) !== normS(h.bu)) why.push('Cơ sở: TPS ' + h.bu + ' ≠ ' + (m.bu || 'trống'));
-    if (normS(h.role) !== 'fixed' && normS(h.lop) !== normS(m.classCode)) why.push('Lớp: TPS ' + h.lop + ' ≠ ' + (m.classCode || 'trống'));
-    if (h.students !== (Number(m.students) || 0)) why.push('Students: TPS ' + h.students + ' ≠ ' + (Number(m.students) || 0));
+    const why = [], bad = {}, alt = {};
+    const flag = (k, msg, a) => { bad[k] = 1; alt[k] = a; why.push(msg); };
+    const stu = Number(m.cancel ? 0 : m.students) || 0;
     const c = Math.round(stOf(m.start, m.end) * 10) / 10;
-    if (h.cong && Math.abs(c - h.cong) > 0.05) why.push('Công: TPS ' + h.cong + ' ≠ ' + String(c).replace('.', ','));
+    if (normS(m.type) !== normS(h.role)) flag('role', 'Sai vai trò', m.type);
+    if (h.bu && normS(m.bu) !== normS(h.bu)) flag('bu', 'Sai cơ sở', m.bu || 'trống');
+    if (normS(h.role) !== 'fixed' && normS(h.lop) !== normS(m.classCode)) flag('lop', 'Sai mã lớp', m.classCode || 'trống');
+    if (h.students !== stu) flag('students', 'Sai số học viên', stu);
+    if (h.cong && Math.abs(c - h.cong) > 0.05) flag('cong', 'Sai công', String(c).replace('.', ','));
+    if (h.salary && h.salary !== m.salary) flag('salary', 'Sai lương', mny(m.salary));
     if (m.cancel) why.push('Sổ đang đánh dấu Cancel');
-    if (h.tps === 'unchecked') why.push('TPS chưa check ca này');
-    out.push({ s: why.length ? 'diff' : 'ok', h, m, why });
+    if (h.tps === 'unchecked') why.push('TPS chưa check');
+    out.push({ s: why.length ? 'diff' : 'ok', h, m, bad, alt, why });
   });
-  pool.filter(r => !used.has(r.id)).forEach(m => out.push({ s: 'mine', h: { date: m.date, start: m.start, end: m.end, bu: m.bu }, m, why: [m.cancel ? 'Ca cancel, TPS không có' : 'Sổ có, TPS chưa có'] }));
-  return out.sort((a, b) => a.h.date.localeCompare(b.h.date) || (a.h.start || '').localeCompare(b.h.start || ''));
+  pool.filter(r => !used.has(r.id)).forEach(m => out.push({
+    s: 'mine', m, bad: {}, alt: {}, why: [m.cancel ? 'Ca cancel, TPS không có' : 'Sổ có, TPS chưa có'],
+    h: { date: m.date, start: m.start, end: m.end, kind: kindOf(m), role: roleOf(m), lop: ohOf(m), bu: m.bu, students: m.cancel ? 0 : Number(m.students) || 0, cong: Math.round(stOf(m.start, m.end) * 10) / 10, tps: '', salary: m.salary, salTxt: '' }
+  }));
+  return out.sort((a, b) => b.h.date.localeCompare(a.h.date) || (b.h.start || '').localeCompare(a.h.start || ''));
 }
 
 const rcOkIds = () => rcResult.filter(x => x.s === 'ok' && x.m && findRow(x.m.id) && !findRow(x.m.id).check).map(x => x.m.id);
 
-function vRecon() {
-  const badge = { ok: ['s-ok', 'Khớp'], diff: ['s-diff', 'Chưa khớp'], hr: ['s-hr', 'Thiếu ở sổ'], mine: ['s-mine', 'Thừa ở sổ'] };
+const RC_BADGE = { ok: ['s-ok', 'Khớp'], diff: ['s-diff', 'Chưa khớp'], hr: ['s-hr', 'Thiếu ở sổ'], mine: ['s-mine', 'Thừa ở sổ'] };
+
+function rcRowHtml(x) {
+  const h = x.h, b = x.bad || {}, alt = x.alt || {};
+  const c = (k, v, cls = '') => (b[k] ? `<td class="${cls} x">${v}<small>sổ: ${esc(alt[k])}</small></td>` : `<td class="${cls}">${v}</td>`);
+  const cur = x.m && findRow(x.m.id);
+  const tpsCell = h.tps ? `<span class="st-pill ${h.tps === 'checked' ? 'ok' : 'no'}">${h.tps === 'checked' ? 'Checked' : 'Unchecked'}</span>` : '—';
+  const res = x.s ? `<span class="badge ${RC_BADGE[x.s][0]}">${RC_BADGE[x.s][1]}</span>${x.s === 'ok' && cur && cur.check ? ' <span class="tag" style="--th:150">Đã check</span>' : ''}${x.why.length ? `<div class="rc-why">${x.why.map(esc).join(' · ')}</div>` : ''}` : '';
+  return `<tr class="${x.s ? 'r-' + x.s : ''}"><td class="tm">${esc(h.start)} ${fmtFull(h.date)}</td><td>${esc(h.kind)}</td>${c('role', esc(h.role))}${c('lop', esc(h.lop))}${c('bu', esc(h.bu) || '—')}${c('students', h.students, 'c')}${c('cong', String(h.cong).replace('.', ','), 'c')}${c('salary', h.salary ? mny(h.salary) : esc(h.salTxt || '—'), 'sal')}<td class="c">${tpsCell}</td>${x.s ? `<td class="rc-res">${res}</td>` : ''}</tr>`;
+}
+
+function legacyHtml() {
   const cnt = k => rcResult.filter(x => x.s === k).length;
-  const mineSum = rcResult.filter(x => x.m && x.s !== 'mine').reduce((s, x) => s + x.m.salary, 0);
-  const hrSum = rcResult.reduce((s, x) => s + (x.h.salary || 0), 0);
-  const items = rcResult.map(x => `<div class="rc-item"><div class="top"><span>${fmtDate(x.h.date)}</span><span>${esc(x.h.start)}${x.h.end ? ' – ' + esc(x.h.end) : ''}</span><span class="badge ${badge[x.s][0]}">${badge[x.s][1]}</span></div><div class="why">${[x.h.bu, ...x.why].filter(Boolean).map(esc).join(' · ')}</div></div>`).join('');
-  return '<div class="tps"><div class="rc-grid' + (rcResult.length ? ' two' : '') + '">'
+  const items = rcResult.map(x => `<div class="rc-item"><div class="top"><span>${fmtDate(x.h.date)}</span><span>${esc(x.h.start)}${x.h.end ? ' – ' + esc(x.h.end) : ''}</span><span class="badge ${RC_BADGE[x.s][0]}">${RC_BADGE[x.s][1]}</span></div><div class="why">${[x.h.bu, ...x.why].filter(Boolean).map(esc).join(' · ')}</div></div>`).join('');
+  return `<div class="card"><div class="rc-sum"><b class="s-ok">Khớp ${cnt('ok')}</b><b class="s-diff">Chưa khớp ${cnt('diff')}</b><b class="s-hr">Thiếu ${cnt('hr')}</b><b class="s-mine">Thừa ${cnt('mine')}</b></div>${items}</div>`;
+}
+
+function fillRc() {
+  const el = $('rcOut');
+  if (!el) return;
+  if (!rcTps.length) { el.innerHTML = rcResult.length ? legacyHtml() : ''; return; }
+  const cmp = rcResult.length > 0;
+  const cnt = k => rcResult.filter(x => x.s === k).length;
+  const list = cmp ? rcResult.filter(x => !rcFilter || x.s === rcFilter) : rcTps.map(h => ({ s: '', h, bad: {}, alt: {}, why: [] }));
+  const chips = cmp ? '<div class="chips">' + [['', 'Tất cả', rcResult.length], ['ok', 'Khớp', cnt('ok')], ['diff', 'Chưa khớp', cnt('diff')], ['hr', 'Thiếu ở sổ', cnt('hr')], ['mine', 'Thừa ở sổ', cnt('mine')]]
+    .map(([v, l, n]) => `<button type="button" class="chip${rcFilter === v ? ' on' : ''}" data-act="rcF" data-v="${v}">${l} · ${n}</button>`).join('') + '</div>' : '';
+  el.innerHTML = `<section class="tps-card"><div class="tps-head"><div><h2>${cmp ? 'Kết quả đối soát' : 'Dữ liệu đã dán từ TPS'}</h2><p>${rcTps.length} dòng${cmp ? ' · ô đỏ là ô không khớp, "sổ" là giá trị đang có trong sổ' : ''}</p></div></div>${chips}`
+    + `<div class="tps-scroll"><table class="tps-tbl rc-tbl"><thead><tr><th>Thời gian</th><th>Loại</th><th>Vai trò</th><th>Lớp/OH</th><th>Cơ sở</th><th class="c">Students</th><th class="c">Công</th><th>Lương</th><th class="c">TPS</th>${cmp ? '<th>Kết quả</th>' : ''}</tr></thead><tbody>${list.map(rcRowHtml).join('') || `<tr><td colspan="10" class="c">Không có dòng nào</td></tr>`}</tbody></table></div></section>`;
+}
+
+function vRecon() {
+  return '<div class="tps"><div class="rc-grid">'
     + `<div class="card"><label class="f"><span>Bảng công</span><textarea id="rcText" class="rc-text">${esc(hrText)}</textarea></label>`
     + `<div class="rc-actions"><button type="button" class="btn primary" data-act="rcRun">So sánh &amp; check</button>${rcOkIds().length ? `<button type="button" class="btn" data-act="rcCheck">Check ${rcOkIds().length} ca khớp</button>` : ''}</div></div>`
-    + (rcResult.length ? `<div class="card"><div class="rc-sum"><b class="s-ok">Khớp ${cnt('ok')}</b><b class="s-diff">Chưa khớp ${cnt('diff')}</b><b class="s-hr">Thiếu ${cnt('hr')}</b><b class="s-mine">Thừa ${cnt('mine')}</b>${hrSum ? `<b>HR ${mny(hrSum)} · Sổ ${mny(mineSum)}</b>` : ''}</div>${items}</div>` : '') + '</div></div>';
+    + '</div><div id="rcOut"></div></div>';
 }
 
 function renderChrome() {
@@ -1078,6 +1112,7 @@ function renderView() {
   const ae = document.activeElement;
   if (ae && v.contains(ae) && ['INPUT', 'TEXTAREA', 'SELECT'].includes(ae.tagName)) {
     if (ae.id === 'q') fillList();
+    if (ae.id === 'rcText') fillRc();
     return;
   }
   const y = window.scrollY;
@@ -1089,6 +1124,7 @@ function renderView() {
     fillNext();
     if ($('hList')) $('hList').scrollTop = lt;
   }
+  if (cur === 'recon') fillRc();
   window.scrollTo(0, y);
 }
 
@@ -1577,10 +1613,11 @@ const ACT = {
   rcRun: () => {
     hrText = $('rcText').value;
     try {
-      const tps = /OFFICE_HOURS|CLASS/.test(hrText) ? parseTps(hrText) : null;
-      rcResult = tps ? compareTps(tps) : compareHr(parseHr(hrText, rcYm.slice(0, 4)));
+      rcTps = /OFFICE_HOURS|CLASS/.test(hrText) ? parseTps(hrText) : [];
+      rcFilter = '';
+      rcResult = rcTps.length ? compareTps(rcTps) : compareHr(parseHr(hrText, rcYm.slice(0, 4)));
       if (!rcResult.length) toast('Không đọc được dòng dữ liệu nào');
-      else if (tps) {
+      else if (rcTps.length) {
         const ids = rcOkIds();
         if (ids.length) setChecked(ids, true);
         const n = k => rcResult.filter(x => x.s === k).length;
@@ -1619,6 +1656,7 @@ const ACT = {
     const ids = rcOkIds();
     if (ids.length) { setChecked(ids, true); toast('Đã check ' + ids.length + ' ca khớp'); }
   },
+  rcF: b => { rcFilter = b.dataset.v; fillRc(); },
   sal: toggleSal
 };
 
@@ -1740,7 +1778,7 @@ window.addEventListener('scroll', () => clearTimeout(lpT), { passive: true });
 document.addEventListener('input', e => {
   const t = e.target;
   if (t.id === 'q') { flt.q = t.value; fillList(); }
-  else if (t.id === 'rcText') hrText = t.value;
+  else if (t.id === 'rcText') { hrText = t.value; rcTps = /OFFICE_HOURS|CLASS/.test(hrText) ? parseTps(hrText) : []; rcResult = []; rcFilter = ''; fillRc(); }
   else if (t.dataset && t.dataset.k) syncCfgBtn();
 });
 
