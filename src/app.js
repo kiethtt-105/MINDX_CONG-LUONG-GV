@@ -626,18 +626,19 @@ const SUB = { year: 'me', recon: 'me', profile: 'me', keys: 'me', sound: 'me' };
     if (n.flt && typeof n.flt === 'object') {
       ['q', 'type', 'st', 'bu'].forEach(k => { if (typeof n.flt[k] === 'string') flt[k] = n.flt[k]; });
       ['nolink', 'diff', 'all'].forEach(k => { flt[k] = n.flt[k] === true; });
+      if (!['', 'da', 'chua'].includes(flt.st)) flt.st = '';
     }
   } catch {}
 })();
-const stKey = r => (r.cancel ? 'huy' : r.check ? 'da' : 'chua');
+const stKey = r => (r.check ? 'da' : 'chua');
 const monthRows = () => rows.filter(r => r.date.startsWith(month));
 const baseRows = () => monthRows().filter(r => r.date <= today());
 const sumSal = l => l.reduce((s, r) => s + (r.salary || 0), 0);
 const sumSt = l => l.reduce((s, r) => s + stOf(r.start, r.end), 0);
 
-function basicOk(r) {
+function basicOk(r, skipSt) {
   if (flt.type && r.type !== flt.type) return false;
-  if (flt.st && stKey(r) !== flt.st) return false;
+  if (!skipSt && flt.st && stKey(r) !== flt.st) return false;
   if (flt.bu && r.bu !== flt.bu) return false;
   if (flt.nolink && (r.link || r.cancel)) return false;
   if (flt.diff) { const e = calcSalary(r); if (!(e && e !== r.salary)) return false; }
@@ -736,12 +737,54 @@ function fillNext() {
     + `<div class="nx-r"><span class="nx-left">${live ? 'Đang trực' : leftTxt(when(nxt))}</span><b>${mny(nxt.salary)}</b>${url ? `<a class="btn primary" href="${esc(url)}" target="_blank" rel="noopener">Mở LMS</a>` : ''}</div>`;
 }
 
+const kindOf = r => (['TA', 'LEC'].includes(String(r.type).toUpperCase()) ? 'CLASS' : 'OFFICE_HOURS');
+const roleOf = r => ({ FIXED: 'Fixed', MAKEUP: 'Makeup' }[String(r.type).toUpperCase()] || r.type);
+const ohOf = r => r.classCode || (String(r.type).toUpperCase() === 'FIXED' ? 'Trực trải nghiệm' : '—');
+const congOf = r => String(Math.round(stOf(r.start, r.end) * 10) / 10).replace('.', ',');
+const byTps = (a, b) => b.date.localeCompare(a.date) || (b.start || '').localeCompare(a.start || '');
+
+function tRow(r) {
+  const url = safeUrl(r.link);
+  const exp = calcSalary(r);
+  const warn = exp && exp !== r.salary ? `<span class="warn" title="Lương đã lưu khác đơn giá theo rank">!</span>` : '';
+  return `<tr class="rw${r.cancel ? ' is-cancel' : ''}${sel.has(r.id) ? ' picked' : ''}" data-id="${esc(r.id)}">`
+    + `<td class="c ic-c">${selMode ? `<span class="pick-box">${ico('check')}</span>` : `<span class="eye-i">${ico('eye')}</span>`}</td>`
+    + `<td class="tm">${esc(r.start) || '—'} ${fmtFull(r.date)}</td>`
+    + `<td>${kindOf(r)}</td><td>${esc(roleOf(r))}</td>`
+    + `<td>${esc(ohOf(r))}${url ? ` <a href="${esc(url)}" target="_blank" rel="noopener">LMS ↗</a>` : ''}</td>`
+    + `<td>${esc(r.bu) || '—'}</td><td class="c">${r.cancel ? 0 : Number(r.students) || 0}</td><td class="c">${congOf(r)}</td>`
+    + `<td class="sal">${mny(r.salary)}${warn}</td>`
+    + `<td class="c"><button type="button" class="st-pill ${r.check ? 'ok' : 'no'}" data-act="chk" aria-pressed="${r.check ? 'true' : 'false'}">${r.check ? 'Checked' : 'Unchecked'}</button>${r.cancel ? ' <span class="tag cancel">Cancel</span>' : ''}</td></tr>`;
+}
+
+function tableHtml(list) {
+  const LIM = 300;
+  return '<table class="tps-tbl"><thead><tr><th class="ic-c"></th><th>Thời gian</th><th>Loại</th><th>Vai trò</th><th>Lớp/OH</th><th>Cơ sở</th><th class="c">Students</th><th class="c">Công</th><th>Lương</th><th class="c">Trạng thái</th></tr></thead><tbody>'
+    + list.slice(0, LIM).map(tRow).join('') + '</tbody></table>'
+    + (list.length > LIM ? `<p class="hint more">Hiển thị ${LIM}/${list.length} ca mới nhất · thu hẹp bộ lọc để xem thêm.</p>` : '');
+}
+
+function statsHtml(list) {
+  const ck = list.filter(r => r.check), n = list.length;
+  const cls = new Set(list.map(r => r.classCode).filter(Boolean)).size;
+  const oh = list.filter(r => kindOf(r) === 'OFFICE_HOURS').length;
+  const rt = ranks.filter(k => k.rank === rankAt(today()) && k.type !== 'FIXED' && !k.flat && k.rate);
+  const rateTxt = rt.length ? rt.map(k => esc(k.type) + ' ' + mny(k.rate)).join(' · ') : 'Chưa có rate';
+  return `<div class="stat-grid"><div class="stat"><span>Tổng số</span><b>${n}</b></div>`
+    + `<div class="stat ok"><span>Checked</span><b>${ck.length}</b></div>`
+    + `<div class="stat"><span>Unchecked</span><b>${n - ck.length}</b></div>`
+    + `<div class="stat dim"><span>Giờ đã check</span><b class="pri">${sumSt(ck).toFixed(1)}</b></div>`
+    + `<div class="stat sal"><span>Lương dự tính</span><button type="button" class="eye-b" data-act="sal" aria-label="${showSal ? 'Ẩn lương' : 'Xem lương'}">${ico(showSal ? 'eye' : 'eyeOff')}</button><b class="pri">${mny(sumSal(list))}</b></div></div>`
+    + `<div class="stat-sub"><div>Rate theo giờ: <b>${rateTxt}</b></div><div>Lớp học: <b>${cls}</b></div><div>Office hours (Makeup/Trial/Fixed): <b>${oh}</b></div><div>Tỷ lệ check: <b>${n ? (ck.length / n * 100).toFixed(1) : '0.0'}%</b></div></div>`;
+}
+
 function fillList() {
   const el = $('hList');
   if (!el) return;
-  const LIM = 300;
-  const list = (flt.all ? rows : monthRows()).filter(basicOk).sort(byDateDesc);
-  el.innerHTML = list.length ? dayGroups(list.slice(0, LIM)) + (list.length > LIM ? `<p class="hint more">Hiển thị ${LIM}/${list.length} ca mới nhất · thu hẹp bộ lọc để xem thêm.</p>` : '') : emptyHtml();
+  const scope = (flt.all ? rows : monthRows()).filter(r => basicOk(r, true));
+  const list = scope.filter(r => !flt.st || stKey(r) === flt.st).sort(byTps);
+  $('hStats').innerHTML = statsHtml(scope);
+  el.innerHTML = list.length ? tableHtml(list) : emptyHtml();
 }
 
 function typeCard(list) {
@@ -780,27 +823,17 @@ function vSound() {
 }
 
 function vHome() {
-  const list = baseRows();
-  const nChk = list.filter(r => r.check).length;
-  const fut = monthRows().length - list.length;
-  const stChips = [['', 'Tất cả'], ['chua', 'Chưa check'], ['da', 'Đã check'], ['huy', 'Cancel']]
-    .map(([v, l]) => `<button type="button" class="chip${flt.st === v ? ' on' : ''}" data-act="fst" data-v="${v}">${l}</button>`).join('');
-  const tpChips = TYPES.map(t => `<button type="button" class="chip${flt.type === t ? ' on' : ''}" data-act="ftype" data-v="${esc(t)}">${esc(t)}</button>`).join('');
-  const cs = sumSal(list);
-  const prevKey = stepMonth(month, -1);
-  const cut = month === today().slice(0, 7) ? today().slice(8) : '99';
-  const ps = sumSal(rows.filter(r => r.date.startsWith(prevKey) && r.date.slice(8) <= cut && r.date <= today()));
-  const delta = showSal && ps > 0 && list.length ? Math.round((cs - ps) / ps * 100) : null;
-  const kpi = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
-  return '<div class="col-a">' + periodBar(monthLabel(month))
-    + `<section class="hero"><span class="lb">Lương ${monthLabel(month).toLowerCase()}</span><b class="amt">${mny(cs)}</b>${delta !== null ? `<span class="delta ${delta >= 0 ? 'up' : 'dn'}">${delta >= 0 ? '▲' : '▼'} ${Math.abs(delta)}% so với cùng kỳ tháng trước</span>` : ''}
-      <div class="bar"><i style="width:${list.length ? (nChk / list.length * 100).toFixed(1) : 0}%"></i></div></section>`
+  const seg = [['', 'All'], ['da', 'Checked'], ['chua', 'Unchecked']]
+    .map(([v, l]) => `<button type="button" class="${flt.st === v ? 'on' : ''}" data-act="fst" data-v="${v}">${l}</button>`).join('');
+  const typeOpts = '<option value="">Tất cả dữ liệu</option>' + TYPES.map(t => `<option value="${esc(t)}"${flt.type === t ? ' selected' : ''}>${esc(t)}</option>`).join('');
+  return '<div class="tps">' + periodBar(monthLabel(month))
     + '<section class="next" id="nx" hidden></section>'
-    + `<div class="kpis">${kpi(list.length, 'Ca')}${kpi(fmtSt(sumSt(list)), 'Giờ')}${kpi(nChk + '/' + list.length, 'Đã check')}${kpi(fut, 'Sắp tới')}</div>`
-    + typeCard(list) + '</div><div class="col-b">'
-    + `<div class="filters">${stChips}${tpChips ? '<i class="chip sep"></i>' + tpChips : ''}</div>`
+    + `<section class="tps-card"><div class="tps-head"><div><h2>Công đã check của bạn</h2><p>Tự check thủ công từng ca · đối chiếu với TPS</p></div>`
+    + `<div class="tps-ctl"><div class="seg">${seg}</div><select id="typeSel" aria-label="Loại dữ liệu">${typeOpts}</select></div></div>`
+    + '<div id="hStats"></div>'
     + `<div class="tools"><label class="search">${ico('search')}<input type="search" id="q" placeholder="Tìm ca" value="${esc(flt.q)}" autocomplete="off" /></label><button type="button" class="btn sm${fltCount() ? ' primary' : ''}" data-act="openFlt">${ico('filter')}Lọc${fltCount() ? ' · ' + fltCount() : ''}</button><button type="button" class="btn sm${selMode ? ' primary' : ''}" data-act="selMode">Chọn</button></div>`
-    + '<div class="list" id="hList"></div></div>';
+    + '<div class="tps-scroll" id="hList"></div></section>'
+    + typeCard(monthRows()) + '</div>';
 }
 
 function vCal() {
@@ -968,7 +1001,7 @@ function vRecon() {
   const items = rcResult.map(x => `<div class="rc-item"><div class="top"><span>${fmtDate(x.h.date)}</span><span>${esc(x.h.start)} – ${esc(x.h.end)}</span><span class="badge ${badge[x.s][0]}">${badge[x.s][1]}</span></div><div class="why">${[x.h.bu, ...x.why].filter(Boolean).map(esc).join(' · ')}</div></div>`).join('');
   return periodBar(monthLabel(rcYm))
     + `<div class="card"><label class="f"><span>Bảng công HR</span><textarea id="rcText" class="rc-text">${esc(hrText)}</textarea></label>`
-    + `<div class="rc-actions"><button type="button" class="btn primary" data-act="rcRun">So sánh</button>${cnt('ok') ? `<button type="button" class="btn" data-act="rcCheck">Check ${cnt('ok')} ca khớp</button>` : ''}</div></div>`
+    + `<div class="rc-actions"><button type="button" class="btn primary" data-act="rcRun">So sánh</button></div></div>`
     + (rcResult.length ? `<div class="card"><div class="rc-sum"><b class="s-ok">Khớp ${cnt('ok')}</b><b class="s-diff">Lệch ${cnt('diff')}</b><b class="s-hr">Thiếu ${cnt('hr')}</b><b class="s-mine">Thừa ${cnt('mine')}</b>${hrSum ? `<b>HR ${mny(hrSum)} · Sổ ${mny(mineSum)}</b>` : ''}</div>${items}</div>` : '');
 }
 
@@ -992,6 +1025,8 @@ function renderChrome() {
     v.classList.remove('fade');
     void v.offsetWidth;
     v.classList.add('fade');
+    clearTimeout(renderChrome.ft);
+    renderChrome.ft = setTimeout(() => v.classList.remove('fade'), 520);
   }
 }
 
@@ -1003,10 +1038,15 @@ function renderView() {
     return;
   }
   const y = window.scrollY;
+  const lt = $('hList') ? $('hList').scrollTop : 0;
   if (booting && !rows.length && ['home', 'cal', 'up', 'year'].includes(cur)) { v.innerHTML = skeleton(); return; }
   v.innerHTML = ({ home: vHome, cal: vCal, up: vUp, me: vMe, year: vYear, recon: vRecon, profile: vProfile, keys: vKeys, sound: vSound })[cur]();
+  if (cur === 'home') {
+    fillList();
+    fillNext();
+    if ($('hList')) $('hList').scrollTop = lt;
+  }
   window.scrollTo(0, y);
-  if (cur === 'home') { fillList(); fillNext(); }
 }
 
 function renderAll() {
@@ -1463,7 +1503,7 @@ const ACT = {
   },
   pickMonth: () => openMonthPick(monthKey(), setMonthKey),
   chk: b => {
-    const it = b.closest('.it');
+    const it = b.closest('.it, .rw');
     const r = it && findRow(it.dataset.id);
     if (r) setChecked([r.id], !r.check);
   },
@@ -1525,10 +1565,7 @@ const ACT = {
     }
   },
   resetKeys: () => document.querySelectorAll('#view [data-kid]').forEach(i => { i.value = DEFAULT_KEYS.find(x => x[0] === i.dataset.kid)[2]; }),
-  rcCheck: () => {
-    setChecked(rcResult.filter(x => x.s === 'ok').map(x => x.m.id), true);
-    toast('Đã check các ca khớp');
-  }
+  sal: toggleSal
 };
 
 const inList = () => ['home', 'cal', 'up'].includes(cur);
@@ -1550,7 +1587,7 @@ const KEY_ACT = {
   },
   all: () => {
     if (!inList()) return;
-    const ids = [...document.querySelectorAll('#view .it')].map(x => x.dataset.id);
+    const ids = [...document.querySelectorAll('#view .it, #view .rw')].map(x => x.dataset.id);
     if (!ids.length) return;
     const full = ids.every(id => sel.has(id));
     ids.forEach(id => (full ? sel.delete(id) : sel.add(id)));
@@ -1597,6 +1634,7 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', e => {
   const t = e.target;
+  if (t.id === 'typeSel') { flt.type = t.value; t.blur(); renderAll(); return; }
   if (!t.dataset) return;
   if (t.dataset.fx === 'on' || t.dataset.fx === 'haptic') {
     Sfx.get()[t.dataset.fx] = t.checked;
@@ -1620,7 +1658,7 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]');
   if (b && ACT[b.dataset.act]) { ACT[b.dataset.act](b, e); return; }
   if (e.target.closest('a')) return;
-  const it = e.target.closest('#view .it');
+  const it = e.target.closest('#view .it, #view .rw');
   if (it) {
     if (selMode) toggleSel(it.dataset.id);
     else openForm(it.dataset.id);
@@ -1629,7 +1667,7 @@ document.addEventListener('click', e => {
 
 const view = $('view');
 view.addEventListener('pointerdown', e => {
-  const it = e.target.closest('.it');
+  const it = e.target.closest('.it, .rw');
   if (!it || selMode || e.target.closest('button,a')) return;
   clearTimeout(lpT);
   lpFired = false;
