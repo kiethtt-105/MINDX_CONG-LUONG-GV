@@ -68,6 +68,12 @@
         <button type="button" class="sec m-only" data-nav="profile"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg><span>Hồ sơ</span></button>
                 <button type="button" class="more-btn" id="navMore" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/></svg><span>Khác</span></button>
       </div>
+      <div class="top-actions">
+          <button type="button" class="sync" id="sync" data-s="ok" title="Đã đồng bộ" aria-live="polite"><span class="sync-txt" id="syncTxt">Đã đồng bộ</span></button>
+                    <button class="btn-icon" id="btnKeys" type="button" title="Phím tắt" aria-label="Phím tắt"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="3"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg></button>
+          <button class="btn-icon" id="refresh" title="Làm mới" aria-label="Làm mới"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button>
+          <button class="btn primary" id="add" title="Thêm ca (N)">+ Thêm ca</button>
+        </div>
       <div class="nav-user">
         <button type="button" class="user-chip" id="btnProfile" aria-label="Mở hồ sơ" title="Hồ sơ">
           <span class="avatar" id="uAv">GV</span>
@@ -81,12 +87,6 @@
     <div class="shell">
       <header class="top">
         <div class="top-title"><h1 id="pageTitle">Bảng công</h1><p id="pageSub"></p></div>
-        <div class="top-actions">
-          <button type="button" class="sync" id="sync" data-s="ok" title="Đã đồng bộ" aria-live="polite"><span class="sync-txt" id="syncTxt">Đã đồng bộ</span></button>
-                    <button class="btn-icon" id="btnKeys" type="button" title="Phím tắt" aria-label="Phím tắt"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="3"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg></button>
-          <button class="btn-icon" id="refresh" title="Làm mới" aria-label="Làm mới"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button>
-          <button class="btn primary" id="add" title="Thêm ca (N)">+ Thêm ca</button>
-        </div>
       </header>
 
       <main class="main" id="main">
