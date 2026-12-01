@@ -131,7 +131,6 @@ input[type=number]::-webkit-inner-spin-button{display:none}
 .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 .field.full,.form-grid label.full{grid-column:1/-1}
 
-
 .boot{position:fixed;inset:0;z-index:100000;display:grid;place-items:center;padding:20px;background:var(--bg);transition:opacity .3s var(--ease)}
 .boot.out{opacity:0;pointer-events:none}
 .boot-card{width:100%;max-width:320px;text-align:center;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:30px 26px 26px;box-shadow:var(--pop-sh);animation:rise .4s var(--ease)}
@@ -160,7 +159,6 @@ input[type=number]::-webkit-inner-spin-button{display:none}
 .login-logo{width:56px;margin-bottom:10px}
 .login-form{text-align:left;display:grid;gap:10px}
 .login-error{color:var(--bad);font-size:13px}
-
 
 .salv{display:inline-block;transition:filter .2s}
 .no-sal td.sal,.no-sal .rcard-sal,.no-sal .salv{filter:blur(6px);user-select:none}
@@ -254,7 +252,6 @@ table.data{width:100%;border-collapse:collapse}
 .cal-wk{display:grid;align-content:center;justify-items:center;border-bottom:1px solid var(--row-line);background:var(--th-bg);font-size:13px;line-height:1.25}
 .cal-wk small{color:var(--mut);font-size:12px}
 
-
 .selbar{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:60;display:flex;align-items:center;gap:8px;background:var(--toast-bg);color:var(--toast-fg);padding:8px 10px 8px 18px;border-radius:99px;box-shadow:var(--pop-sh);animation:rise .2s var(--ease);max-width:96vw;flex-wrap:wrap;justify-content:center}
 .selbar .btn-sm{background:rgba(255,255,255,.14);border-color:transparent;color:inherit}
 .selbar .btn-sm.danger{background:var(--bad);color:#fff}
@@ -322,7 +319,6 @@ kbd{font:600 12px/1 ui-monospace,monospace;min-width:26px;text-align:center;padd
 #toast.on{opacity:1;transform:translate(-50%,0)}
 #toast.act{pointer-events:auto}
 .toast-act{color:var(--toast-act);font-weight:700;padding:2px 8px;border-radius:8px;text-decoration:underline}
-
 
 .btn,.btn-sm,.btn-icon,.chip,.seg button{border-radius:8px}
 .btn{font-size:15px;min-height:42px;padding:9px 16px}
@@ -767,8 +763,8 @@ dialog[open]::backdrop{animation:fade .2s ease}
 .shell{padding:0 36px 72px}
 .top,.main{max-width:1640px}
 @media(min-width:901px){
-  #tWrap{max-height:none;overflow:clip}          
-  #tWrap thead th{top:0;background:var(--card)}  
+  #tWrap{max-height:none;overflow:clip}
+  #tWrap thead th{top:0;background:var(--card)}
 }
 @media(min-width:1500px){
   .shell{padding-inline:44px}
@@ -781,7 +777,6 @@ dialog[open]::backdrop{animation:fade .2s ease}
 .fl-g{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .fl-g>b{min-width:84px;font-size:13px;font-weight:500;color:var(--mut)}
 .fl-g .pill{flex-direction:row;padding:4px 12px;font-size:13px}
-
 
 .nav-list>button .nav-k{background:transparent;border-color:transparent;font:500 11.5px/1 'Be Vietnam Pro',system-ui,sans-serif;min-width:0;padding:4px 6px;opacity:.5}
 .nav-list>button:hover .nav-k{opacity:1;border-color:var(--line);color:var(--ink)}
@@ -854,7 +849,6 @@ dialog[open]::backdrop{animation:fade .2s ease}
 .avt-box{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
 .avt-act{display:flex;gap:8px;flex-wrap:wrap}
 
-
 :root{--serif:'Playfair Display',Georgia,'Times New Roman',serif;--rail:76px;--ink-d:#1c1917;--sun:#fff8f6}
 body[data-page=cal] .bar,body[data-page=cal] .stats,body[data-page=cal] .next,body[data-page=cal] #hubHead:empty{display:none!important}
 .hub-head{display:none}
@@ -918,7 +912,6 @@ body:not([data-page=cal]) .hub-side{display:none}
 .up-r{align-items:center}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]) .hub .cal-chip,:root:not([data-theme=light]) .dt .tag[style]{background:hsl(var(--th) 40% 20%);color:hsl(var(--th) 70% 85%)}}
 :root[data-theme=dark] .hub .cal-chip,:root[data-theme=dark] .dt .tag[style]{background:hsl(var(--th) 40% 20%);color:hsl(var(--th) 70% 85%)}
-
 
 @keyframes chipIn{from{opacity:0;transform:translateY(6px) scale(.96)}to{opacity:1;transform:none}}
 @keyframes dtIn{from{opacity:0;transform:translateX(10px)}to{opacity:1;transform:none}}
@@ -1172,13 +1165,6 @@ input.ro:focus{box-shadow:none;border-color:var(--line)}
 }
 #loginScreen:not([hidden])~#fab,#boot:not([hidden])~#fab{display:none!important}
 
-/* =====================================================================
-   NEON TOP-TAB LAYOUT  (thanh tab trên cùng · dùng chung điện thoại + máy tính)
-   - Mọi cỡ màn hình: #bnav là thanh tab cố định ở trên, cuộn ngang được
-   - Máy tính  (>900px)          : logo + tab có chữ + avatar/đăng xuất
-   - Điện thoại dọc (<=900px)    : tab cuộn ngang, nút "+" nổi ở góc phải dưới
-   - Điện thoại ngang (thấp)     : thanh mỏng hơn, "+ Thêm ca" nằm ở tiêu đề
-   ===================================================================== */
 :root{
   --nav-h:64px;
   --nav-total:calc(var(--nav-h) + env(safe-area-inset-top,0px));
@@ -1195,14 +1181,13 @@ input.ro:focus{box-shadow:none;border-color:var(--line)}
   -webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);
   border:0;border-bottom:1px solid color-mix(in srgb,var(--neon-a) 40%,var(--line));
   box-shadow:0 12px 36px -14px color-mix(in srgb,var(--neon-a) 60%,transparent)}
-/* đường neon chạy dọc đáy thanh */
+
 #bnav::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;pointer-events:none;
   background:linear-gradient(90deg,var(--neon-a),var(--neon-b),var(--neon-a));background-size:200% 100%;
   box-shadow:0 0 10px var(--neon-a),0 0 26px color-mix(in srgb,var(--neon-b) 65%,transparent);
   animation:neonFlow 8s linear infinite}
 @keyframes neonFlow{to{background-position:-200% 0}}
 
-/* logo */
 #bnav .nav-brand{display:flex;align-items:center;gap:10px;flex:none;width:auto;margin:0;padding:0;border:0}
 #bnav .nav-brand>div{display:none}
 #bnav .nav-brand .logo-img{width:34px;height:34px;filter:drop-shadow(0 0 8px var(--neon-a))}
@@ -1210,7 +1195,6 @@ input.ro:focus{box-shadow:none;border-color:var(--line)}
 @media(min-width:1280px){#bnav .nav-brand>div{display:block}}
 @media(max-width:900px){#bnav .nav-brand .logo-img{width:30px;height:30px}}
 
-/* danh sách tab */
 #bnav .nav-list{flex:1 1 auto;min-width:0;align-self:stretch;width:auto;
   display:flex;flex-direction:row;align-items:stretch;gap:2px;padding:0 14px;margin:0;
   overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:none;
@@ -1239,12 +1223,12 @@ input.ro:focus{box-shadow:none;border-color:var(--line)}
 }
 #bnav .nav-list>button:active{transform:none;background:color-mix(in srgb,var(--neon-a) 16%,transparent)}
 #bnav .nav-list>button:focus-visible{outline:0;box-shadow:inset 0 0 0 2px var(--pri)}
-/* huy hiệu số "Dự kiến" */
+
 #bnav .nav-list>button .nav-n{position:static;display:inline-grid;place-items:center;margin:0 0 0 2px;
   min-width:19px;height:19px;padding:0 5px;border-radius:99px;font:700 11px/19px 'Be Vietnam Pro',sans-serif;
   background:var(--grad);color:#fff;box-shadow:0 0 10px color-mix(in srgb,var(--neon-a) 70%,transparent)}
 #bnav .nav-k{display:none!important}
-/* hiện đủ tab, bỏ menu "Khác" */
+
 #bnav .nav-list>button.sec{display:flex}
 #bnav .nav-list>button.more-btn,#bnav .nav-list>button.m-only{display:none}
 #moreMenu{display:none!important}
@@ -1256,7 +1240,6 @@ input.ro:focus{box-shadow:none;border-color:var(--line)}
   #bnav .nav-list>button svg{width:18px;height:18px}
 }
 
-/* avatar + đăng xuất */
 #bnav .nav-user{display:flex;flex-direction:row;align-items:center;gap:6px;flex:none;width:auto;margin:0;padding:0;
   border:0;border-radius:0;background:none}
 #bnav .nav-user .user-chip{flex:none;padding:0;border-radius:99px;gap:10px;background:transparent}
@@ -1267,7 +1250,6 @@ input.ro:focus{box-shadow:none;border-color:var(--line)}
 #bnav .nav-user .btn-icon{width:38px;height:38px;min-height:0}
 @media(max-width:900px){#bnav .nav-user .avatar{width:32px;height:32px;font-size:13px}#bnav .nav-user .btn-icon{width:34px;height:34px}}
 
-/* khung nội dung nằm dưới thanh tab */
 .shell{margin-left:0;
   padding-top:calc(var(--nav-total) + 4px);
   padding-left:calc(var(--padx) + var(--sl));padding-right:calc(var(--padx) + var(--sr));
@@ -1281,7 +1263,6 @@ input.ro:focus{box-shadow:none;border-color:var(--line)}
 @media(max-width:700px){.bar{top:var(--nav-total)}}
 .top h1{filter:drop-shadow(0 0 16px color-mix(in srgb,var(--neon-a) 50%,transparent))}
 
-/* ===== Neon cho thẻ / bảng / nút ===== */
 .stat,.table-wrap,.card,.next,.rcard,.ychart,.up-m{
   border-color:color-mix(in srgb,var(--neon-a) 22%,var(--line));
   box-shadow:0 0 0 1px color-mix(in srgb,var(--neon-a) 6%,transparent),0 0 22px -10px color-mix(in srgb,var(--neon-a) 55%,transparent)}
@@ -1293,7 +1274,6 @@ input.ro:focus{box-shadow:none;border-color:var(--line)}
 #fab{background:var(--grad);color:#fff}
 .view-toggle button.on,.seg button.on{box-shadow:0 0 14px color-mix(in srgb,var(--neon-a) 60%,transparent)}
 
-/* ===== Nút thêm ca: máy tính + điện thoại ngang = nút trên tiêu đề; điện thoại dọc = nút nổi ===== */
 #add{display:inline-flex}
 #fab{display:none}
 @media(max-width:900px) and (orientation:portrait){
@@ -1310,7 +1290,6 @@ input.ro:focus{box-shadow:none;border-color:var(--line)}
   .selbar{left:calc(12px + var(--sl));right:calc(12px + var(--sr))}
 }
 
-/* ===== Điện thoại quay ngang (màn thấp) ===== */
 @media(orientation:landscape) and (max-height:520px){
   :root{--nav-h:48px}
   #bnav .nav-list>button{padding:0 12px}
@@ -1332,12 +1311,6 @@ input.ro:focus{box-shadow:none;border-color:var(--line)}
 @media(prefers-reduced-motion:reduce){#bnav::after{animation:none}}
 @media print{#bnav{display:none!important}.shell{padding-top:0!important}}
 
-
-/* =====================================================================
-   PHỐI MÀU MỚI · "Neon Ink"
-   nền xanh-đen tím · neon A = hồng đỏ thương hiệu · neon B = tím · neon C(cy) = cyan (trạng thái đồng bộ)
-   Muốn đổi màu chỉ cần sửa các biến trong khối này.
-   ===================================================================== */
 :root[data-theme=dark]{
   --bg:#08070f;--card:#110f1e;--seg:#1a1731;--line:#2b2648;--th-bg:#0d0b19;--row-line:#1e1a35;--tint:#251a3d;
   --ink:#f5f2ff;--mut:#a9a3ca;--ph:#7a7499;--dash:#3b3560;--slider:#3b3560;
@@ -1361,15 +1334,6 @@ dialog::backdrop{background:rgba(5,3,16,.62)}
 #bnav .nav-list>button.on{background:linear-gradient(180deg,transparent 30%,color-mix(in srgb,var(--neon-b) 22%,transparent))}
 #bnav .nav-list>button.on svg{color:var(--pri2)}
 
-/* =====================================================================
-   THANH ĐỒNG BỘ DỮ LIỆU (dựng lại)
-   1) Chip trạng thái ở tiêu đề: chấm/vòng quay + chữ ("Đang gửi 2/5", "Đã đồng bộ · 14:32"…), bấm để đồng bộ lại
-   2) Thanh tiến trình neon chạy ở đáy thanh tab:
-        busy không biết %  → vệt sáng chạy qua lại
-        busy có hàng đợi   → thanh dài dần theo số thay đổi đã gửi
-        xong               → nháy xanh lá rồi tắt
-        offline            → vạch cam đứt nét · lỗi → đỏ nhấp nháy
-   ===================================================================== */
 :root{--sync-c:var(--cy)}
 #sync{display:inline-flex;align-items:center;gap:8px;flex:none;width:auto;height:34px;min-height:0;margin:0 6px 0 0;padding:0 13px 0 11px;
   border-radius:99px;border:1px solid color-mix(in srgb,var(--sync-c) 50%,var(--line));
@@ -1391,7 +1355,6 @@ dialog::backdrop{background:rgba(5,3,16,.62)}
 #sync:focus-visible{outline:0;box-shadow:0 0 0 3px color-mix(in srgb,var(--sync-c) 35%,transparent)}
 @media(max-width:480px){#sync{padding:0 11px}#sync .sync-txt{display:none}}
 
-/* thanh tiến trình neon ở đáy thanh tab */
 #bnav::before{content:"";position:absolute;left:0;bottom:-2px;height:4px;width:0;opacity:0;pointer-events:none;z-index:2;
   border-radius:4px;background:linear-gradient(90deg,transparent,var(--sync-c),#fff);
   box-shadow:0 0 12px var(--sync-c),0 0 30px var(--sync-c);
@@ -1413,14 +1376,6 @@ html[data-sync=err] #bnav::before{opacity:1;width:100%;background:var(--bad);box
   html[data-sync=err] #bnav::before{animation:none}
 }
 
-
-/* =====================================================================
-   SẮP XẾP LẠI BỐ CỤC
-   - Mọi thao tác (đồng bộ · làm mới · + Thêm ca · hồ sơ · đăng xuất) gom lên thanh trên cùng
-   - Bỏ hàng tiêu đề lớn (tab đang chọn đã cho biết đang ở trang nào) -> nội dung lên sát, đỡ cuộn
-   - Trang Bảng công: chọn tháng -> 4 chỉ số -> ca tiếp theo -> công cụ -> bảng
-   - Điện thoại dọc: thanh trên cùng 2 tầng (tầng 1: logo + thao tác, tầng 2: tab cuộn ngang)
-   ===================================================================== */
 .top{position:absolute!important;width:1px;height:1px;padding:0!important;margin:-1px!important;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .shell{padding-top:calc(var(--nav-total) + 14px)}
 
@@ -1429,7 +1384,6 @@ html[data-sync=err] #bnav::before{opacity:1;width:100%;background:var(--bad);box
 #bnav .top-actions #add{height:38px;min-height:0;padding:0 16px;white-space:nowrap}
 #bnav .nav-user{padding-left:12px;margin-left:2px;border-left:1px solid color-mix(in srgb,var(--neon-b) 40%,var(--line))}
 
-/* thứ tự khối trong trang */
 .main>*{order:5}
 .bar{order:1}
 .stats{order:2}
@@ -1438,7 +1392,6 @@ html[data-sync=err] #bnav::before{opacity:1;width:100%;background:var(--bad);box
 .bar{margin-bottom:12px}
 .stats{margin-bottom:12px}
 
-/* máy tính: gọn dần theo bề rộng để thanh tab không bị chen */
 @media(min-width:901px) and (max-width:1499px){
   #sync .sync-txt{display:none}
   #sync{padding:0 11px}
@@ -1453,7 +1406,6 @@ html[data-sync=err] #bnav::before{opacity:1;width:100%;background:var(--bad);box
   #bnav .nav-user .user-txt{display:grid;max-width:150px}
 }
 
-/* điện thoại dọc: 2 tầng */
 @media(max-width:900px) and (orientation:portrait){
   :root{--nav-h:104px}
   #bnav{flex-wrap:wrap;align-content:flex-start;gap:0 8px}
@@ -1469,7 +1421,6 @@ html[data-sync=err] #bnav::before{opacity:1;width:100%;background:var(--bad);box
   .shell{padding-top:calc(var(--nav-total) + 12px)}
 }
 
-/* điện thoại ngang (màn thấp): 1 hàng mỏng, bỏ logo + chữ phụ */
 @media(orientation:landscape) and (max-height:520px){
   #bnav .nav-brand{display:none}
   #sync .sync-txt{display:none}
@@ -1481,3 +1432,75 @@ html[data-sync=err] #bnav::before{opacity:1;width:100%;background:var(--bad);box
   #bnav .nav-user .btn-icon{width:34px;height:34px}
   .shell{padding-top:calc(var(--nav-total) + 6px)}
 }
+
+:root[data-theme=dark]{
+  --bg:#08070f;--card:#121116;--seg:#1b1a20;--line:#27252d;--th-bg:#0e0d12;--row-line:#1d1b22;--tint:#26161a;
+  --ink:#f4f3f6;--mut:#a3a1ad;--ph:#76747f;--dash:#39373f;--slider:#39373f;
+  --pri:#ff4a5c;--pri2:#ff8a96;--neon-a:#e5243b;--neon-b:#c8102e;--cy:#5aa9ff;
+  --grad:linear-gradient(135deg,#ee2c43,#c8102e);
+  --glow-s:0 1px 2px rgba(0,0,0,.4),0 4px 12px -2px rgba(229,36,59,.38);
+  --glow:0 2px 4px rgba(0,0,0,.4),0 8px 22px -4px rgba(229,36,59,.45);
+  --ring:0 0 0 3px color-mix(in srgb,var(--pri) 28%,transparent);
+  --sh:inset 0 1px 0 rgba(255,255,255,.03),0 10px 28px -14px rgba(0,0,0,.7);
+  --pop-sh:0 20px 54px rgba(0,0,0,.7);--r:18px}
+body{background-image:radial-gradient(900px 480px at 50% -18%,rgba(229,36,59,.11),transparent 70%)}
+.up{background:linear-gradient(160deg,#2a1217,#120a0d);border-color:color-mix(in srgb,var(--pri) 30%,var(--line));box-shadow:var(--sh)}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+
+.stat,.table-wrap,.card,.next,.rcard,.ychart,.up-m,.cal,.hub-side>*{border-color:var(--line);box-shadow:var(--sh)}
+.stat:last-child{background:var(--grad);border-color:transparent;box-shadow:var(--glow-s)}
+.stat strong,.data td,.data tfoot td{font-variant-numeric:tabular-nums}
+.stat strong{letter-spacing:-.02em}
+.stat .label{font-weight:600;letter-spacing:.02em}
+.data th{font-weight:600;color:var(--mut);font-size:13px}
+.next::before,.pbar i{box-shadow:none}
+.pbar{background:var(--seg)}
+
+.btn,.btn-icon{border-radius:12px}
+.btn.primary,#fab{box-shadow:var(--glow-s)}
+.btn.primary::before,.pill.on::before{display:none}
+.pill.on,.chip[aria-pressed=true]{animation:none;box-shadow:none}
+.seg button.on,.theme-seg button.on,.view-toggle button.on{box-shadow:none}
+.ck input:checked+i,.ck input:indeterminate+i{box-shadow:none;animation:none}
+.switch input:checked+.slider{box-shadow:none}
+.avatar,.avatar-lg{box-shadow:none}
+.avatar-lg{box-shadow:0 0 0 3px var(--card),0 0 0 5px var(--pri)}
+.hub .cal-cell.today .cal-d span{box-shadow:none}
+.hub .cal-cell.sel{box-shadow:inset 0 0 0 2px var(--pri)}
+.pop,.more-menu,dialog,.login-card,.boot-card,.selbar{border-color:var(--line)}
+dialog,.login-card,.boot-card{box-shadow:var(--pop-sh)}
+.selbar{box-shadow:var(--pop-sh)}
+#toast{box-shadow:var(--pop-sh)}
+
+@media(hover:hover){
+  .btn:hover,.btn-sm:hover,.btn-icon:hover,.chip:hover,.pill:hover{transform:none;box-shadow:none}
+  .btn.primary:hover,.pill.on:hover,.chip[aria-pressed=true]:hover,.btn[aria-pressed=true]:hover{box-shadow:var(--glow-s);filter:brightness(1.08)}
+  .btn.danger:hover,.btn-sm.danger:hover{box-shadow:none}
+  .card:hover,.stat:hover,.rcard:hover,.up-it:hover,.dt:hover,.next:hover,.ychart:hover{border-color:color-mix(in srgb,var(--pri) 40%,var(--line));box-shadow:var(--sh);background-image:none}
+  .stat:hover,.rcard:hover,.up-it:hover{transform:none}
+  .stat:last-child:hover{background:var(--grad);background-image:var(--grad);box-shadow:var(--glow-s)}
+  .combo-list li:hover,.pk-d:hover,.pk-months button:hover,.pk-col button:hover{transform:none}
+  .hub .cal-cell:hover{background-image:none;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--pri) 40%,transparent)}
+  .hub .cal-chip:hover{transform:none;box-shadow:none;filter:brightness(1.12)}
+  #fab:hover{transform:none;box-shadow:var(--glow)}
+  #bnav .nav-list>button:hover{color:var(--ink);background:rgba(255,255,255,.05)}
+  #bnav .nav-list>button:hover svg{filter:none}
+}
+
+#bnav{background:color-mix(in srgb,var(--bg) 84%,transparent);border-bottom:1px solid var(--line);box-shadow:none}
+#bnav::after{display:none}
+#bnav .nav-brand .logo-img{filter:none;border-radius:9px}
+#bnav .nav-list>button::after{height:2px;background:var(--pri);box-shadow:none}
+#bnav .nav-list>button.on{color:var(--ink);background:none}
+#bnav .nav-list>button.on svg{color:var(--pri);filter:none}
+#bnav .nav-list>button.on span{text-shadow:none}
+#bnav .nav-list>button:active{background:rgba(255,255,255,.08)}
+#bnav .nav-list>button .nav-n{box-shadow:none}
+#bnav .nav-sep{background:var(--line);box-shadow:none}
+#bnav .nav-user .avatar{box-shadow:none}
+#bnav .nav-user .user-chip.on .avatar{box-shadow:0 0 0 2px var(--pri)}
+#bnav .top-actions #add{box-shadow:none}
+
+#sync{box-shadow:none;background:color-mix(in srgb,var(--sync-c) 9%,var(--card));border-color:color-mix(in srgb,var(--sync-c) 38%,var(--line))}
+#sync::before,.sync[data-s=ok]{box-shadow:none}
+html[data-sync] #bnav::before{box-shadow:none;height:3px}
