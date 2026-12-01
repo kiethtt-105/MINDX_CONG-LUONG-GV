@@ -1093,7 +1093,8 @@ function vRecon() {
 function renderChrome() {
   $('abTitle').textContent = TITLES[cur];
   $('back').hidden = !SUB[cur];
-  const hl = SUB[cur] || cur;
+  const wide = window.matchMedia('(min-width:640px)').matches;
+  const hl = wide && ['year', 'recon'].includes(cur) ? cur : (SUB[cur] || cur);
   document.querySelectorAll('#tabbar [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === hl));
   const up = rows.filter(r => r.date > today()).length;
   $('upN').hidden = !up;
@@ -1878,6 +1879,80 @@ $('dupForm').addEventListener('submit', e => {
 document.querySelectorAll('dialog.sheet').forEach(d => d.addEventListener('click', e => { if (e.target === d) d.close(); }));
 document.querySelectorAll('[data-ic]').forEach(el => { el.innerHTML = ico(el.dataset.ic); });
 [['back', 'back'], ['fClose', 'close'], ['dupClose', 'close'], ['fltClose', 'close'], ['mdPrev', 'back'], ['mdNext', 'chev'], ['pwEye', 'eye']].forEach(([id, n]) => { $(id).innerHTML = ico(n); });
+
+/* ===== trình thả xuống tùy biến (thay danh sách mặc định của trình duyệt) ===== */
+const Dd = (() => {
+  let menu = null, cur = null;
+  const fine = () => window.matchMedia('(pointer:fine)').matches;
+  const close = () => { if (menu) menu.remove(); menu = null; cur = null; };
+  function place() {
+    if (!menu || !cur) return;
+    const r = cur.getBoundingClientRect();
+    const below = window.innerHeight - r.bottom - 12, above = r.top - 12;
+    const up = below < 200 && above > below;
+    const max = Math.max(140, Math.min(320, up ? above : below));
+    menu.style.maxHeight = max + 'px';
+    menu.style.minWidth = Math.max(r.width, 140) + 'px';
+    menu.style.left = Math.min(r.left, window.innerWidth - menu.offsetWidth - 8) + 'px';
+    menu.style.top = up ? Math.max(8, r.top - 6 - Math.min(menu.scrollHeight + 12, max)) + 'px' : r.bottom + 6 + 'px';
+  }
+  function open(sel) {
+    close();
+    cur = sel;
+    menu = document.createElement('div');
+    menu.className = 'dd';
+    menu.setAttribute('role', 'listbox');
+    [...sel.options].forEach((o, i) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'dd-o' + (o.selected ? ' on' : '');
+      b.dataset.i = i;
+      b.disabled = o.disabled;
+      b.setAttribute('role', 'option');
+      b.textContent = o.textContent;
+      menu.appendChild(b);
+    });
+    (sel.closest('dialog[open]') || document.body).appendChild(menu);
+    place();
+    const on = menu.querySelector('.on') || menu.firstChild;
+    if (on) { on.focus({ preventScroll: true }); on.scrollIntoView({ block: 'nearest' }); }
+  }
+  function pick(i) {
+    const sel = cur;
+    close();
+    if (!sel || sel.selectedIndex === i) { if (sel) sel.blur(); return; }
+    sel.selectedIndex = i;
+    sel.dispatchEvent(new Event('input', { bubbles: true }));
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+    sel.blur();
+  }
+  document.addEventListener('mousedown', e => {
+    const s = e.target.closest && e.target.closest('select');
+    if (s && fine() && !s.disabled) {
+      e.preventDefault();
+      if (menu && cur === s) close(); else { s.focus(); open(s); }
+    } else if (menu && !e.target.closest('.dd')) close();
+  }, true);
+  document.addEventListener('keydown', e => {
+    if (menu) {
+      const opts = [...menu.querySelectorAll('.dd-o:not(:disabled)')], i = opts.indexOf(document.activeElement);
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); const s = cur; close(); if (s) s.focus(); }
+      else if (e.key === 'ArrowDown') { e.preventDefault(); (opts[i + 1] || opts[0]).focus(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); (opts[i - 1] || opts[opts.length - 1]).focus(); }
+      else if (e.key === 'Tab') close();
+      return;
+    }
+    const s = e.target;
+    if (s && s.tagName === 'SELECT' && fine() && ['ArrowDown', 'Enter', ' '].includes(e.key)) { e.preventDefault(); open(s); }
+  }, true);
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('.dd-o');
+    if (b && menu) pick(Number(b.dataset.i));
+  });
+  window.addEventListener('resize', close);
+  window.addEventListener('scroll', e => { if (menu && !(e.target.closest && e.target.closest('.dd'))) close(); }, true);
+  return { close };
+})();
 
 function showLogin(errorMsg = '') {
   showSal = false;
