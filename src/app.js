@@ -48,6 +48,7 @@ const Api = (() => {
     bootstrap: year => call('bootstrap', { year }),
     saveShifts: rows => call('save', { rows }),
     deleteShifts: ids => call('remove', { ids }),
+    catalog: () => call('catalog'),
     getProfile: () => call('getProfile'),
     saveProfile: config => call('saveProfile', { config }),
     saveKeys: keys => call('saveKeys', { keys })
@@ -1640,7 +1641,21 @@ const ACT = {
   saveCfg,
   applyRank,
   delRank: b => saveHist(parseHist().filter(x => x.from !== b.dataset.from), 'Đã xóa mốc rank'),
-  rkReload: async () => { await loadAll(true); renderAll(); },
+  rkReload: async () => {
+    if (!navigator.onLine) return toast('Đang offline');
+    try {
+      const d = await Api.catalog();
+      ranks = d.ranks || [];
+      BUS = d.bus || [];
+      shifts = d.shifts || [];
+      syncTypes();
+      saveCache();
+      renderAll();
+      toast('Đã tải lại đơn giá');
+    } catch (e) {
+      if (e.code !== 'SESSION_EXPIRED') toast('Lỗi: ' + e.message);
+    }
+  },
   yMonth: b => { month = b.dataset.m; year = Number(month.slice(0, 4)); go('home'); },
   rcRun: () => {
     hrText = $('rcText').value;
