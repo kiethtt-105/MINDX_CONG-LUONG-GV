@@ -2249,6 +2249,11 @@ function renderNav() {
   });
   $('btnProfile').classList.toggle('on', page === 'profile');
   $('navMore').classList.toggle('on', MORE_PAGES.includes(page));
+  // cuộn tab đang chọn vào giữa thanh tab (điện thoại)
+  const list = document.querySelector('#bnav .nav-list'), cur = list && list.querySelector('button.on');
+  if (cur && list.scrollWidth > list.clientWidth) {
+    list.scrollTo({ left: cur.offsetLeft - (list.clientWidth - cur.offsetWidth) / 2, behavior: 'smooth' });
+  }
 }
 function toggleMore(force) {
   const m = $('moreMenu');
