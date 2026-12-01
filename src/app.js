@@ -72,7 +72,9 @@ const IC = {
   recon: '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 12l3 3 5-6"/>',
   out: '<path d="M9 4H5v16h4M16 8l4 4-4 4M20 12H9"/>',
   list: '<path d="M5 6h14M5 12h14M5 18h9"/>',
-  key: '<rect x="3" y="6" width="18" height="12" rx="3"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/>'
+  key: '<rect x="3" y="6" width="18" height="12" rx="3"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/>',
+  filter: '<path d="M3 5h18l-7 8v6l-4-2v-4z"/>',
+  sound: '<path d="M4 9v6h4l5 4V5L8 9zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>'
 };
 const ico = n => '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + IC[n] + '</svg>';
 
@@ -180,8 +182,71 @@ const hhmm = t => new Date(t).toLocaleTimeString('vi-VN', { hour: '2-digit', min
 const MASK = '••••••';
 const mny = n => (showSal ? money(n) : MASK);
 
+const FX_KEY = 'gv_fx';
+const FX_EVENTS = [['tap', 'Chạm nút', 'tick'], ['save', 'Lưu ca', 'chime'], ['check', 'Check ca', 'pop'], ['del', 'Xóa ca', 'thud'], ['err', 'Lỗi / cảnh báo', 'buzz']];
+const FX_STYLES = [['off', 'Tắt'], ['tick', 'Tích'], ['pop', 'Pop'], ['click', 'Click'], ['chime', 'Chuông ngân'], ['bell', 'Chuông'], ['thud', 'Trầm'], ['buzz', 'Cảnh báo']];
+const Sfx = (() => {
+  const def = () => ({ on: true, haptic: true, vol: 0.5, ev: Object.fromEntries(FX_EVENTS.map(([k, , s]) => [k, s])) });
+  let st = def();
+  try {
+    const d = JSON.parse(localStorage.getItem(FX_KEY) || 'null');
+    if (d && typeof d === 'object') st = { ...st, ...d, ev: { ...st.ev, ...(d.ev || {}) } };
+  } catch {}
+  let ac = null;
+  const ctx = () => {
+    const A = window.AudioContext || window.webkitAudioContext;
+    if (!A) return null;
+    if (!ac) ac = new A();
+    if (ac.state === 'suspended') ac.resume().catch(() => {});
+    return ac;
+  };
+  const note = (c, t0, f, d, type = 'sine', g = 1, f2 = 0) => {
+    const o = c.createOscillator(), a = c.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(f, t0);
+    if (f2) o.frequency.exponentialRampToValueAtTime(f2, t0 + d);
+    const v = Math.max(0.0001, g * st.vol * 0.35);
+    a.gain.setValueAtTime(0.0001, t0);
+    a.gain.exponentialRampToValueAtTime(v, t0 + 0.005);
+    a.gain.exponentialRampToValueAtTime(0.0001, t0 + d);
+    o.connect(a);
+    a.connect(c.destination);
+    o.start(t0);
+    o.stop(t0 + d + 0.02);
+  };
+  const SHAPES = {
+    tick: c => note(c, c.currentTime, 1900, 0.035, 'sine', 0.6),
+    click: c => note(c, c.currentTime, 700, 0.03, 'square', 0.35),
+    pop: c => note(c, c.currentTime, 420, 0.09, 'sine', 0.9, 760),
+    chime: c => { const t = c.currentTime; note(c, t, 784, 0.18, 'sine', 0.8); note(c, t + 0.09, 1175, 0.26, 'sine', 0.8); },
+    bell: c => { const t = c.currentTime; note(c, t, 1318, 0.5, 'sine', 0.7); note(c, t, 1976, 0.35, 'sine', 0.3); },
+    thud: c => note(c, c.currentTime, 220, 0.14, 'sine', 1, 110),
+    buzz: c => { const t = c.currentTime; note(c, t, 220, 0.09, 'sawtooth', 0.5); note(c, t + 0.11, 180, 0.12, 'sawtooth', 0.5); }
+  };
+  const HAP = { save: 14, check: 10, del: [14, 40, 14], err: [30, 50, 30] };
+  return {
+    get: () => st,
+    save() { try { localStorage.setItem(FX_KEY, JSON.stringify(st)); } catch {} },
+    unlock() { if (st.on) ctx(); },
+    play(ev) {
+      const style = st.ev[ev];
+      if (st.on && style && style !== 'off' && SHAPES[style]) {
+        const c = ctx();
+        if (c) { try { SHAPES[style](c); } catch {} }
+      }
+      if (st.haptic && HAP[ev] && navigator.vibrate) navigator.vibrate(HAP[ev]);
+    },
+    preview(style) {
+      const c = ctx();
+      if (c && SHAPES[style]) { try { SHAPES[style](c); } catch {} }
+    },
+    reset() { st = def(); this.save(); }
+  };
+})();
+
 function toast(m, o = {}) {
   const t = $('toast');
+  if (/^(Lỗi|Còn thiếu|Giờ kết thúc|Link LMS không|Chọn |Tối đa|Đang offline|Các ca)/.test(String(m))) Sfx.play('err');
   clearTimeout(toast.h);
   if (tPend) {
     const p = tPend;
@@ -457,13 +522,13 @@ function commitRows(list, msg) {
   chunk(list, 100).forEach(c => enqueue({ k: 'save', rows: c.map(wire) }));
   saveCache();
   renderAll();
-  if (msg) toast(msg);
+  if (msg) { Sfx.play('save'); toast(msg); }
   flush();
 }
 
 function setChecked(ids, value) {
   const list = ids.map(findRow).filter(Boolean).map(r => ({ ...r, check: value }));
-  if (list.length) commitRows(list);
+  if (list.length) { commitRows(list); Sfx.play(value ? 'check' : 'tap'); }
 }
 
 function deleteRows(list) {
@@ -473,6 +538,7 @@ function deleteRows(list) {
   dropLocal(ids);
   saveCache();
   renderAll();
+  Sfx.play('del');
   toast(list.length > 1 ? 'Đã xóa ' + list.length + ' ca' : 'Đã xóa ca', {
     label: 'Hoàn tác',
     ms: 6000,
@@ -537,13 +603,32 @@ async function saveCfg() {
 let cur = 'home', month = ymOf(new Date()), year = new Date().getFullYear(), calSel = today(), rcYm = month;
 let selMode = false;
 const sel = new Set();
-const flt = { q: '', type: '', st: '' };
+const flt = { q: '', type: '', st: '', bu: '', nolink: false, diff: false, all: false };
+const NAV_KEY = 'gv_nav';
+const fltCount = () => (flt.all ? 1 : 0) + (flt.bu ? 1 : 0) + (flt.nolink ? 1 : 0) + (flt.diff ? 1 : 0);
+const resetFlt = () => Object.assign(flt, { q: '', type: '', st: '', bu: '', nolink: false, diff: false, all: false });
+const saveNav = () => { try { sessionStorage.setItem(NAV_KEY, JSON.stringify({ cur, month, year, calSel, rcYm, flt })); } catch {} };
 let editId = null, formType = '', repeatDows = new Set();
 let hrText = '', rcResult = [], lastViewKey = '', lpT = 0, lpFired = false, booting = false;
 const skBlock = (h, w = '100%') => `<div class="sk" style="height:${h}px;width:${w}"></div>`;
 const skeleton = () => '<div class="col-a">' + skBlock(40) + skBlock(138) + skBlock(76) + '</div><div class="col-b">' + skBlock(38) + '<div class="sk-list">' + Array.from({ length: 6 }, () => skBlock(56)).join('') + '</div></div>';
-const TITLES = { home: 'Tổng quan', cal: 'Lịch', up: 'Sắp tới', me: 'Tài khoản', year: 'Tổng kết năm', recon: 'Đối soát HR', profile: 'Hồ sơ & Rank', keys: 'Phím tắt' };
-const SUB = { year: 'me', recon: 'me', profile: 'me', keys: 'me' };
+const TITLES = { home: 'Tổng quan', cal: 'Lịch', up: 'Sắp tới', me: 'Tài khoản', year: 'Tổng kết năm', recon: 'Đối soát HR', profile: 'Hồ sơ & Rank', keys: 'Phím tắt', sound: 'Âm thanh & rung' };
+const SUB = { year: 'me', recon: 'me', profile: 'me', keys: 'me', sound: 'me' };
+(function restoreNav() {
+  try {
+    const n = JSON.parse(sessionStorage.getItem(NAV_KEY) || 'null');
+    if (!n || typeof n !== 'object') return;
+    if (typeof n.cur === 'string' && n.cur in TITLES) cur = n.cur;
+    if (/^\d{4}-\d{2}$/.test(n.month)) month = n.month;
+    if (Number.isInteger(n.year) && n.year > 1999 && n.year < 2200) year = n.year;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(n.calSel)) calSel = n.calSel;
+    if (/^\d{4}-\d{2}$/.test(n.rcYm)) rcYm = n.rcYm;
+    if (n.flt && typeof n.flt === 'object') {
+      ['q', 'type', 'st', 'bu'].forEach(k => { if (typeof n.flt[k] === 'string') flt[k] = n.flt[k]; });
+      ['nolink', 'diff', 'all'].forEach(k => { flt[k] = n.flt[k] === true; });
+    }
+  } catch {}
+})();
 const stKey = r => (r.cancel ? 'huy' : r.check ? 'da' : 'chua');
 const monthRows = () => rows.filter(r => r.date.startsWith(month));
 const baseRows = () => monthRows().filter(r => r.date <= today());
@@ -553,6 +638,9 @@ const sumSt = l => l.reduce((s, r) => s + stOf(r.start, r.end), 0);
 function basicOk(r) {
   if (flt.type && r.type !== flt.type) return false;
   if (flt.st && stKey(r) !== flt.st) return false;
+  if (flt.bu && r.bu !== flt.bu) return false;
+  if (flt.nolink && (r.link || r.cancel)) return false;
+  if (flt.diff) { const e = calcSalary(r); if (!(e && e !== r.salary)) return false; }
   const q = flt.q.trim().toLowerCase();
   if (q) {
     const hay = [r.date, fmtFull(r.date), r.type, r.bu, r.shift, r.classCode, r.note, r.start, r.end].join(' ').toLowerCase();
@@ -621,7 +709,7 @@ async function copyPrevMonth() {
 }
 
 function emptyHtml() {
-  if (flt.q.trim() || flt.type || flt.st) return '<div class="empty"><b>Không có ca khớp</b></div>';
+  if (flt.q.trim() || flt.type || flt.st || fltCount()) return '<div class="empty"><b>Không có ca khớp</b></div>';
   const plan = prevMonthPlan();
   return `<div class="empty"><b>Chưa có ca</b><button type="button" class="btn primary" data-act="add">Thêm ca</button>${plan.length ? '<button type="button" class="btn" data-act="copyPrev">Sao chép tháng trước</button>' : ''}</div>`;
 }
@@ -651,8 +739,9 @@ function fillNext() {
 function fillList() {
   const el = $('hList');
   if (!el) return;
-  const list = monthRows().filter(basicOk).sort(byDateDesc);
-  el.innerHTML = list.length ? dayGroups(list) : emptyHtml();
+  const LIM = 300;
+  const list = (flt.all ? rows : monthRows()).filter(basicOk).sort(byDateDesc);
+  el.innerHTML = list.length ? dayGroups(list.slice(0, LIM)) + (list.length > LIM ? `<p class="hint more">Hiển thị ${LIM}/${list.length} ca mới nhất · thu hẹp bộ lọc để xem thêm.</p>` : '') : emptyHtml();
 }
 
 function typeCard(list) {
@@ -661,6 +750,33 @@ function typeCard(list) {
   const ks = Object.keys(by).sort((p, q) => sumSal(by[q]) - sumSal(by[p]));
   if (!ks.length) return '';
   return `<section class="card"><div class="head"><h3>Theo loại trực</h3></div>${ks.map(k => `<div class="brk-row" style="--th:${hue(k)}"><span class="tag">${esc(k)}</span><span class="muted">${by[k].length} ca · ${fmtSt(sumSt(by[k]))} giờ</span><b>${mny(sumSal(by[k]))}</b></div>`).join('')}</section>`;
+}
+
+function fltHtml() {
+  const chip = (act, v, label, on) => `<button type="button" class="chip${on ? ' on' : ''}" data-act="${act}" data-v="${esc(v)}">${esc(label)}</button>`;
+  const bus = [...new Set([...BUS.map(b => b.bu), ...rows.map(r => r.bu)].filter(Boolean))];
+  return `<div class="f"><span>Phạm vi</span><div class="chips">${chip('fscope', 'm', 'Tháng đang xem', !flt.all)}${chip('fscope', 'a', 'Tất cả các tháng', flt.all)}</div></div>`
+    + (bus.length ? `<div class="f"><span>Cơ sở</span><div class="chips">${chip('fbu', '', 'Tất cả', !flt.bu)}${bus.map(b => chip('fbu', b, b, flt.bu === b)).join('')}</div></div>` : '')
+    + `<div class="f"><span>Cần xử lý</span><div class="chips">${chip('fflag', 'nolink', 'Thiếu link LMS', flt.nolink)}${chip('fflag', 'diff', 'Lương lệch đơn giá', flt.diff)}</div></div>`;
+}
+function openFlt() {
+  $('fltBody').innerHTML = fltHtml();
+  if (!$('fltDlg').open) $('fltDlg').showModal();
+}
+function refreshFlt() {
+  $('fltBody').innerHTML = fltHtml();
+  renderAll();
+}
+
+function vSound() {
+  const s = Sfx.get();
+  const sw = (k, label, on) => `<label class="switch"><input type="checkbox" data-fx="${k}"${on ? ' checked' : ''} /><i></i><span>${label}</span></label>`;
+  const opts = c => FX_STYLES.map(([v, l]) => `<option value="${v}"${c === v ? ' selected' : ''}>${l}</option>`).join('');
+  const list = FX_EVENTS.map(([k, label]) => `<div class="fx-row"><span>${label}</span><select data-fxev="${k}" aria-label="${label}">${opts(s.ev[k])}</select><button type="button" class="btn sm" data-act="fxTest" data-v="${k}">Nghe thử</button></div>`).join('');
+  return `<div class="card"><div class="head"><h3>Âm thanh &amp; rung</h3><button type="button" class="btn sm" data-act="fxReset">Mặc định</button></div>`
+    + sw('on', 'Bật âm thanh', s.on) + sw('haptic', 'Rung khi thao tác (Android)', s.haptic)
+    + `<label class="f"><span>Âm lượng · <b id="fxVolN">${Math.round(s.vol * 100)}%</b></span><input type="range" data-fx="vol" min="0" max="100" step="5" value="${Math.round(s.vol * 100)}" /></label></div>`
+    + `<div class="card"><div class="head"><h3>Kiểu âm theo sự kiện</h3></div><p class="hint">Chọn "Tắt" để bỏ âm cho sự kiện đó. Cài đặt lưu trên thiết bị này.</p>${list}</div>`;
 }
 
 function vHome() {
@@ -683,7 +799,7 @@ function vHome() {
     + `<div class="kpis">${kpi(list.length, 'Ca')}${kpi(fmtSt(sumSt(list)), 'Giờ')}${kpi(nChk + '/' + list.length, 'Đã check')}${kpi(fut, 'Sắp tới')}</div>`
     + typeCard(list) + '</div><div class="col-b">'
     + `<div class="filters">${stChips}${tpChips ? '<i class="chip sep"></i>' + tpChips : ''}</div>`
-    + `<div class="tools"><label class="search">${ico('search')}<input type="search" id="q" placeholder="Tìm ca" value="${esc(flt.q)}" autocomplete="off" /></label><button type="button" class="btn sm${selMode ? ' primary' : ''}" data-act="selMode">Chọn</button></div>`
+    + `<div class="tools"><label class="search">${ico('search')}<input type="search" id="q" placeholder="Tìm ca" value="${esc(flt.q)}" autocomplete="off" /></label><button type="button" class="btn sm${fltCount() ? ' primary' : ''}" data-act="openFlt">${ico('filter')}Lọc${fltCount() ? ' · ' + fltCount() : ''}</button><button type="button" class="btn sm${selMode ? ' primary' : ''}" data-act="selMode">Chọn</button></div>`
     + '<div class="list" id="hList"></div></div>';
 }
 
@@ -729,7 +845,7 @@ function vMe() {
   const now = rankAt(today());
   const row = (act, v, ic, label, cls = '') => `<button type="button" class="${cls}" data-act="${act}"${v ? ` data-v="${v}"` : ''}><span class="mi">${ico(ic)}</span>${label}<span class="chev">${ico('chev')}</span></button>`;
   return `<div class="me-card"><span class="avatar">${esc(initials(cfg.hoTen))}</span><div><div class="nm">${esc(cfg.hoTen || 'Giáo viên')}</div><div class="cd">${esc(cfg.maLms || '')}</div></div>${now ? `<span class="rk">${esc(now)}</span>` : ''}</div>`
-    + `<div class="menu">${row('go', 'profile', 'me', 'Hồ sơ &amp; Rank')}${row('go', 'year', 'year', 'Tổng kết năm')}${row('go', 'recon', 'recon', 'Đối soát HR')}${row('go', 'keys', 'key', 'Phím tắt')}${row('logout', '', 'out', 'Đăng xuất', 'out')}</div>`;
+    + `<div class="menu">${row('go', 'profile', 'me', 'Hồ sơ &amp; Rank')}${row('go', 'year', 'year', 'Tổng kết năm')}${row('go', 'recon', 'recon', 'Đối soát HR')}${row('go', 'keys', 'key', 'Phím tắt')}${row('go', 'sound', 'sound', 'Âm thanh &amp; rung')}${row('logout', '', 'out', 'Đăng xuất', 'out')}</div>`;
 }
 
 function vYear() {
@@ -888,7 +1004,7 @@ function renderView() {
   }
   const y = window.scrollY;
   if (booting && !rows.length && ['home', 'cal', 'up', 'year'].includes(cur)) { v.innerHTML = skeleton(); return; }
-  v.innerHTML = ({ home: vHome, cal: vCal, up: vUp, me: vMe, year: vYear, recon: vRecon, profile: vProfile, keys: vKeys })[cur]();
+  v.innerHTML = ({ home: vHome, cal: vCal, up: vUp, me: vMe, year: vYear, recon: vRecon, profile: vProfile, keys: vKeys, sound: vSound })[cur]();
   window.scrollTo(0, y);
   if (cur === 'home') { fillList(); fillNext(); }
 }
@@ -898,6 +1014,7 @@ function renderAll() {
   syncTypes();
   renderChrome();
   renderView();
+  saveNav();
 }
 
 function go(v, opts = {}) {
@@ -1324,7 +1441,7 @@ async function logout() {
   if (queue.length && !(await showConfirm('Còn ' + queue.length + ' thay đổi chưa đồng bộ. Vẫn đăng xuất?', 'Đăng xuất'))) return;
   try { await Api.logout(); } catch {}
   clearCache();
-  try { localStorage.removeItem(QUEUE_KEY); localStorage.removeItem(TAB_KEY); } catch {}
+  try { localStorage.removeItem(QUEUE_KEY); localStorage.removeItem(TAB_KEY); sessionStorage.removeItem(NAV_KEY); } catch {}
   queue = [];
   rows = [];
   ranks = [];
@@ -1355,6 +1472,12 @@ const ACT = {
   copyPrev: copyPrevMonth,
   fst: b => { flt.st = b.dataset.v; renderAll(); },
   ftype: b => { flt.type = flt.type === b.dataset.v ? '' : b.dataset.v; renderAll(); },
+  openFlt,
+  fscope: b => { flt.all = b.dataset.v === 'a'; refreshFlt(); },
+  fbu: b => { flt.bu = flt.bu === b.dataset.v ? '' : b.dataset.v; refreshFlt(); },
+  fflag: b => { flt[b.dataset.v] = !flt[b.dataset.v]; refreshFlt(); },
+  fxTest: b => { const s = Sfx.get().ev[b.dataset.v]; if (s && s !== 'off') Sfx.preview(s); else toast('Sự kiện này đang tắt'); },
+  fxReset: () => { Sfx.reset(); renderAll(); },
   selMode: () => { selMode = !selMode; if (!selMode) sel.clear(); renderAll(); },
   selChk: bulkCheck,
   selDup: openDup,
@@ -1415,7 +1538,7 @@ const KEY_ACT = {
   cal: () => go('cal'),
   up: () => go('up'),
   year: () => go('year'),
-  hist: () => { flt.q = ''; flt.type = ''; flt.st = ''; go('home'); },
+  hist: () => { resetFlt(); go('home'); },
   recon: () => go('recon'),
   add: () => openForm(),
   prev: () => { if (['home', 'cal', 'year', 'recon'].includes(cur)) navPeriod(-1); },
@@ -1459,6 +1582,37 @@ document.addEventListener('keydown', e => {
   KEY_ACT[hit[0]]();
 });
 
+document.addEventListener('pointerdown', () => Sfx.unlock(), { passive: true });
+document.addEventListener('click', e => {
+  if (e.target.tagName !== 'INPUT' && e.target.closest('button,.it,.chip,.pill,.cal-cell,.switch,[data-tab]') && !e.target.closest('[data-act="chk"],[data-act="selChk"],[data-act="selDel"],#fSave,#fNext,#fDel')) Sfx.play('tap');
+}, true);
+document.addEventListener('input', e => {
+  const t = e.target;
+  if (t.dataset && t.dataset.fx === 'vol') {
+    Sfx.get().vol = Number(t.value) / 100;
+    const n = $('fxVolN');
+    if (n) n.textContent = t.value + '%';
+    Sfx.save();
+  }
+});
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (!t.dataset) return;
+  if (t.dataset.fx === 'on' || t.dataset.fx === 'haptic') {
+    Sfx.get()[t.dataset.fx] = t.checked;
+    Sfx.save();
+    if (t.dataset.fx === 'on' && t.checked) { Sfx.unlock(); Sfx.preview('chime'); }
+    else if (t.dataset.fx === 'haptic' && t.checked && navigator.vibrate) navigator.vibrate(14);
+  } else if (t.dataset.fx === 'vol') {
+    const s = Sfx.get().ev.save;
+    Sfx.preview(s && s !== 'off' ? s : 'pop');
+  } else if (t.dataset.fxev) {
+    Sfx.get().ev[t.dataset.fxev] = t.value;
+    Sfx.save();
+    if (t.value !== 'off') Sfx.preview(t.value);
+  }
+});
+
 document.addEventListener('click', e => {
   if (lpFired) { lpFired = false; e.preventDefault(); return; }
   const ae = document.activeElement;
@@ -1483,7 +1637,8 @@ view.addEventListener('pointerdown', e => {
     lpFired = true;
     selMode = true;
     sel.add(it.dataset.id);
-    if (navigator.vibrate) navigator.vibrate(12);
+    Sfx.play('tap');
+    if (Sfx.get().haptic && navigator.vibrate) navigator.vibrate(12);
     renderAll();
   }, 480);
 });
@@ -1523,6 +1678,8 @@ $('mdGrid').onclick = e => {
 
 $('fClose').onclick = () => $('dlg').close();
 $('dupClose').onclick = () => $('dupDlg').close();
+$('fltClose').onclick = $('fltOk').onclick = () => $('fltDlg').close();
+$('fltReset').onclick = () => { Object.assign(flt, { bu: '', nolink: false, diff: false, all: false }); refreshFlt(); };
 $('fType').onclick = e => { const b = e.target.closest('[data-t]'); if (b) setType(b.dataset.t); };
 $('fDows').onclick = e => {
   const b = e.target.closest('[data-d]');
@@ -1590,7 +1747,7 @@ $('dupForm').addEventListener('submit', e => {
 
 document.querySelectorAll('dialog.sheet').forEach(d => d.addEventListener('click', e => { if (e.target === d) d.close(); }));
 document.querySelectorAll('[data-ic]').forEach(el => { el.innerHTML = ico(el.dataset.ic); });
-[['back', 'back'], ['fClose', 'close'], ['dupClose', 'close'], ['mdPrev', 'back'], ['mdNext', 'chev'], ['pwEye', 'eye']].forEach(([id, n]) => { $(id).innerHTML = ico(n); });
+[['back', 'back'], ['fClose', 'close'], ['dupClose', 'close'], ['fltClose', 'close'], ['mdPrev', 'back'], ['mdNext', 'chev'], ['pwEye', 'eye']].forEach(([id, n]) => { $(id).innerHTML = ico(n); });
 
 function showLogin(errorMsg = '') {
   showSal = false;

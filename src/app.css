@@ -669,3 +669,13 @@ dialog::backdrop{background:rgba(20,8,12,.55);-webkit-backdrop-filter:blur(6px);
   .upd-bar{bottom:calc(var(--tab-h) + 36px)}
   .kpis b{font-size:18px}
 }
+
+/* ====== UPGRADE 3 · lọc, âm thanh ====== */
+.btn .ic{width:16px;height:16px}
+.hint.more{margin:10px 4px 0;text-align:center}
+.fx-row{display:flex;align-items:center;gap:10px}
+.fx-row>span{flex:1;min-width:0;font-weight:500}
+.fx-row select{width:132px;height:38px}
+input[type=range]{height:auto;padding:0;border:0;background:none;box-shadow:none;accent-color:var(--pri);cursor:pointer}
+input[type=range]:focus{box-shadow:none}
+#fltBody .chips{margin-top:2px}
