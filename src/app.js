@@ -653,6 +653,14 @@ function fillList() {
   el.innerHTML = list.length ? dayGroups(list) : emptyHtml();
 }
 
+function typeCard(list) {
+  const by = {};
+  list.filter(r => !r.cancel).forEach(r => { (by[r.type] = by[r.type] || []).push(r); });
+  const ks = Object.keys(by).sort((p, q) => sumSal(by[q]) - sumSal(by[p]));
+  if (!ks.length) return '';
+  return `<section class="card"><div class="head"><h3>Theo loại trực</h3></div>${ks.map(k => `<div class="brk-row" style="--th:${hue(k)}"><span class="tag">${esc(k)}</span><span class="muted">${by[k].length} ca · ${fmtSt(sumSt(by[k]))} giờ</span><b>${mny(sumSal(by[k]))}</b></div>`).join('')}</section>`;
+}
+
 function vHome() {
   const list = baseRows();
   const nChk = list.filter(r => r.check).length;
@@ -664,7 +672,7 @@ function vHome() {
     + `<section class="hero"><span class="lb">Lương ${monthLabel(month).toLowerCase()}</span><b class="amt">${mny(sumSal(list))}</b>
       <div class="mini"><span><b>${list.length}</b>ca</span><span><b>${fmtSt(sumSt(list))}</b>giờ</span><span><b>${nChk}/${list.length}</b>đã check</span>${fut ? `<span><b>${fut}</b>sắp tới</span>` : ''}</div>
       <div class="bar"><i style="width:${list.length ? (nChk / list.length * 100).toFixed(1) : 0}%"></i></div></section>`
-    + '<section class="next" id="nx" hidden></section></div><div class="col-b">'
+    + '<section class="next" id="nx" hidden></section>' + typeCard(list) + '</div><div class="col-b">'
     + `<div class="filters">${stChips}${tpChips ? '<i class="chip sep"></i>' + tpChips : ''}</div>`
     + `<div class="tools"><label class="search">${ico('search')}<input type="search" id="q" placeholder="Tìm ca" value="${esc(flt.q)}" autocomplete="off" /></label><button type="button" class="btn sm${selMode ? ' primary' : ''}" data-act="selMode">Chọn</button></div>`
     + '<div class="list" id="hList"></div></div>';
@@ -685,13 +693,16 @@ function vCal() {
     if (d < 1 || d > days) { cells += '<div class="cal-cell off"></div>'; continue; }
     const iso = month + '-' + pad(d), a = (by[iso] || []).slice().sort(byDateAsc);
     const dots = a.slice(0, 3).map(r => `<i style="--th:${hue(r.type)}"></i>`).join('') + (a.length > 3 ? `<em>+${a.length - 3}</em>` : '');
-    cells += `<button type="button" class="cal-cell${a.length ? ' has' : ''}${iso === t ? ' today' : ''}${iso === calSel ? ' sel' : ''}" data-act="calDay" data-d="${iso}"><span class="d">${d}</span><span class="cal-dots">${dots}</span></button>`;
+    cells += `<button type="button" class="cal-cell${a.length ? ' has' : ''}${iso === t ? ' today' : ''}${iso === calSel ? ' sel' : ''}" data-act="calDay" data-d="${iso}"><span class="d">${d}</span><span class="cal-dots">${dots}</span><span class="cal-n">${a.length ? a.length + ' ca' : ''}</span></button>`;
   }
   const day = (by[calSel] || []).slice().sort(byDateAsc);
-  return '<div class="col-a">' + periodBar(monthLabel(month))
-    + `<div class="cal"><div class="cal-wd">${['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map(x => `<span>${x}</span>`).join('')}</div><div class="cal-grid">${cells}</div></div>`
-    + `</div><div class="col-b"><div class="cal-day"><div class="day-h"><b>${fmtDate(calSel)}</b>${calSel === t ? '<span class="today-tag">Hôm nay</span>' : ''}<span class="sum">${day.length ? day.length + ' ca · ' + mny(sumSal(day)) : ''}</span></div>`
-    + `<div class="day-items">${day.map(item).join('')}</div><button type="button" class="btn primary block" style="margin-top:12px" data-act="addDate">Thêm ca</button></div></div>`;
+  const ml = baseRows();
+  const mChk = ml.filter(r => r.check).length;
+  const heroH = `<section class="hero"><span class="lb">Lương ${monthLabel(month).toLowerCase()}</span><b class="amt">${mny(sumSal(ml))}</b><div class="mini"><span><b>${ml.length}</b>ca</span><span><b>${fmtSt(sumSt(ml))}</b>giờ</span><span><b>${mChk}/${ml.length}</b>đã check</span></div></section>`;
+  return '<div class="col-a">' + periodBar(monthLabel(month)) + heroH
+    + `<div class="cal-day"><div class="day-h"><b>${fmtDate(calSel)}</b>${calSel === t ? '<span class="today-tag">Hôm nay</span>' : ''}<span class="sum">${day.length ? day.length + ' ca · ' + mny(sumSal(day)) : ''}</span></div>`
+    + `<div class="day-items">${day.map(item).join('')}</div><button type="button" class="btn primary block" style="margin-top:12px" data-act="addDate">Thêm ca</button></div></div>`
+    + `<div class="col-b"><div class="cal"><div class="cal-wd">${['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map(x => `<span>${x}</span>`).join('')}</div><div class="cal-grid">${cells}</div></div></div>`;
 }
 
 function vUp() {
@@ -699,7 +710,10 @@ function vUp() {
   if (!list.length) return '<div class="empty"><b>Chưa có ca sắp tới</b><button type="button" class="btn primary" data-act="add">Thêm ca</button></div>';
   const groups = {};
   list.forEach(r => (groups[r.date.slice(0, 7)] = groups[r.date.slice(0, 7)] || []).push(r));
-  return Object.keys(groups).map(k => `<div class="up-m">${monthLabel(k)}<em>${groups[k].length} ca</em></div>${dayGroups(groups[k])}`).join('');
+  const keys = Object.keys(groups);
+  const sum = `<section class="hero"><span class="lb">Dự kiến sắp tới</span><b class="amt">${mny(sumSal(list))}</b><div class="mini"><span><b>${list.length}</b>ca</span><span><b>${fmtSt(sumSt(list))}</b>giờ</span><span><b>${keys.length}</b>tháng</span></div></section>`;
+  const brk = `<section class="card"><div class="head"><h3>Theo tháng</h3></div>${keys.map(k => `<div class="brk-row"><span>${monthLabel(k)}</span><span class="muted">${groups[k].length} ca</span><b>${mny(sumSal(groups[k]))}</b></div>`).join('')}</section>`;
+  return '<div class="col-a">' + sum + brk + '</div><div class="col-b">' + keys.map(k => `<div class="up-m">${monthLabel(k)}<em>${groups[k].length} ca</em></div>${dayGroups(groups[k])}`).join('') + '</div>';
 }
 
 function vMe() {
