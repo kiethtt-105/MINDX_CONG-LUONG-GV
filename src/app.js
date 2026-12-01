@@ -1050,10 +1050,10 @@ function vRecon() {
   const mineSum = rcResult.filter(x => x.m && x.s !== 'mine').reduce((s, x) => s + x.m.salary, 0);
   const hrSum = rcResult.reduce((s, x) => s + (x.h.salary || 0), 0);
   const items = rcResult.map(x => `<div class="rc-item"><div class="top"><span>${fmtDate(x.h.date)}</span><span>${esc(x.h.start)}${x.h.end ? ' – ' + esc(x.h.end) : ''}</span><span class="badge ${badge[x.s][0]}">${badge[x.s][1]}</span></div><div class="why">${[x.h.bu, ...x.why].filter(Boolean).map(esc).join(' · ')}</div></div>`).join('');
-  return '<div class="tps">' + periodBar(monthLabel(rcYm), { today: 'Tháng này' })
+  return '<div class="tps"><div class="rc-grid' + (rcResult.length ? ' two' : '') + '">'
     + `<div class="card"><label class="f"><span>Bảng công</span><textarea id="rcText" class="rc-text">${esc(hrText)}</textarea></label>`
     + `<div class="rc-actions"><button type="button" class="btn primary" data-act="rcRun">So sánh &amp; check</button>${rcOkIds().length ? `<button type="button" class="btn" data-act="rcCheck">Check ${rcOkIds().length} ca khớp</button>` : ''}</div></div>`
-    + (rcResult.length ? `<div class="card"><div class="rc-sum"><b class="s-ok">Khớp ${cnt('ok')}</b><b class="s-diff">Chưa khớp ${cnt('diff')}</b><b class="s-hr">Thiếu ${cnt('hr')}</b><b class="s-mine">Thừa ${cnt('mine')}</b>${hrSum ? `<b>HR ${mny(hrSum)} · Sổ ${mny(mineSum)}</b>` : ''}</div>${items}</div>` : '') + '</div>';
+    + (rcResult.length ? `<div class="card"><div class="rc-sum"><b class="s-ok">Khớp ${cnt('ok')}</b><b class="s-diff">Chưa khớp ${cnt('diff')}</b><b class="s-hr">Thiếu ${cnt('hr')}</b><b class="s-mine">Thừa ${cnt('mine')}</b>${hrSum ? `<b>HR ${mny(hrSum)} · Sổ ${mny(mineSum)}</b>` : ''}</div>${items}</div>` : '') + '</div></div>';
 }
 
 function renderChrome() {

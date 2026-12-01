@@ -776,3 +776,12 @@ input[type=range]:focus{box-shadow:none}
 @media(min-width:1024px){.tps-scroll{max-height:none;min-height:0}}
 .rc-text{min-height:220px}
 .tps-head p{font-size:13px;color:var(--mut)}
+
+/* căn giữa các trang, đối soát 2 cột */
+.view>.tps{margin-inline:auto!important}
+.rc-grid{display:grid;gap:14px;align-items:start;max-width:860px;margin-inline:auto}
+.rc-grid .card{margin:0}
+@media(min-width:1024px){
+  .rc-grid.two{max-width:none;grid-template-columns:minmax(0,5fr) minmax(0,6fr)}
+  .view:not(:has(.col-a)):not(:has(.tps)){max-width:1100px;margin-inline:auto}
+}
