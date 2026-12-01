@@ -408,3 +408,8 @@ dialog.sheet.small{width:min(92vw,380px);margin:auto;border-radius:22px}
   .day-items .it-side b{min-width:96px;justify-content:flex-end}
   .cal-day .day-items{margin-bottom:0}
 }
+
+.key-row{display:flex;align-items:center;justify-content:space-between;gap:12px;font-weight:500}
+.key-in{width:92px;height:38px;text-align:center;font-weight:800;cursor:pointer;background:var(--seg);text-transform:uppercase;caret-color:transparent}
+.key-in:focus{background:var(--tint);border-color:var(--pri)}
+.hint{font-size:13px;color:var(--mut)}

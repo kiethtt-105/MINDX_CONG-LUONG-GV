@@ -49,7 +49,8 @@ const Api = (() => {
     saveShifts: rows => call('save', { rows }),
     deleteShifts: ids => call('remove', { ids }),
     getProfile: () => call('getProfile'),
-    saveProfile: config => call('saveProfile', { config })
+    saveProfile: config => call('saveProfile', { config }),
+    saveKeys: keys => call('saveKeys', { keys })
   };
 })();
 
@@ -70,7 +71,8 @@ const IC = {
   year: '<path d="M4 20V11M10 20V4M16 20v-7M2 20h20"/>',
   recon: '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 12l3 3 5-6"/>',
   out: '<path d="M9 4H5v16h4M16 8l4 4-4 4M20 12H9"/>',
-  list: '<path d="M5 6h14M5 12h14M5 18h9"/>'
+  list: '<path d="M5 6h14M5 12h14M5 18h9"/>',
+  key: '<rect x="3" y="6" width="18" height="12" rx="3"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/>'
 };
 const ico = n => '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + IC[n] + '</svg>';
 
@@ -165,7 +167,7 @@ const FIELDS = [
 const LOCK_KEYS = ['maLms', 'username', 'emailMindx', 'maHr'];
 const needClass = t => CLASS_TYPES.includes(String(t || '').trim().toUpperCase());
 
-let rows = [], ranks = [], cfg = {}, BUS = [], shifts = [], TYPES = [];
+let rows = [], ranks = [], cfg = {}, BUS = [], shifts = [], TYPES = [], KEYS = {};
 let queue = [], flushing = false, lastSig = '';
 let lastSyncAt = 0, lastPullAt = 0, syncTotal = 0, flushFails = 0, flushTimer = 0, lastPing = 0;
 let tPend = null;
@@ -232,7 +234,7 @@ function showConfirm(msg, title = 'Xác nhận') {
 
 function saveCache() {
   try {
-    localStorage.setItem(CACHE_KEY, JSON.stringify({ rows, ranks, cfg, BUS, shifts, sig: lastSig, savedAt: Date.now() }));
+    localStorage.setItem(CACHE_KEY, JSON.stringify({ rows, ranks, cfg, BUS, shifts, sig: lastSig, keys: KEYS, savedAt: Date.now() }));
   } catch {}
 }
 
@@ -245,6 +247,7 @@ function loadCache() {
     cfg = d.cfg || {};
     BUS = d.BUS || [];
     shifts = d.shifts || [];
+    KEYS = d.keys || {};
     lastSig = d.sig || '';
     lastPullAt = lastSyncAt = d.savedAt || 0;
     return true;
@@ -389,7 +392,7 @@ async function pull() {
   setSync('busy');
   try {
     const d = await Api.bootstrap('');
-    const sig = JSON.stringify([d.rows, d.ranks, d.cfg, d.bus, d.shifts]);
+    const sig = JSON.stringify([d.rows, d.ranks, d.cfg, d.bus, d.shifts, d.keys]);
     lastPullAt = lastSyncAt = Date.now();
     if (sig === lastSig && !queue.length) { setSync('ok'); return true; }
     lastSig = sig;
@@ -398,6 +401,7 @@ async function pull() {
     cfg = d.cfg || {};
     BUS = d.bus || [];
     shifts = d.shifts || [];
+    KEYS = d.keys || {};
     const stale = queue.length ? [] : rows.filter(r => r.type === 'FIXED' && r.salary !== calcSalary(r));
     stale.forEach(r => { r.salary = calcSalary(r); });
     chunk(stale, 100).forEach(c => enqueue({ k: 'save', rows: c.map(wire) }));
@@ -536,8 +540,8 @@ const sel = new Set();
 const flt = { q: '', type: '', st: '' };
 let editId = null, formType = '', repeatDows = new Set();
 let hrText = '', rcResult = [], lastViewKey = '', lpT = 0, lpFired = false;
-const TITLES = { home: 'Tổng quan', cal: 'Lịch', up: 'Sắp tới', me: 'Tài khoản', year: 'Tổng kết năm', recon: 'Đối soát HR', profile: 'Hồ sơ & Rank' };
-const SUB = { year: 'me', recon: 'me', profile: 'me' };
+const TITLES = { home: 'Tổng quan', cal: 'Lịch', up: 'Sắp tới', me: 'Tài khoản', year: 'Tổng kết năm', recon: 'Đối soát HR', profile: 'Hồ sơ & Rank', keys: 'Phím tắt' };
+const SUB = { year: 'me', recon: 'me', profile: 'me', keys: 'me' };
 const stKey = r => (r.cancel ? 'huy' : r.check ? 'da' : 'chua');
 const monthRows = () => rows.filter(r => r.date.startsWith(month));
 const baseRows = () => monthRows().filter(r => r.date <= today());
@@ -702,7 +706,7 @@ function vMe() {
   const now = rankAt(today());
   const row = (act, v, ic, label, cls = '') => `<button type="button" class="${cls}" data-act="${act}"${v ? ` data-v="${v}"` : ''}><span class="mi">${ico(ic)}</span>${label}<span class="chev">${ico('chev')}</span></button>`;
   return `<div class="me-card"><span class="avatar">${esc(initials(cfg.hoTen))}</span><div><div class="nm">${esc(cfg.hoTen || 'Giáo viên')}</div><div class="cd">${esc(cfg.maLms || '')}</div></div>${now ? `<span class="rk">${esc(now)}</span>` : ''}</div>`
-    + `<div class="menu">${row('go', 'profile', 'me', 'Hồ sơ &amp; Rank')}${row('go', 'year', 'year', 'Tổng kết năm')}${row('go', 'recon', 'recon', 'Đối soát HR')}${row('logout', '', 'out', 'Đăng xuất', 'out')}</div>`;
+    + `<div class="menu">${row('go', 'profile', 'me', 'Hồ sơ &amp; Rank')}${row('go', 'year', 'year', 'Tổng kết năm')}${row('go', 'recon', 'recon', 'Đối soát HR')}${row('go', 'keys', 'key', 'Phím tắt')}${row('logout', '', 'out', 'Đăng xuất', 'out')}</div>`;
 }
 
 function vYear() {
@@ -745,6 +749,24 @@ function vProfile() {
     + `<div class="row2"><label class="f"><span>Rank mới</span><select id="rkSel"><option value="">Chọn</option>${rankOpts}</select></label><label class="f"><span>Hiệu lực từ</span><input type="date" id="rkFrom" value="${t}" /></label></div>`
     + `<button type="button" class="btn primary block" data-act="applyRank">Áp dụng</button>${hist ? `<div class="scroll-x" style="margin-top:14px">${hist}</div>` : ''}</div>`
     + `<div class="card"><div class="head"><h3>${now ? 'Đơn giá · Rank ' + esc(now) : 'Đơn giá'}</h3><button type="button" class="btn sm" data-act="rkReload">Tải lại</button></div>${price ? `<div class="scroll-x">${price}</div>` : ''}</div>`;
+}
+
+const DEFAULT_KEYS = [
+  ['month', 'Bảng công', '1'], ['cal', 'Lịch tháng', '2'], ['up', 'Dự kiến', '3'], ['year', 'Tổng kết năm', '4'], ['hist', 'Lịch sử ca', '5'], ['recon', 'Đối soát HR', '6'],
+  ['add', 'Thêm ca', 'N'], ['prev', 'Tháng / năm trước', '←'], ['next', 'Tháng / năm sau', '→'], ['sal', 'Xem / ẩn lương', 'S'], ['find', 'Tìm kiếm', 'F'],
+  ['all', 'Chọn tất cả', 'A'], ['check', 'Check / bỏ check', 'C'], ['dup', 'Nhân đôi', 'D'], ['del', 'Xóa', 'Del']
+];
+const keyOf = id => KEYS[id] || (DEFAULT_KEYS.find(x => x[0] === id) || [])[2] || '';
+const normKey = e => {
+  if (e.key === 'ArrowLeft') return '←';
+  if (e.key === 'ArrowRight') return '→';
+  if (e.key === 'Delete' || e.key === 'Backspace') return 'Del';
+  return e.key.length === 1 ? e.key.toUpperCase() : '';
+};
+
+function vKeys() {
+  const list = DEFAULT_KEYS.map(([id, label]) => `<label class="key-row"><span>${esc(label)}</span><input class="key-in" data-kid="${id}" value="${esc(keyOf(id))}" readonly autocomplete="off" aria-label="${esc(label)}" /></label>`).join('');
+  return `<div class="card"><div class="head"><h3>Phím tắt</h3><button type="button" class="btn sm" data-act="resetKeys">Mặc định</button></div><p class="hint">Bấm vào ô rồi nhấn phím muốn gán. Thay đổi đồng bộ hai chiều với sheet PHIM_TAT.</p>${list}<button type="button" class="btn primary block" data-act="saveKeys">Lưu phím tắt</button></div>`;
 }
 
 const RC = CONFIG.RECON;
@@ -842,7 +864,7 @@ function renderView() {
     return;
   }
   const y = window.scrollY;
-  v.innerHTML = ({ home: vHome, cal: vCal, up: vUp, me: vMe, year: vYear, recon: vRecon, profile: vProfile })[cur]();
+  v.innerHTML = ({ home: vHome, cal: vCal, up: vUp, me: vMe, year: vYear, recon: vRecon, profile: vProfile, keys: vKeys })[cur]();
   window.scrollTo(0, y);
   if (cur === 'home') { fillList(); fillNext(); }
 }
@@ -1335,11 +1357,84 @@ const ACT = {
     $('rcText').blur();
     renderAll();
   },
+  saveKeys: async () => {
+    const list = [...document.querySelectorAll('#view [data-kid]')].map(i => {
+      const d = DEFAULT_KEYS.find(x => x[0] === i.dataset.kid);
+      return { id: d[0], label: d[1], key: i.value.trim() };
+    });
+    if (list.some(x => !x.key)) return toast('Mỗi hành động cần một phím');
+    const seen = new Set();
+    for (const x of list) {
+      if (seen.has(x.key)) return toast('Phím ' + x.key + ' bị trùng');
+      seen.add(x.key);
+    }
+    if (!navigator.onLine) return toast('Đang offline');
+    try {
+      await Api.saveKeys(list);
+      KEYS = Object.fromEntries(list.map(x => [x.id, x.key]));
+      saveCache();
+      toast('Đã lưu phím tắt');
+    } catch (e) {
+      if (e.code !== 'SESSION_EXPIRED') toast('Lỗi: ' + e.message);
+    }
+  },
+  resetKeys: () => document.querySelectorAll('#view [data-kid]').forEach(i => { i.value = DEFAULT_KEYS.find(x => x[0] === i.dataset.kid)[2]; }),
   rcCheck: () => {
     setChecked(rcResult.filter(x => x.s === 'ok').map(x => x.m.id), true);
     toast('Đã check các ca khớp');
   }
 };
+
+const inList = () => ['home', 'cal', 'up'].includes(cur);
+const needSel = fn => () => { if (inList() && sel.size) fn(); else toast('Chọn ca trước (phím ' + keyOf('all') + ' để chọn tất cả)'); };
+const KEY_ACT = {
+  month: () => go('home'),
+  cal: () => go('cal'),
+  up: () => go('up'),
+  year: () => go('year'),
+  hist: () => { flt.q = ''; flt.type = ''; flt.st = ''; go('home'); },
+  recon: () => go('recon'),
+  add: () => openForm(),
+  prev: () => { if (['home', 'cal', 'year', 'recon'].includes(cur)) navPeriod(-1); },
+  next: () => { if (['home', 'cal', 'year', 'recon'].includes(cur)) navPeriod(1); },
+  sal: toggleSal,
+  find: () => {
+    if (cur !== 'home') go('home');
+    setTimeout(() => { const q = $('q'); if (q) { q.focus(); q.select(); } }, 0);
+  },
+  all: () => {
+    if (!inList()) return;
+    const ids = [...document.querySelectorAll('#view .it')].map(x => x.dataset.id);
+    if (!ids.length) return;
+    const full = ids.every(id => sel.has(id));
+    ids.forEach(id => (full ? sel.delete(id) : sel.add(id)));
+    selMode = sel.size > 0;
+    renderAll();
+  },
+  check: needSel(bulkCheck),
+  dup: needSel(openDup),
+  del: needSel(bulkDelete)
+};
+
+document.addEventListener('keydown', e => {
+  const t = e.target;
+  if (t && t.dataset && t.dataset.kid) {
+    if (e.key === 'Tab') return;
+    e.preventDefault();
+    const k = normKey(e);
+    if (k) t.value = k;
+    return;
+  }
+  if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing || $('app').hidden) return;
+  if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
+  if (document.querySelector('dialog[open]')) return;
+  const k = normKey(e);
+  if (!k) return;
+  const hit = DEFAULT_KEYS.find(([id]) => keyOf(id) === k);
+  if (!hit || !KEY_ACT[hit[0]]) return;
+  e.preventDefault();
+  KEY_ACT[hit[0]]();
+});
 
 document.addEventListener('click', e => {
   if (lpFired) { lpFired = false; e.preventDefault(); return; }
