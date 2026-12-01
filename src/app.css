@@ -1331,3 +1331,84 @@ input.ro:focus{box-shadow:none;border-color:var(--line)}
 
 @media(prefers-reduced-motion:reduce){#bnav::after{animation:none}}
 @media print{#bnav{display:none!important}.shell{padding-top:0!important}}
+
+
+/* =====================================================================
+   PHỐI MÀU MỚI · "Neon Ink"
+   nền xanh-đen tím · neon A = hồng đỏ thương hiệu · neon B = tím · neon C(cy) = cyan (trạng thái đồng bộ)
+   Muốn đổi màu chỉ cần sửa các biến trong khối này.
+   ===================================================================== */
+:root[data-theme=dark]{
+  --bg:#08070f;--card:#110f1e;--seg:#1a1731;--line:#2b2648;--th-bg:#0d0b19;--row-line:#1e1a35;--tint:#251a3d;
+  --ink:#f5f2ff;--mut:#a9a3ca;--ph:#7a7499;--dash:#3b3560;--slider:#3b3560;
+  --pri:#ff4d7d;--pri2:#ff93b4;
+  --neon-a:#ff2e63;--neon-b:#8b5cff;--cy:#22e1ff;
+  --ok:#2ee6a6;--ok-bg:#0b3a30;--warn:#ffc24d;--warn-bg:#3a2d0c;--bad:#ff5c7a;--bad-bg:#44152b;--danger-line:#6a2450;
+  --toast-bg:#f5f2ff;--toast-fg:#110f1e;--toast-act:#e3153f;
+  --pop-sh:0 20px 54px rgba(2,0,12,.7)}
+body{background-image:
+  radial-gradient(900px 520px at 6% -10%,color-mix(in srgb,var(--neon-a) 13%,transparent),transparent 70%),
+  radial-gradient(800px 480px at 100% 0%,color-mix(in srgb,var(--neon-b) 16%,transparent),transparent 70%),
+  radial-gradient(700px 420px at 100% 100%,color-mix(in srgb,var(--cy) 6%,transparent),transparent 70%)}
+.up{background:linear-gradient(160deg,#1d1033,#0d0a1b)}
+dialog::backdrop{background:rgba(5,3,16,.62)}
+.stat,.table-wrap,.card,.next,.rcard,.ychart,.up-m{
+  border-color:color-mix(in srgb,var(--neon-b) 30%,var(--line));
+  box-shadow:0 0 0 1px color-mix(in srgb,var(--neon-b) 6%,transparent),0 0 24px -12px color-mix(in srgb,var(--neon-b) 70%,transparent)}
+#bnav{border-bottom-color:color-mix(in srgb,var(--neon-b) 45%,var(--line));
+  box-shadow:0 12px 36px -14px color-mix(in srgb,var(--neon-b) 60%,transparent)}
+#bnav::after{background:linear-gradient(90deg,var(--neon-a),var(--neon-b),var(--cy),var(--neon-b),var(--neon-a));background-size:200% 100%}
+#bnav .nav-list>button.on{background:linear-gradient(180deg,transparent 30%,color-mix(in srgb,var(--neon-b) 22%,transparent))}
+#bnav .nav-list>button.on svg{color:var(--pri2)}
+
+/* =====================================================================
+   THANH ĐỒNG BỘ DỮ LIỆU (dựng lại)
+   1) Chip trạng thái ở tiêu đề: chấm/vòng quay + chữ ("Đang gửi 2/5", "Đã đồng bộ · 14:32"…), bấm để đồng bộ lại
+   2) Thanh tiến trình neon chạy ở đáy thanh tab:
+        busy không biết %  → vệt sáng chạy qua lại
+        busy có hàng đợi   → thanh dài dần theo số thay đổi đã gửi
+        xong               → nháy xanh lá rồi tắt
+        offline            → vạch cam đứt nét · lỗi → đỏ nhấp nháy
+   ===================================================================== */
+:root{--sync-c:var(--cy)}
+#sync{display:inline-flex;align-items:center;gap:8px;flex:none;width:auto;height:34px;min-height:0;margin:0 6px 0 0;padding:0 13px 0 11px;
+  border-radius:99px;border:1px solid color-mix(in srgb,var(--sync-c) 50%,var(--line));
+  background:color-mix(in srgb,var(--sync-c) 10%,var(--card));color:var(--ink);
+  font:600 13px/1 'Be Vietnam Pro',system-ui,sans-serif;white-space:nowrap;cursor:pointer;animation:none;
+  box-shadow:0 0 14px -4px color-mix(in srgb,var(--sync-c) 70%,transparent);
+  transition:border-color .25s,background-color .25s,box-shadow .25s,transform .15s}
+#sync:active{transform:scale(.96)}
+#sync::before{content:"";flex:none;width:9px;height:9px;border-radius:50%;background:var(--sync-c);
+  box-shadow:0 0 8px var(--sync-c),0 0 16px color-mix(in srgb,var(--sync-c) 60%,transparent)}
+#sync[data-s=ok]{--sync-c:var(--ok)}
+#sync[data-s=busy]{--sync-c:var(--cy)}
+#sync[data-s=off]{--sync-c:var(--warn)}
+#sync[data-s=err]{--sync-c:var(--bad)}
+#sync[data-s=busy]::before{width:14px;height:14px;background:none;box-shadow:none;
+  border:2px solid color-mix(in srgb,var(--sync-c) 28%,transparent);border-top-color:var(--sync-c);animation:spin .8s linear infinite}
+#sync[data-s=err]::before{animation:pulse 1s infinite}
+#sync.pending{border-style:dashed}
+#sync:focus-visible{outline:0;box-shadow:0 0 0 3px color-mix(in srgb,var(--sync-c) 35%,transparent)}
+@media(max-width:480px){#sync{padding:0 11px}#sync .sync-txt{display:none}}
+
+/* thanh tiến trình neon ở đáy thanh tab */
+#bnav::before{content:"";position:absolute;left:0;bottom:-2px;height:4px;width:0;opacity:0;pointer-events:none;z-index:2;
+  border-radius:4px;background:linear-gradient(90deg,transparent,var(--sync-c),#fff);
+  box-shadow:0 0 12px var(--sync-c),0 0 30px var(--sync-c);
+  transition:width .35s var(--ease),opacity .3s}
+html[data-sync=busy]{--sync-c:var(--cy)}
+html[data-sync=busy] #bnav::before{opacity:1;width:34%;animation:syncSweep 1.15s var(--ease) infinite}
+html[data-sync=busy][data-det] #bnav::before{width:max(8%,calc(var(--sync-p,0) * 100%));animation:none;
+  background:linear-gradient(90deg,var(--neon-b),var(--cy),#fff)}
+html[data-sync=ok][data-flash] #bnav::before{opacity:1;width:100%;background:var(--ok);
+  box-shadow:0 0 14px var(--ok),0 0 34px var(--ok);animation:syncDone 1.5s ease forwards}
+html[data-sync=off] #bnav::before{opacity:.95;width:100%;background:repeating-linear-gradient(90deg,var(--warn) 0 16px,transparent 16px 26px);
+  box-shadow:0 0 10px var(--warn)}
+html[data-sync=err] #bnav::before{opacity:1;width:100%;background:var(--bad);box-shadow:0 0 14px var(--bad),0 0 30px var(--bad);animation:syncPulse 1.3s ease-in-out infinite}
+@keyframes syncSweep{0%{transform:translateX(-100%)}100%{transform:translateX(300%)}}
+@keyframes syncDone{0%,65%{opacity:1}100%{opacity:0}}
+@keyframes syncPulse{50%{opacity:.35}}
+@media(prefers-reduced-motion:reduce){
+  html[data-sync=busy] #bnav::before{animation:none;width:34%}
+  html[data-sync=err] #bnav::before{animation:none}
+}

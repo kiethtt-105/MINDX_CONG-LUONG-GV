@@ -712,20 +712,49 @@ function enqueue(op) {
   saveQueue();
 }
 
+let syncTotal = 0, flashT = 0;
 function setSync(st) {
-  const e = $('sync');
+  const e = $('sync'), root = document.documentElement;
+  const prev = e.dataset.s;
   const n = queue.length;
   if (st === 'ok' && n) st = 'busy';
   e.dataset.s = st;
+  root.dataset.sync = st;
   const okTxt = 'Đã đồng bộ' + (lastSyncAt ? ' lúc ' + hhmm(lastSyncAt) : '');
   e.title = n ? 'Chờ đồng bộ ' + n + ' thay đổi' : { ok: okTxt, busy: 'Đang cập nhật ngầm...', off: 'Đang offline — dữ liệu được giữ trên máy', err: 'Chưa đồng bộ được — sẽ tự thử lại' }[st];
   e.classList.toggle('pending', n > 0);
+  // chữ trạng thái + thanh tiến trình neon ở đáy thanh tab
+  const total = Math.max(syncTotal, n);
+  let txt;
+  if (st === 'busy') {
+    if (n) {
+      txt = 'Đang gửi ' + Math.min(total, total - n + 1) + '/' + total;
+      root.dataset.det = '1';
+      root.style.setProperty('--sync-p', total ? (total - n) / total : 0);
+    } else {
+      txt = 'Đang cập nhật…';
+      delete root.dataset.det;
+    }
+  } else {
+    delete root.dataset.det;
+    if (st === 'ok') txt = 'Đã đồng bộ' + (lastSyncAt ? ' · ' + hhmm(lastSyncAt) : '');
+    else if (st === 'off') txt = 'Offline' + (n ? ' · ' + n + ' chờ gửi' : '');
+    else txt = 'Lỗi đồng bộ · bấm để thử lại';
+  }
+  const t = $('syncTxt');
+  if (t) t.textContent = txt;
+  if (prev === 'busy' && st === 'ok') {
+    root.dataset.flash = '1';
+    clearTimeout(flashT);
+    flashT = setTimeout(() => { delete root.dataset.flash; }, 1500);
+  }
 }
 
 let flushFails = 0, flushTimer = 0;
 async function flush() {
   if (flushing || !queue.length || !navigator.onLine || $('app').hidden) return;
   flushing = true;
+  syncTotal = queue.length;
   setSync('busy');
   let sent = false;
   try {
@@ -755,10 +784,12 @@ async function flush() {
       setSync('err');
     }
     flushing = false;
+    syncTotal = 0;
     return;
   }
   flushFails = 0;
   flushing = false;
+  syncTotal = 0;
   if (sent) { lastSyncAt = Date.now(); saveCache(); }
   setSync('ok');
 }
@@ -2237,7 +2268,7 @@ document.querySelectorAll('.view-toggle').forEach(seg => {
 // Luôn dùng giao diện tối
 document.documentElement.dataset.theme = 'dark';
 try { localStorage.removeItem('gv_theme'); } catch {}
-document.querySelectorAll('meta[name=theme-color]').forEach(m => m.setAttribute('content', '#0e0a0c'));
+document.querySelectorAll('meta[name=theme-color]').forEach(m => m.setAttribute('content', '#08070f'));
 
 const MORE_PAGES = ['hist', 'recon', 'profile'];
 function renderNav() {
@@ -2277,6 +2308,7 @@ document.addEventListener('pointerdown', e => {
   if (!$('moreMenu').hidden && !e.target.closest('#moreMenu,#navMore')) toggleMore(false);
 });
 on('fab', 'click', () => openForm());
+on('sync', 'click', () => $('refresh').click());
 
 function swipeFx(n) {
   const m = document.querySelector('.main');
