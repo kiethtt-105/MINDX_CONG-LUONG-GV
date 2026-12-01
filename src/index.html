@@ -62,10 +62,12 @@
     <nav class="tabbar" id="tabbar" aria-label="Điều hướng">
       <button type="button" data-tab="home"><i data-ic="home"></i><span>Tổng quan</span></button>
       <button type="button" data-tab="cal"><i data-ic="cal"></i><span>Lịch</span></button>
-      <button type="button" class="tab-add" id="tabAdd" aria-label="Thêm ca"><i data-ic="plus"></i></button>
       <button type="button" data-tab="up"><i data-ic="up"></i><span>Sắp tới</span><em id="upN" hidden></em></button>
-      <button type="button" data-tab="me"><i data-ic="me"></i><span>Tài khoản</span></button>
+      <button type="button" data-tab="profile"><i data-ic="me"></i><span>Hồ sơ</span></button>
+      <button type="button" data-tab="recon"><i data-ic="recon"></i><span>Đối soát</span></button>
+      <button type="button" data-tab="set"><i data-ic="set"></i><span>Cài đặt</span></button>
     </nav>
+    <button type="button" class="fab" id="tabAdd" aria-label="Thêm ca"><i data-ic="plus"></i></button>
   </div>
 
   <dialog id="dlg" class="sheet" aria-labelledby="dTitle">
@@ -78,13 +80,13 @@
         <section class="grp"><h3 class="grp-t">Thời gian &amp; địa điểm</h3>
         <div class="f" data-f="type"><span>Loại trực</span><div class="pills" id="fType"></div></div>
         <div class="row2">
-          <label class="f" data-f="date"><span>Ngày</span><input type="date" id="fDate" /></label>
+          <label class="f" data-f="date"><span>Ngày</span><input type="text" data-pk="date" id="fDate" /></label>
           <label class="f" data-f="bu"><span>Cơ sở</span><select id="fBu"></select></label>
         </div>
         <label class="f" data-f="shift"><span>Ca / Shift</span><select id="fShift"></select></label>
         <div class="row2">
-          <label class="f"><span>Bắt đầu</span><input type="time" id="fStart" /></label>
-          <label class="f"><span>Kết thúc</span><input type="time" id="fEnd" /></label>
+          <label class="f"><span>Bắt đầu</span><input type="text" data-pk="time" id="fStart" /></label>
+          <label class="f"><span>Kết thúc</span><input type="text" data-pk="time" id="fEnd" /></label>
         </div>
         </section>
         <section class="grp"><h3 class="grp-t">Chi tiết ca</h3>
@@ -103,7 +105,7 @@
           <div class="repeat" id="repeatFields" hidden>
             <div class="row2">
               <label class="f"><span>Buổi bắt đầu</span><input type="number" id="fSess" min="1" max="999" value="1" inputmode="numeric" /></label>
-              <label class="f"><span>Đến ngày</span><input type="date" id="fUntil" /></label>
+              <label class="f"><span>Đến ngày</span><input type="text" data-pk="date" id="fUntil" /></label>
             </div>
             <div class="f"><span>Các thứ</span><div class="pills" id="fDows"></div></div>
           </div>
@@ -129,7 +131,7 @@
   <dialog id="dupDlg" class="sheet small" aria-labelledby="dupTitle">
     <form id="dupForm" novalidate>
       <div class="sh-head"><h2 id="dupTitle">Nhân đôi ca</h2><button type="button" class="icon-btn" id="dupClose" aria-label="Đóng"></button></div>
-      <div class="sh-body"><label class="f"><span>Ngày bắt đầu</span><input type="date" id="dupFrom" /></label></div>
+      <div class="sh-body"><label class="f"><span>Ngày bắt đầu</span><input type="text" data-pk="date" id="dupFrom" /></label></div>
       <div class="sh-foot end"><button type="submit" class="btn primary">Nhân đôi</button></div>
     </form>
   </dialog>

@@ -74,7 +74,11 @@ const IC = {
   list: '<path d="M5 6h14M5 12h14M5 18h9"/>',
   key: '<rect x="3" y="6" width="18" height="12" rx="3"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/>',
   filter: '<path d="M3 5h18l-7 8v6l-4-2v-4z"/>',
-  sound: '<path d="M4 9v6h4l5 4V5L8 9zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>'
+  sound: '<path d="M4 9v6h4l5 4V5L8 9zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>',
+  alert: '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.6v.01"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6v.01"/>',
+  set: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/>'
 };
 const ico = n => '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + IC[n] + '</svg>';
 
@@ -253,7 +257,17 @@ function toast(m, o = {}) {
     tPend = null;
     p();
   }
-  t.textContent = m;
+  const ms = String(m);
+  const kind = o.kind || (/^(Lỗi|Còn thiếu|Giờ kết thúc|Link LMS không|Chọn |Tối đa|Đang offline|Các ca|Máy chủ|Chưa|Nhập|Sai|Không|Mỗi hành|Phím .* trùng|TPS)/.test(ms) ? 'err' : /^Đã |^Rank /.test(ms) ? 'ok' : 'info');
+  t.dataset.k = kind;
+  t.innerHTML = '<i class="t-ic">' + ico(kind === 'ok' ? 'check' : kind === 'err' ? 'alert' : 'info') + '</i>';
+  const sp = document.createElement('span');
+  sp.className = 't-tx';
+  sp.textContent = ms;
+  t.appendChild(sp);
+  t.style.setProperty('--dur', (o.ms || 2600) + 'ms');
+  t.classList.remove('on');
+  void t.offsetWidth;
   if (o.label) {
     const b = document.createElement('button');
     b.type = 'button';
@@ -612,8 +626,8 @@ let editId = null, formType = '', repeatDows = new Set();
 let hrText = '', rcTps = [], rcFilter = '', rcResult = [], lastViewKey = '', lpT = 0, lpFired = false, booting = false;
 const skBlock = (h, w = '100%') => `<div class="sk" style="height:${h}px;width:${w}"></div>`;
 const skeleton = () => '<div class="col-a">' + skBlock(40) + skBlock(138) + skBlock(76) + '</div><div class="col-b">' + skBlock(38) + '<div class="sk-list">' + Array.from({ length: 6 }, () => skBlock(56)).join('') + '</div></div>';
-const TITLES = { home: 'Tổng quan', cal: 'Lịch', up: 'Sắp tới', me: 'Tài khoản', year: 'Tổng kết năm', recon: 'Đối soát HR', profile: 'Hồ sơ & Rank', keys: 'Phím tắt', sound: 'Âm thanh & rung' };
-const SUB = { year: 'me', recon: 'me', profile: 'me', keys: 'me', sound: 'me' };
+const TITLES = { home: 'Tổng quan', cal: 'Lịch', up: 'Sắp tới', set: 'Cài đặt', year: 'Tổng kết năm', recon: 'Đối soát', profile: 'Hồ sơ & Rank', keys: 'Phím tắt', sound: 'Âm thanh & rung' };
+const SUB = { year: 'home', keys: 'set', sound: 'set' };
 (function restoreNav() {
   try {
     const n = JSON.parse(sessionStorage.getItem(NAV_KEY) || 'null');
@@ -828,7 +842,7 @@ function vHome() {
   const tab = (act, v, ic, label, on) => `<button type="button" class="ptab${on ? ' on' : ''}" data-act="${act}"${v ? ` data-v="${v}"` : ''}>${ico(ic)}${label}</button>`;
   return '<div class="tps">'
     + `<section class="pf-card"><div class="pf-ban"><span class="pf-av">${esc(String(nm).trim().charAt(0).toUpperCase() || 'G')}</span><div class="pf-nm"><b>${esc(nm.toUpperCase())}</b><span>${esc(cfg.username || cfg.maLms || '')}</span></div><button type="button" class="btn sm pf-up" data-act="rkReload">Cập nhật</button></div>`
-    + `<div class="pf-bar"><div class="pf-tabs">${tab('go', 'profile', 'me', 'Hồ sơ', false)}${tab('go', 'year', 'year', 'Tổng kết năm', false)}${tab('', '', 'recon', 'Kiểm tra công &amp; lương', true)}${tab('go', 'recon', 'list', 'Đối soát', false)}</div>`
+    + `<div class="pf-bar"><div class="pf-tabs">${tab('', '', 'recon', 'Kiểm tra công &amp; lương', true)}${tab('go', 'year', 'year', 'Tổng kết năm', false)}</div>`
     + periodBar(monthLabel(month), { today: 'Tháng này' }).replace('class="period"', 'class="period pf-period"') + '</div></section>'
     + '<section class="next" id="nx" hidden></section>'
     + `<section class="tps-card"><div class="tps-head"><div><h2>Công đã check của bạn</h2><p>${flt.all ? 'Tất cả các tháng' : esc(monthLabel(month))}</p></div>`
@@ -877,11 +891,14 @@ function vUp() {
   return '<div class="col-a">' + sum + brk + '</div><div class="col-b">' + keys.map(k => `<div class="up-m">${monthLabel(k)}<em>${groups[k].length} ca</em></div>${dayGroups(groups[k])}`).join('') + '</div>';
 }
 
-function vMe() {
+function vSet() {
   const now = rankAt(today());
   const row = (act, v, ic, label, cls = '') => `<button type="button" class="${cls}" data-act="${act}"${v ? ` data-v="${v}"` : ''}><span class="mi">${ico(ic)}</span>${label}<span class="chev">${ico('chev')}</span></button>`;
+  const th = document.documentElement.getAttribute('data-theme') || 'auto';
+  const seg = [['auto', 'Tự động'], ['light', 'Sáng'], ['dark', 'Tối']].map(([v, l]) => `<button type="button" class="${th === v ? 'on' : ''}" data-act="theme" data-v="${v}">${l}</button>`).join('');
   return '<div class="tps narrow">' + `<div class="me-card"><span class="avatar">${esc(initials(cfg.hoTen))}</span><div><div class="nm">${esc(cfg.hoTen || 'Giáo viên')}</div><div class="cd">${esc(cfg.maLms || '')}</div></div>${now ? `<span class="rk">${esc(now)}</span>` : ''}</div>`
-    + `<div class="menu">${row('go', 'profile', 'me', 'Hồ sơ &amp; Rank')}${row('go', 'year', 'year', 'Tổng kết năm')}${row('go', 'recon', 'recon', 'Đối soát HR')}${row('go', 'keys', 'key', 'Phím tắt')}${row('go', 'sound', 'sound', 'Âm thanh &amp; rung')}${row('logout', '', 'out', 'Đăng xuất', 'out')}</div>` + '</div>';
+    + `<div class="card"><div class="head"><h3>Giao diện</h3></div><div class="seg wide">${seg}</div></div>`
+    + `<div class="menu">${row('go', 'keys', 'key', 'Phím tắt')}${row('go', 'sound', 'sound', 'Âm thanh &amp; rung')}${row('logout', '', 'out', 'Đăng xuất', 'out')}</div>` + '</div>';
 }
 
 function vYear() {
@@ -912,7 +929,7 @@ function vProfile() {
   const fields = FIELDS.map(([k, l, ty]) => {
     const v = cfg[k] || '';
     const lock = LOCK_KEYS.includes(k) && v;
-    return `<label class="f"><span>${l}</span><input data-k="${k}" type="${ty === 'date' ? 'date' : 'text'}" value="${esc(v)}"${lock ? ' readonly class="ro"' : ''} autocomplete="off" /></label>`;
+    return `<label class="f"><span>${l}</span><input data-k="${k}" type="text"${ty === 'date' ? ' data-pk="date"' : ''} value="${esc(v)}"${lock ? ' readonly class="ro"' : ''} autocomplete="off" /></label>`;
   }).join('');
   const rankOpts = [...new Set(ranks.map(r => r.rank))].map(n => `<option value="${esc(n)}"${n === now ? ' selected' : ''}>${esc(n)}</option>`).join('');
   const curFrom = (h.filter(y => y.from <= t).pop() || h[0] || {}).from;
@@ -921,7 +938,7 @@ function vProfile() {
   const price = mine.length ? `<table class="tbl"><thead><tr><th>Phân loại</th><th class="n">Đơn giá</th><th class="c">%</th></tr></thead><tbody>${mine.map(r => `<tr><td>${esc(r.type)}</td><td class="n">${money(r.rate)}${r.flat ? ' / ca' : '/giờ'}</td><td class="c">${r.usePct ? 'Có' : 'Không'}</td></tr>`).join('')}</tbody></table>` : '';
   return `<div class="card"><div class="head"><h3>Thông tin cá nhân</h3></div>${fields}<button type="button" class="btn primary block" id="cfgSave" data-act="saveCfg" disabled>Lưu thông tin</button></div>`
     + `<div class="card"><div class="head"><h3>Rank</h3><span class="tag" style="--th:0">${esc(now || 'Chưa chọn')}</span></div>`
-    + `<div class="row2"><label class="f"><span>Rank mới</span><select id="rkSel"><option value="">Chọn</option>${rankOpts}</select></label><label class="f"><span>Hiệu lực từ</span><input type="date" id="rkFrom" value="${t}" /></label></div>`
+    + `<div class="row2"><label class="f"><span>Rank mới</span><select id="rkSel"><option value="">Chọn</option>${rankOpts}</select></label><label class="f"><span>Hiệu lực từ</span><input type="text" data-pk="date" id="rkFrom" value="${t}" /></label></div>`
     + `<button type="button" class="btn primary block" data-act="applyRank">Áp dụng</button>${hist ? `<div class="scroll-x" style="margin-top:14px">${hist}</div>` : ''}</div>`
     + `<div class="card"><div class="head"><h3>${now ? 'Đơn giá · Rank ' + esc(now) : 'Đơn giá'}</h3><button type="button" class="btn sm" data-act="rkReload">Tải lại</button></div>${price ? `<div class="scroll-x">${price}</div>` : ''}</div>`;
 }
@@ -1085,16 +1102,16 @@ function fillRc() {
 
 function vRecon() {
   return '<div class="tps"><div class="rc-grid">'
-    + `<div class="card"><label class="f"><span>Bảng công</span><textarea id="rcText" class="rc-text">${esc(hrText)}</textarea></label>`
-    + `<div class="rc-actions"><button type="button" class="btn primary" data-act="rcRun">So sánh &amp; check</button>${rcOkIds().length ? `<button type="button" class="btn" data-act="rcCheck">Check ${rcOkIds().length} ca khớp</button>` : ''}</div></div>`
+    + `<section class="card"><div class="head"><h3>Dán bảng công từ TPS</h3></div><p class="hint">Vào TPS, bôi đen cả bảng (từ dòng tiêu đề) rồi dán vào ô bên dưới. App sẽ so với sổ và tự check các ca khớp.</p>`
+    + `<label class="f"><span>Dữ liệu TPS</span><textarea id="rcText" class="rc-text" placeholder="Dán bảng công tại đây">${esc(hrText)}</textarea></label>`
+    + `<div class="rc-actions"><button type="button" class="btn primary lg" data-act="rcRun">So sánh &amp; check</button>${rcOkIds().length ? `<button type="button" class="btn lg" data-act="rcCheck">Check ${rcOkIds().length} ca khớp</button>` : ''}</div></section>`
     + '</div><div id="rcOut"></div></div>';
 }
 
 function renderChrome() {
   $('abTitle').textContent = TITLES[cur];
   $('back').hidden = !SUB[cur];
-  const wide = window.matchMedia('(min-width:640px)').matches;
-  const hl = wide && ['year', 'recon'].includes(cur) ? cur : (SUB[cur] || cur);
+  const hl = SUB[cur] || cur;
   document.querySelectorAll('#tabbar [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === hl));
   const up = rows.filter(r => r.date > today()).length;
   $('upN').hidden = !up;
@@ -1111,7 +1128,7 @@ function renderChrome() {
 function renderView() {
   const v = $('view');
   const ae = document.activeElement;
-  if (ae && v.contains(ae) && ['INPUT', 'TEXTAREA', 'SELECT'].includes(ae.tagName)) {
+  if (ae && v.contains(ae) && !ae.dataset.pk && ['INPUT', 'TEXTAREA', 'SELECT'].includes(ae.tagName)) {
     if (ae.id === 'q') fillList();
     if (ae.id === 'rcText') fillRc();
     return;
@@ -1119,7 +1136,10 @@ function renderView() {
   const y = window.scrollY;
   const lt = $('hList') ? $('hList').scrollTop : 0;
   if (booting && !rows.length && ['home', 'cal', 'up', 'year'].includes(cur)) { v.innerHTML = skeleton(); return; }
-  v.innerHTML = ({ home: vHome, cal: vCal, up: vUp, me: vMe, year: vYear, recon: vRecon, profile: vProfile, keys: vKeys, sound: vSound })[cur]();
+  Dd.close();
+  Pk.close();
+  v.innerHTML = ({ home: vHome, cal: vCal, up: vUp, set: vSet, year: vYear, recon: vRecon, profile: vProfile, keys: vKeys, sound: vSound })[cur]();
+  Pk.init(v);
   if (cur === 'home') {
     fillList();
     fillNext();
@@ -1658,6 +1678,12 @@ const ACT = {
     if (ids.length) { setChecked(ids, true); toast('Đã check ' + ids.length + ' ca khớp'); }
   },
   rcF: b => { rcFilter = b.dataset.v; fillRc(); },
+  theme: b => {
+    const v = b.dataset.v, r = document.documentElement;
+    try { if (v === 'auto') localStorage.removeItem('gv_theme'); else localStorage.setItem('gv_theme', v); } catch {}
+    if (v === 'auto') r.removeAttribute('data-theme'); else r.setAttribute('data-theme', v);
+    renderAll();
+  },
   sal: toggleSal
 };
 
@@ -1883,7 +1909,7 @@ document.querySelectorAll('[data-ic]').forEach(el => { el.innerHTML = ico(el.dat
 /* ===== trình thả xuống tùy biến (thay danh sách mặc định của trình duyệt) ===== */
 const Dd = (() => {
   let menu = null, cur = null;
-  const fine = () => window.matchMedia('(pointer:fine)').matches;
+  const fine = () => true;
   const close = () => { if (menu) menu.remove(); menu = null; cur = null; };
   function place() {
     if (!menu || !cur) return;
@@ -1928,10 +1954,14 @@ const Dd = (() => {
   }
   document.addEventListener('mousedown', e => {
     const s = e.target.closest && e.target.closest('select');
-    if (s && fine() && !s.disabled) {
-      e.preventDefault();
-      if (menu && cur === s) close(); else { s.focus(); open(s); }
-    } else if (menu && !e.target.closest('.dd')) close();
+    if (s) { if (!s.disabled) e.preventDefault(); }
+    else if (menu && !e.target.closest('.dd')) close();
+  }, true);
+  document.addEventListener('click', e => {
+    const s = e.target.closest && e.target.closest('select');
+    if (!s || s.disabled) return;
+    e.preventDefault();
+    if (menu && cur === s) close(); else { s.focus(); open(s); }
   }, true);
   document.addEventListener('keydown', e => {
     if (menu) {
@@ -1952,6 +1982,109 @@ const Dd = (() => {
   window.addEventListener('resize', close);
   window.addEventListener('scroll', e => { if (menu && !(e.target.closest && e.target.closest('.dd'))) close(); }, true);
   return { close };
+})();
+
+/* ===== chọn ngày / giờ tự vẽ (thay date/time gốc của trình duyệt) ===== */
+const Pk = (() => {
+  const desc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+  let pop = null, cur = null;
+  const kind = el => el.dataset.pk;
+  const disp = el => { const v = el._v || ''; desc.set.call(el, v ? (kind(el) === 'date' ? fmtFull(v) : v) : ''); };
+  function init(root = document) {
+    root.querySelectorAll('input[data-pk]').forEach(el => {
+      if (el._pk) return;
+      el._pk = true;
+      let v = el.getAttribute('value') || '';
+      if (kind(el) === 'date') v = /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : '';
+      el._v = v;
+      el.readOnly = true;
+      el.classList.add('pk');
+      el.setAttribute('inputmode', 'none');
+      el.placeholder = kind(el) === 'date' ? 'dd/mm/yyyy' : '--:--';
+      Object.defineProperty(el, 'value', { configurable: true, get() { return this._v; }, set(x) { this._v = String(x == null ? '' : x); disp(this); } });
+      disp(el);
+    });
+  }
+  const close = () => { if (pop) pop.remove(); pop = null; cur = null; };
+  function place() {
+    if (!pop || !cur) return;
+    const r = cur.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
+    const below = window.innerHeight - r.bottom - 8, above = r.top - 8;
+    const top = below >= h || below >= above ? Math.min(r.bottom + 6, window.innerHeight - h - 8) : r.top - 6 - h;
+    pop.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + 'px';
+    pop.style.top = Math.max(8, top) + 'px';
+  }
+  function commit(v) {
+    const el = cur;
+    if (!el) return;
+    close();
+    if (el._v !== v) {
+      el.value = v;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    el.blur();
+  }
+  function drawDate(vm) {
+    const sel = cur._v, t = today();
+    const lead = (new Date(Number(vm.slice(0, 4)), Number(vm.slice(5, 7)) - 1, 1).getDay() + 6) % 7;
+    const start = addDays(vm + '-01', -lead);
+    let g = '';
+    for (let i = 0; i < 42; i++) {
+      const d = addDays(start, i);
+      g += `<button type="button" class="pk-d${d.startsWith(vm) ? '' : ' out'}${d === t ? ' today' : ''}${d === sel ? ' on' : ''}" data-d="${d}">${Number(d.slice(8))}</button>`;
+    }
+    pop.dataset.vm = vm;
+    pop.innerHTML = `<div class="pk-h"><button type="button" class="pk-nav" data-n="-1" aria-label="Tháng trước">${ico('back')}</button><b>${monthLabel(vm)}</b><button type="button" class="pk-nav" data-n="1" aria-label="Tháng sau">${ico('chev')}</button></div>`
+      + `<div class="pk-wd">${['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map(x => `<span>${x}</span>`).join('')}</div><div class="pk-g">${g}</div>`
+      + '<div class="pk-f"><button type="button" data-clear>Xóa</button><button type="button" data-today>Hôm nay</button></div>';
+    place();
+  }
+  function drawTime(h, mi) {
+    pop.dataset.h = h;
+    pop.dataset.mi = mi;
+    const mins = [...new Set([...Array.from({ length: 12 }, (_, i) => i * 5), mi])].sort((a, b) => a - b);
+    const c = (n, on, k) => `<button type="button" class="pk-c${on ? ' on' : ''}" data-${k}="${n}">${pad(n)}</button>`;
+    pop.innerHTML = `<div class="pk-t"><div><h4>Giờ</h4><div class="pk-hs">${Array.from({ length: 24 }, (_, i) => c(i, i === h, 'h')).join('')}</div></div>`
+      + `<div><h4>Phút</h4><div class="pk-ms">${mins.map(i => c(i, i === mi, 'm')).join('')}</div></div></div>`
+      + `<div class="pk-f"><button type="button" data-clear>Xóa</button><button type="button" data-ok>Xong · ${pad(h)}:${pad(mi)}</button></div>`;
+    place();
+  }
+  function open(el) {
+    close();
+    cur = el;
+    pop = document.createElement('div');
+    pop.className = 'pk-pop' + (kind(el) === 'time' ? ' time' : '');
+    (el.closest('dialog[open]') || document.body).appendChild(pop);
+    if (kind(el) === 'date') drawDate((/^\d{4}-\d{2}/.test(el._v) ? el._v : today()).slice(0, 7));
+    else { const m = /^(\d{2}):(\d{2})$/.exec(el._v); drawTime(m ? +m[1] : 8, m ? +m[2] : 0); }
+  }
+  document.addEventListener('mousedown', e => {
+    if (pop && !e.target.closest('.pk-pop') && e.target !== cur) close();
+  }, true);
+  document.addEventListener('click', e => {
+    const i = e.target.closest && e.target.closest('input[data-pk]');
+    if (i) { if (pop && cur === i) close(); else open(i); return; }
+    const b = pop && e.target.closest && e.target.closest('.pk-pop button');
+    if (!b) return;
+    const d = b.dataset;
+    if (d.d) commit(d.d);
+    else if (d.n) drawDate(stepMonth(pop.dataset.vm, Number(d.n)));
+    else if ('today' in d) commit(today());
+    else if ('clear' in d) commit('');
+    else if (d.h !== undefined) drawTime(Number(d.h), Number(pop.dataset.mi));
+    else if (d.m !== undefined) drawTime(Number(pop.dataset.h), Number(d.m));
+    else if ('ok' in d) commit(pad(Number(pop.dataset.h)) + ':' + pad(Number(pop.dataset.mi)));
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && pop) { e.preventDefault(); e.stopPropagation(); const el = cur; close(); if (el) el.focus(); return; }
+    const t = e.target;
+    if (t && t.matches && t.matches('input[data-pk]') && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open(t); }
+  }, true);
+  window.addEventListener('resize', close);
+  window.addEventListener('scroll', e => { if (pop && !(e.target.closest && e.target.closest('.pk-pop'))) close(); }, true);
+  init(document);
+  return { init, close };
 })();
 
 function showLogin(errorMsg = '') {
