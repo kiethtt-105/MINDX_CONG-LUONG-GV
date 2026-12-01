@@ -365,3 +365,46 @@ dialog.sheet.small{width:min(92vw,380px);margin:auto;border-radius:22px}
   .cal-cell{min-height:60px}
   .day-items{grid-template-columns:1fr}
 }
+
+.it{padding:9px 14px;gap:12px}
+.it-time{min-width:44px}
+.it-time b{font-size:15px}
+.it-time span{font-size:12.5px}
+.it-body{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px}
+.it-body .it-sub{flex:1 1 140px;min-width:0}
+.it-body .it-sub:has(a){flex:0 0 auto}
+.it-side{display:flex;align-items:center;gap:10px}
+.it-side b{font-size:14px}
+.chk{width:28px;height:28px}
+.chk .ic{width:14px;height:14px}
+.day-items{gap:6px}
+.day{margin-bottom:14px}
+
+@media(min-width:1024px){
+  .view:has(.col-a){grid-template-columns:minmax(320px,360px) minmax(0,1fr)}
+  .day-items{gap:0;background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--sh);overflow:hidden}
+  .day-items .it{display:grid;grid-template-columns:22px 118px minmax(200px,260px) minmax(0,1fr) 64px 150px;align-items:center;column-gap:12px;padding:0 16px 0 12px;min-height:48px;border:0;border-bottom:1px solid var(--line);border-left:4px solid hsl(var(--th,220) 65% 50%);border-radius:0;box-shadow:none;background:transparent}
+  .day-items .it:last-child{border-bottom:0}
+  .day-items .it:hover{background:var(--tint)}
+  .day-items .it.picked{background:var(--tint)}
+  .day-items .it .pick-box{grid-column:1;grid-row:1}
+  .day-items .it:not(:has(.pick-box)){grid-template-columns:118px minmax(200px,260px) minmax(0,1fr) 64px 150px;padding-left:12px}
+  .day-items .it:not(:has(.pick-box)) .it-time{grid-column:1}
+  .day-items .it:not(:has(.pick-box)) .it-top{grid-column:2}
+  .day-items .it:not(:has(.pick-box)) .it-sub:not(:has(a)){grid-column:3}
+  .day-items .it:not(:has(.pick-box)) .it-sub:has(a){grid-column:4}
+  .day-items .it:not(:has(.pick-box)) .it-side{grid-column:5}
+  .day-items .it:has(.pick-box) .it-time{grid-column:2}
+  .day-items .it:has(.pick-box) .it-top{grid-column:3}
+  .day-items .it:has(.pick-box) .it-sub:not(:has(a)){grid-column:4}
+  .day-items .it:has(.pick-box) .it-sub:has(a){grid-column:5}
+  .day-items .it:has(.pick-box) .it-side{grid-column:6}
+  .day-items .it-body{display:contents}
+  .day-items .it-time{display:flex;flex-wrap:nowrap;white-space:nowrap;align-items:baseline;gap:4px;grid-row:1}
+  .day-items .it-time span::before{content:'\2013\00a0'}
+  .day-items .it-top,.day-items .it-sub,.day-items .it-side{grid-row:1}
+  .day-items .it-sub{flex:none}
+  .day-items .it-side{justify-content:flex-end}
+  .day-items .it-side b{min-width:96px;justify-content:flex-end}
+  .cal-day .day-items{margin-bottom:0}
+}
