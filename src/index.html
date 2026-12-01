@@ -10,10 +10,9 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Playfair+Display:wght@800&display=swap" onload="this.onload=null;this.rel='stylesheet'" />
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Playfair+Display:wght@800&display=swap" /></noscript>
-  <meta name="theme-color" content="#e3153f" media="(prefers-color-scheme: light)" />
-  <meta name="theme-color" content="#0e0a0c" media="(prefers-color-scheme: dark)" />
-  <meta name="color-scheme" content="light dark" />
-  <script>try{var t=localStorage.getItem('gv_theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
+  <meta name="theme-color" content="#0e0a0c" />
+  <meta name="color-scheme" content="dark" />
+  <script>document.documentElement.dataset.theme='dark'</script>
   <meta name="apple-mobile-web-app-title" content="BCC" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="application-name" content="BCC" />
@@ -84,8 +83,7 @@
         <div class="top-title"><h1 id="pageTitle">Bảng công</h1><p id="pageSub"></p></div>
         <div class="top-actions">
           <span class="sync" id="sync" data-s="ok" title="Đã đồng bộ"></span>
-          <div class="seg theme-seg" id="themeSeg"></div>
-          <button class="btn-icon" id="btnKeys" type="button" title="Phím tắt" aria-label="Phím tắt"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="3"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg></button>
+                    <button class="btn-icon" id="btnKeys" type="button" title="Phím tắt" aria-label="Phím tắt"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="3"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg></button>
           <button class="btn-icon" id="refresh" title="Làm mới" aria-label="Làm mới"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button>
           <button class="btn primary" id="add" title="Thêm ca (N)">+ Thêm ca</button>
         </div>

@@ -1171,3 +1171,52 @@ input.ro:focus{box-shadow:none;border-color:var(--line)}
   .bnav .nav-list>button span{white-space:normal;overflow:visible;text-overflow:clip;font-size:11.5px;line-height:1.15;text-align:center}
 }
 #loginScreen:not([hidden])~#fab,#boot:not([hidden])~#fab{display:none!important}
+
+
+/* ===== Điện thoại quay ngang (màn thấp): thanh nav dọc bên trái, cuộn được ===== */
+@media (orientation:landscape) and (max-height:520px) and (pointer:coarse){
+  :root{--rail:64px;--nav-w:calc(64px + env(safe-area-inset-left,0px))}
+  .shell{margin-left:var(--nav-w);padding:0 calc(16px + env(safe-area-inset-right,0px)) 24px 16px}
+  .main{padding-bottom:40px}
+  .top{padding:10px 0 6px}
+  .top h1{font-size:24px}
+  .top-title p{display:none}
+  .bar{position:static;margin-top:0;padding:4px 0}
+  #add{display:inline-flex}
+  #fab{display:none!important}
+  #btnKeys{display:none}
+
+  .bnav{position:fixed;top:0;bottom:0;left:0;right:auto;width:var(--nav-w);flex-direction:column;align-items:center;
+    padding:6px 0 6px env(safe-area-inset-left,0px);border-top:0;border-right:1px solid var(--line);box-shadow:none;overflow:hidden}
+  .nav-brand{display:none}
+  .nav-sep{display:block;width:32px;height:1px;background:var(--line);margin:4px 0;flex:none}
+  .nav-list>button.sec{display:flex}
+  .nav-list>button.more-btn,.nav-list>button.m-only{display:none}
+  .bnav .nav-list{flex-direction:column;align-items:center;gap:2px;width:100%;flex:1;min-height:0;
+    overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:none;padding:0}
+  .bnav .nav-list::-webkit-scrollbar{display:none}
+  .bnav .nav-list>button{flex:none;position:relative;width:54px;min-height:0;height:auto;padding:6px 2px 5px;gap:3px;border-radius:12px}
+  .bnav .nav-list>button svg{width:20px;height:20px}
+  .bnav .nav-list>button span{display:block;max-width:52px;font-size:10.5px;line-height:1.1;white-space:normal;text-align:center}
+  .bnav .nav-list>button .nav-n{top:1px;right:3px}
+  .bnav .nav-list>button.on{background:var(--grad);color:#fff;box-shadow:var(--glow-s)}
+  .bnav .nav-list>button.on svg{color:#fff}
+  .bnav .nav-list>button.on .nav-n{background:rgba(255,255,255,.25);color:#fff}
+  .nav-user{display:flex;flex-direction:column;align-items:center;gap:4px;width:calc(100% - 8px);margin:4px 0 0;padding:4px 0;flex:none}
+  .nav-user .user-txt{display:none}
+  .nav-user .user-chip{padding:0;border-radius:50%}
+  .nav-user .avatar{width:32px;height:32px;font-size:13px}
+
+  .stats{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .stat{padding:10px 12px}
+  .stat strong{font-size:20px}
+  .selbar{margin-left:0;left:calc(var(--nav-w) + 12px);right:12px;transform:none;bottom:10px}
+  #toast{margin-left:calc(var(--nav-w) / 2);bottom:12px;max-width:calc(100vw - var(--nav-w) - 24px)}
+  .app-credit{margin-left:var(--nav-w);padding-bottom:16px}
+  .more-menu{bottom:12px}
+  #tWrap{max-height:none}
+  dialog,.modal{max-height:96vh;max-height:96dvh}
+  dialog.wide{width:min(720px,calc(100vw - var(--nav-w) - 16px));max-width:none;margin:auto;border-radius:20px}
+  .modal-header,.modal-body,.modal-foot{padding-left:16px;padding-right:16px}
+  .login-screen{min-height:100dvh;align-items:flex-start;overflow:auto}
+}

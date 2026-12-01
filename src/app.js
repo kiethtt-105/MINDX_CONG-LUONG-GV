@@ -2234,33 +2234,10 @@ document.querySelectorAll('.view-toggle').forEach(seg => {
   };
 });
 
-const THEME_KEY = 'gv_theme';
-const THEME_ICONS = {"auto": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 3a9 9 0 0 1 0 18z\" fill=\"currentColor\"/></svg>", "light": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4\"/></svg>", "dark": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z\"/></svg>"};
-const THEME_NAMES = { auto: 'Tự động theo hệ thống', light: 'Chế độ sáng', dark: 'Chế độ tối' };
-const THEME_COLOR = { light: '#c4161c', dark: '#121011' };
-let theme = ['light', 'dark', 'auto'].includes(localStorage.getItem(THEME_KEY)) ? localStorage.getItem(THEME_KEY) : 'auto';
-function applyTheme() {
-  const root = document.documentElement;
-  if (theme === 'auto') root.removeAttribute('data-theme');
-  else root.dataset.theme = theme;
-  const dark = theme === 'dark' || (theme === 'auto' && matchMedia('(prefers-color-scheme:dark)').matches);
-  document.querySelectorAll('meta[name=theme-color]').forEach(m => {
-    const mq = m.getAttribute('media') || '';
-    m.setAttribute('content', theme === 'auto' ? (mq.includes('dark') ? THEME_COLOR.dark : THEME_COLOR.light) : dark ? THEME_COLOR.dark : THEME_COLOR.light);
-  });
-  document.querySelectorAll('[data-theme-set]').forEach(b => b.classList.toggle('on', b.dataset.themeSet === theme));
-}
-function setTheme(t) {
-  theme = t;
-  try { localStorage.setItem(THEME_KEY, theme); } catch {}
-  applyTheme();
-}
-$('themeSeg').innerHTML = Object.keys(THEME_ICONS).map(k => `<button type="button" data-theme-set="${k}" title="${THEME_NAMES[k]}" aria-label="${THEME_NAMES[k]}">${THEME_ICONS[k]}</button>`).join('');
-$('themeSeg').onclick = e => {
-  const b = e.target.closest('[data-theme-set]');
-  if (b) setTheme(b.dataset.themeSet);
-};
-applyTheme();
+// Luôn dùng giao diện tối
+document.documentElement.dataset.theme = 'dark';
+try { localStorage.removeItem('gv_theme'); } catch {}
+document.querySelectorAll('meta[name=theme-color]').forEach(m => m.setAttribute('content', '#0e0a0c'));
 
 const MORE_PAGES = ['hist', 'recon', 'profile'];
 function renderNav() {
