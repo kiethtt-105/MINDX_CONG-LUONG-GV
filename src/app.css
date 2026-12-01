@@ -448,3 +448,20 @@ html{scrollbar-gutter:stable}
   .view:has([data-k]){display:block;columns:2;column-gap:20px}
   .view:has([data-k])>.card{break-inside:avoid;margin:0 0 20px}
 }
+@media(min-width:1024px){
+  #app{padding-left:0}
+  .appbar{min-height:72px;padding:12px 32px}
+  .view{padding:8px 32px 56px}
+  .tabbar{left:50%;top:12px;bottom:auto;transform:translateX(-50%);width:auto;height:48px;padding:4px;flex-direction:row;align-items:center;gap:2px;border-radius:99px;box-shadow:var(--sh)}
+  .tabbar button{width:auto;height:40px;padding:0 16px;border-radius:99px;gap:8px;font-size:14px;white-space:nowrap}
+  .tabbar .tab-add{order:5;margin:0 0 0 6px;width:auto;height:40px;padding:0 18px;border-radius:99px;box-shadow:0 6px 14px -6px rgba(196,22,28,.6)}
+  .tabbar .tab-add .ic{width:18px;height:18px}
+  .tabbar em{position:static;margin-left:2px;border:0;box-sizing:border-box;min-width:18px;height:18px}
+  .col-a{top:88px}
+  .selbar{left:50%}
+  #toast{left:50%}
+}
+@media(min-width:1024px) and (max-width:1279px){
+  .tabbar button:not(.tab-add) span{display:none}
+  .tabbar button:not(.tab-add){padding:0 14px}
+}
