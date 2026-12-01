@@ -867,8 +867,9 @@ function vCal() {
     const d = i - lead + 1;
     if (d < 1 || d > days) { cells += '<div class="cal-cell off"></div>'; continue; }
     const iso = month + '-' + pad(d), a = (by[iso] || []).slice().sort(byDateAsc);
+    const evs = a.slice(0, 3).map(r => `<span class="cal-ev${r.cancel ? ' x' : ''}" style="--th:${hue(r.type)}"><b>${esc(r.start)}</b><span>${esc([r.type, r.classCode || r.bu].filter(Boolean).join(' '))}</span></span>`).join('') + (a.length > 3 ? `<span class="cal-more">+${a.length - 3} ca</span>` : '');
     const dots = a.slice(0, 3).map(r => `<i style="--th:${hue(r.type)}"></i>`).join('') + (a.length > 3 ? `<em>+${a.length - 3}</em>` : '');
-    cells += `<button type="button" class="cal-cell${a.length ? ' has' : ''}${iso === t ? ' today' : ''}${iso === calSel ? ' sel' : ''}" data-act="calDay" data-d="${iso}"><span class="d">${d}</span><span class="cal-dots">${dots}</span><span class="cal-n">${a.length ? a.length + ' ca' : ''}</span></button>`;
+    cells += `<button type="button" class="cal-cell${a.length ? ' has' : ''}${iso === t ? ' today' : ''}${iso === calSel ? ' sel' : ''}" data-act="calDay" data-d="${iso}"><span class="d">${d}</span><span class="cal-dots">${dots}</span><span class="cal-n">${a.length ? a.length + ' ca' : ''}</span><span class="cal-evs">${evs}</span></button>`;
   }
   const day = (by[calSel] || []).slice().sort(byDateAsc);
   const ml = baseRows();
@@ -944,11 +945,12 @@ function vProfile() {
 }
 
 const DEFAULT_KEYS = [
-  ['month', 'Bảng công', '1'], ['cal', 'Lịch tháng', '2'], ['up', 'Dự kiến', '3'], ['year', 'Tổng kết năm', '4'], ['hist', 'Lịch sử ca', '5'], ['recon', 'Đối soát HR', '6'],
+  ['home', 'Tổng quan', '1'], ['cal', 'Lịch', '2'], ['up', 'Sắp tới', '3'], ['profile', 'Hồ sơ', '4'], ['recon', 'Đối soát', '5'], ['set', 'Cài đặt', '6'], ['year', 'Tổng kết năm', 'Y'],
   ['add', 'Thêm ca', 'N'], ['prev', 'Tháng / năm trước', '←'], ['next', 'Tháng / năm sau', '→'], ['sal', 'Xem / ẩn lương', 'S'], ['find', 'Tìm kiếm', 'F'],
   ['all', 'Chọn tất cả', 'A'], ['check', 'Check / bỏ check', 'C'], ['dup', 'Nhân đôi', 'D'], ['del', 'Xóa', 'Del']
 ];
-const keyOf = id => KEYS[id] || (DEFAULT_KEYS.find(x => x[0] === id) || [])[2] || '';
+const keysOk = () => DEFAULT_KEYS.every(([id]) => KEYS[id]);
+const keyOf = id => (keysOk() && KEYS[id]) || (DEFAULT_KEYS.find(x => x[0] === id) || [])[2] || '';
 const normKey = e => {
   if (e.key === 'ArrowLeft') return '←';
   if (e.key === 'ArrowRight') return '→';
@@ -1708,12 +1710,13 @@ const ACT = {
 const inList = () => ['home', 'cal', 'up'].includes(cur);
 const needSel = fn => () => { if (inList() && sel.size) fn(); else toast('Chọn ca trước (phím ' + keyOf('all') + ' để chọn tất cả)'); };
 const KEY_ACT = {
-  month: () => go('home'),
+  home: () => go('home'),
   cal: () => go('cal'),
   up: () => go('up'),
-  year: () => go('year'),
-  hist: () => { resetFlt(); go('home'); },
+  profile: () => go('profile'),
   recon: () => go('recon'),
+  set: () => go('set'),
+  year: () => go('year'),
   add: () => openForm(),
   prev: () => { if (['home', 'cal', 'year', 'recon'].includes(cur)) navPeriod(-1); },
   next: () => { if (['home', 'cal', 'year', 'recon'].includes(cur)) navPeriod(1); },

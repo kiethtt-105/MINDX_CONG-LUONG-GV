@@ -935,3 +935,15 @@ input.pk[readonly]{background:var(--card);color:var(--ink);cursor:pointer}
 .rc-done span{font-size:14px;color:var(--mut)}
 .rc-done.ok{background:var(--ok-bg);border-color:var(--ok-line)}
 .rc-done.ok b{color:var(--ok-ink)}
+.cal-evs{display:none}
+@media(min-width:1024px){
+  .cal-dots,.cal-n{display:none}
+  .cal-cell{min-height:128px;gap:5px;padding:8px;overflow:hidden}
+  .cal-evs{display:flex;flex-direction:column;gap:3px;min-width:0;width:100%}
+  .cal-ev{display:flex;align-items:center;gap:6px;min-width:0;padding:2px 6px;border-radius:6px;border-left:3px solid hsl(var(--th,220) 65% 50%);background:hsl(var(--th,220) 70% 50%/.14);font-size:12px;line-height:1.4;color:var(--ink)}
+  .cal-ev b{font-weight:700;font-variant-numeric:tabular-nums;flex:none}
+  .cal-ev span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .cal-ev.x{opacity:.55;text-decoration:line-through}
+  .cal-more{font-size:12px;font-weight:600;color:var(--mut);padding:0 6px}
+}
+
