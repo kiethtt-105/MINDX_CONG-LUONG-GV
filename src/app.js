@@ -821,17 +821,17 @@ function vSound() {
 }
 
 function vHome() {
+  const nm = cfg.hoTen || 'Giáo viên';
   const seg = [['', 'All'], ['da', 'Checked'], ['chua', 'Unchecked']]
     .map(([v, l]) => `<button type="button" class="${flt.st === v ? 'on' : ''}" data-act="fst" data-v="${v}">${l}</button>`).join('');
   const typeOpts = '<option value="">Tất cả dữ liệu</option>' + TYPES.map(t => `<option value="${esc(t)}"${flt.type === t ? ' selected' : ''}>${esc(t)}</option>`).join('');
-  const nm = cfg.hoTen || 'Giáo viên';
   const tab = (act, v, ic, label, on) => `<button type="button" class="ptab${on ? ' on' : ''}" data-act="${act}"${v ? ` data-v="${v}"` : ''}>${ico(ic)}${label}</button>`;
-  return '<div class="tps"><div class="pg-head"><div><h2>Thông Tin Của Tôi</h2><p>Xin chào ' + esc(nm.toUpperCase()) + '</p></div><button type="button" class="btn sm" data-act="rkReload">Cập nhật thông tin</button></div>'
-    + `<section class="pf-card"><div class="pf-ban"><span class="pf-av">${esc(String(nm).trim().charAt(0).toUpperCase() || 'G')}</span><div><b>${esc(nm.toUpperCase())}</b><span>${esc(cfg.username || cfg.maLms || '')}</span></div></div>`
-    + `<div class="pf-tabs">${tab('go', 'profile', 'me', 'Hồ sơ', false)}${tab('go', 'year', 'year', 'Tổng kết năm', false)}${tab('', '', 'recon', 'Kiểm tra công &amp; lương', true)}${tab('go', 'recon', 'list', 'Đối soát HR', false)}</div>`
-    + periodBar(monthLabel(month)).replace('class="period"', 'class="period pf-period"') + '</section>'
+  return '<div class="tps">'
+    + `<section class="pf-card"><div class="pf-ban"><span class="pf-av">${esc(String(nm).trim().charAt(0).toUpperCase() || 'G')}</span><div class="pf-nm"><b>${esc(nm.toUpperCase())}</b><span>${esc(cfg.username || cfg.maLms || '')}</span></div><button type="button" class="btn sm pf-up" data-act="rkReload">Cập nhật</button></div>`
+    + `<div class="pf-bar"><div class="pf-tabs">${tab('go', 'profile', 'me', 'Hồ sơ', false)}${tab('go', 'year', 'year', 'Tổng kết năm', false)}${tab('', '', 'recon', 'Kiểm tra công &amp; lương', true)}${tab('go', 'recon', 'list', 'Đối soát', false)}</div>`
+    + periodBar(monthLabel(month), { today: 'Tháng này' }).replace('class="period"', 'class="period pf-period"') + '</div></section>'
     + '<section class="next" id="nx" hidden></section>'
-    + `<section class="tps-card"><div class="tps-head"><div><h2>Công đã check của bạn</h2><p>Tự check thủ công từng ca · đối chiếu với TPS</p></div>`
+    + `<section class="tps-card"><div class="tps-head"><div><h2>Công đã check của bạn</h2><p>${flt.all ? 'Tất cả các tháng' : esc(monthLabel(month))}</p></div>`
     + `<div class="tps-ctl"><div class="seg">${seg}</div><select id="typeSel" aria-label="Loại dữ liệu">${typeOpts}</select></div></div>`
     + '<div id="hStats"></div>'
     + `<div class="tools"><label class="search">${ico('search')}<input type="search" id="q" placeholder="Tìm ca" value="${esc(flt.q)}" autocomplete="off" /></label><button type="button" class="btn sm${fltCount() ? ' primary' : ''}" data-act="openFlt">${ico('filter')}Lọc${fltCount() ? ' · ' + fltCount() : ''}</button><button type="button" class="btn sm${selMode ? ' primary' : ''}" data-act="selMode">Chọn</button></div>`
@@ -880,8 +880,8 @@ function vUp() {
 function vMe() {
   const now = rankAt(today());
   const row = (act, v, ic, label, cls = '') => `<button type="button" class="${cls}" data-act="${act}"${v ? ` data-v="${v}"` : ''}><span class="mi">${ico(ic)}</span>${label}<span class="chev">${ico('chev')}</span></button>`;
-  return `<div class="me-card"><span class="avatar">${esc(initials(cfg.hoTen))}</span><div><div class="nm">${esc(cfg.hoTen || 'Giáo viên')}</div><div class="cd">${esc(cfg.maLms || '')}</div></div>${now ? `<span class="rk">${esc(now)}</span>` : ''}</div>`
-    + `<div class="menu">${row('go', 'profile', 'me', 'Hồ sơ &amp; Rank')}${row('go', 'year', 'year', 'Tổng kết năm')}${row('go', 'recon', 'recon', 'Đối soát HR')}${row('go', 'keys', 'key', 'Phím tắt')}${row('go', 'sound', 'sound', 'Âm thanh &amp; rung')}${row('logout', '', 'out', 'Đăng xuất', 'out')}</div>`;
+  return '<div class="tps narrow">' + `<div class="me-card"><span class="avatar">${esc(initials(cfg.hoTen))}</span><div><div class="nm">${esc(cfg.hoTen || 'Giáo viên')}</div><div class="cd">${esc(cfg.maLms || '')}</div></div>${now ? `<span class="rk">${esc(now)}</span>` : ''}</div>`
+    + `<div class="menu">${row('go', 'profile', 'me', 'Hồ sơ &amp; Rank')}${row('go', 'year', 'year', 'Tổng kết năm')}${row('go', 'recon', 'recon', 'Đối soát HR')}${row('go', 'keys', 'key', 'Phím tắt')}${row('go', 'sound', 'sound', 'Âm thanh &amp; rung')}${row('logout', '', 'out', 'Đăng xuất', 'out')}</div>` + '</div>';
 }
 
 function vYear() {
@@ -1050,10 +1050,10 @@ function vRecon() {
   const mineSum = rcResult.filter(x => x.m && x.s !== 'mine').reduce((s, x) => s + x.m.salary, 0);
   const hrSum = rcResult.reduce((s, x) => s + (x.h.salary || 0), 0);
   const items = rcResult.map(x => `<div class="rc-item"><div class="top"><span>${fmtDate(x.h.date)}</span><span>${esc(x.h.start)}${x.h.end ? ' – ' + esc(x.h.end) : ''}</span><span class="badge ${badge[x.s][0]}">${badge[x.s][1]}</span></div><div class="why">${[x.h.bu, ...x.why].filter(Boolean).map(esc).join(' · ')}</div></div>`).join('');
-  return periodBar(monthLabel(rcYm))
-    + `<div class="card"><label class="f"><span>Dán bảng Kiểm tra công TPS (hoặc bảng HR)</span><textarea id="rcText" class="rc-text">${esc(hrText)}</textarea></label>`
+  return '<div class="tps">' + periodBar(monthLabel(rcYm), { today: 'Tháng này' })
+    + `<div class="card"><label class="f"><span>Bảng công</span><textarea id="rcText" class="rc-text">${esc(hrText)}</textarea></label>`
     + `<div class="rc-actions"><button type="button" class="btn primary" data-act="rcRun">So sánh &amp; check</button>${rcOkIds().length ? `<button type="button" class="btn" data-act="rcCheck">Check ${rcOkIds().length} ca khớp</button>` : ''}</div></div>`
-    + (rcResult.length ? `<div class="card"><div class="rc-sum"><b class="s-ok">Khớp ${cnt('ok')}</b><b class="s-diff">Chưa khớp ${cnt('diff')}</b><b class="s-hr">Thiếu ${cnt('hr')}</b><b class="s-mine">Thừa ${cnt('mine')}</b>${hrSum ? `<b>HR ${mny(hrSum)} · Sổ ${mny(mineSum)}</b>` : ''}</div>${items}</div>` : '');
+    + (rcResult.length ? `<div class="card"><div class="rc-sum"><b class="s-ok">Khớp ${cnt('ok')}</b><b class="s-diff">Chưa khớp ${cnt('diff')}</b><b class="s-hr">Thiếu ${cnt('hr')}</b><b class="s-mine">Thừa ${cnt('mine')}</b>${hrSum ? `<b>HR ${mny(hrSum)} · Sổ ${mny(mineSum)}</b>` : ''}</div>${items}</div>` : '') + '</div>';
 }
 
 function renderChrome() {
@@ -1071,14 +1071,6 @@ function renderChrome() {
   $('selBar').hidden = !(selMode && canSel);
   $('selN').textContent = sel.size;
   const v = $('view');
-  if (lastViewKey !== cur) {
-    lastViewKey = cur;
-    v.classList.remove('fade');
-    void v.offsetWidth;
-    v.classList.add('fade');
-    clearTimeout(renderChrome.ft);
-    renderChrome.ft = setTimeout(() => v.classList.remove('fade'), 520);
-  }
 }
 
 function renderView() {

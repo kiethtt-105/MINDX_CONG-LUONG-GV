@@ -760,3 +760,19 @@ input[type=range]:focus{box-shadow:none}
 
 .stat-sub{grid-template-columns:repeat(3,minmax(0,1fr))}
 @media(max-width:900px){.stat-sub{grid-template-columns:1fr}}
+
+/* ====== bố cục v5: gọn, không hiệu ứng chuyển tab ====== */
+.view.fade,.view.fade *{animation:none!important}
+.tps{width:100%;max-width:1280px;margin-inline:auto}
+.tps.narrow{max-width:720px}
+.pf-ban .pf-nm{min-width:0}
+.pf-ban .pf-nm span{display:block}
+.pf-ban .pf-up{margin-left:auto;color:#fff;background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.4)}
+.pf-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;padding:12px 16px}
+.pf-bar .pf-tabs{padding:0;flex:1 1 auto}
+.pf-period{margin:0;padding:0;max-width:none;flex:0 1 380px;min-width:280px}
+.tps>.next{margin:0}
+.tps-scroll{overflow-x:auto;overflow-y:hidden;max-height:none;min-height:0}
+@media(min-width:1024px){.tps-scroll{max-height:none;min-height:0}}
+.rc-text{min-height:220px}
+.tps-head p{font-size:13px;color:var(--mut)}
