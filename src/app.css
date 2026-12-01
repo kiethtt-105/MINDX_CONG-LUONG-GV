@@ -740,3 +740,20 @@ input[type=range]:focus{box-shadow:none}
   .tps-ctl select{flex:1;width:auto}
   .st-pill{padding:7px 14px}
 }
+
+/* TPS header: tiêu đề, banner hồ sơ, tab */
+.pg-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.pg-head h2{font-size:26px;font-weight:800;letter-spacing:-.01em}
+.pg-head p{font-size:13px;color:var(--mut)}
+.pf-card{background:var(--card);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--sh);overflow:hidden}
+.pf-ban{display:flex;align-items:center;gap:14px;padding:18px 20px;color:#fff;background:linear-gradient(135deg,#8f0f1a,#b3121f)}
+.pf-ban b{display:block;font-size:19px;font-weight:800;letter-spacing:.01em}
+.pf-ban span:not(.pf-av){font-size:13px;opacity:.85}
+.pf-av{width:50px;height:50px;flex:none;display:grid;place-items:center;border-radius:50%;background:#fff;color:#8f0f1a;font-size:20px;font-weight:800}
+.pf-tabs{display:flex;gap:8px;padding:12px 16px;overflow-x:auto;scrollbar-width:none}
+.pf-tabs::-webkit-scrollbar{display:none}
+.ptab{display:inline-flex;align-items:center;gap:8px;flex:none;height:40px;padding:0 14px;border:1px solid var(--line);border-radius:10px;background:var(--card);font-size:13.5px;font-weight:600;white-space:nowrap}
+.ptab .ic{width:16px;height:16px}
+.ptab.on{background:var(--pri);border-color:var(--pri);color:#fff}
+.pf-period{margin:0;padding:0 16px 16px;max-width:520px}
+.stat-grid .stat:first-child{border-color:#4f8cff;box-shadow:0 0 0 2px rgba(79,140,255,.18)}

@@ -826,7 +826,12 @@ function vHome() {
   const seg = [['', 'All'], ['da', 'Checked'], ['chua', 'Unchecked']]
     .map(([v, l]) => `<button type="button" class="${flt.st === v ? 'on' : ''}" data-act="fst" data-v="${v}">${l}</button>`).join('');
   const typeOpts = '<option value="">Tất cả dữ liệu</option>' + TYPES.map(t => `<option value="${esc(t)}"${flt.type === t ? ' selected' : ''}>${esc(t)}</option>`).join('');
-  return '<div class="tps">' + periodBar(monthLabel(month))
+  const nm = cfg.hoTen || 'Giáo viên';
+  const tab = (act, v, ic, label, on) => `<button type="button" class="ptab${on ? ' on' : ''}" data-act="${act}"${v ? ` data-v="${v}"` : ''}>${ico(ic)}${label}</button>`;
+  return '<div class="tps"><div class="pg-head"><div><h2>Thông Tin Của Tôi</h2><p>Xin chào ' + esc(nm.toUpperCase()) + '</p></div><button type="button" class="btn sm" data-act="rkReload">Cập nhật thông tin</button></div>'
+    + `<section class="pf-card"><div class="pf-ban"><span class="pf-av">${esc(String(nm).trim().charAt(0).toUpperCase() || 'G')}</span><div><b>${esc(nm.toUpperCase())}</b><span>${esc(cfg.username || cfg.maLms || '')}</span></div></div>`
+    + `<div class="pf-tabs">${tab('go', 'profile', 'me', 'Hồ sơ', false)}${tab('go', 'year', 'year', 'Tổng kết năm', false)}${tab('', '', 'recon', 'Kiểm tra công &amp; lương', true)}${tab('go', 'recon', 'list', 'Đối soát HR', false)}</div>`
+    + periodBar(monthLabel(month)).replace('class="period"', 'class="period pf-period"') + '</section>'
     + '<section class="next" id="nx" hidden></section>'
     + `<section class="tps-card"><div class="tps-head"><div><h2>Công đã check của bạn</h2><p>Tự check thủ công từng ca · đối chiếu với TPS</p></div>`
     + `<div class="tps-ctl"><div class="seg">${seg}</div><select id="typeSel" aria-label="Loại dữ liệu">${typeOpts}</select></div></div>`
@@ -993,16 +998,64 @@ function compareHr(hr) {
   return out.sort((a, b) => a.h.date.localeCompare(b.h.date) || (a.h.start || '').localeCompare(b.h.start || ''));
 }
 
+const TPS_HEAD = /^\s*(\d{1,2}):(\d{2})\s+(\d{1,2})\/(\d{1,2})\/(\d{4})/;
+function parseTps(text) {
+  const recs = [];
+  let cur = null;
+  text.split(/\r?\n/).forEach(l => {
+    const m = l.match(TPS_HEAD);
+    if (m) { cur = { m, parts: [l.slice(m[0].length)] }; recs.push(cur); }
+    else if (cur) cur.parts.push(l);
+  });
+  return recs.map(({ m, parts }) => {
+    const t = parts.join('\t').split('\t').map(x => x.trim()).filter(Boolean);
+    if (!/^(OFFICE_HOURS|CLASS)$/i.test(t[0] || '')) return null;
+    return {
+      date: m[5] + '-' + pad(m[4]) + '-' + pad(m[3]),
+      start: hmS(m[1], m[2]), end: '',
+      kind: t[0].toUpperCase(), role: t[1] || '', lop: t[2] || '', bu: t[3] || '',
+      students: Number(t[4]) || 0, cong: Number(String(t[5] || '').replace(',', '.')) || 0,
+      tps: (t.find(x => /^(checked|unchecked)$/i.test(x)) || '').toLowerCase(), salary: 0
+    };
+  }).filter(Boolean);
+}
+
+function compareTps(list) {
+  if (!list.length) return [];
+  const dates = list.map(h => h.date).sort(), lo = dates[0], hi = dates[dates.length - 1];
+  const pool = rows.filter(r => r.date >= lo && r.date <= hi), used = new Set(), out = [];
+  list.forEach(h => {
+    const m = pool.find(r => !used.has(r.id) && r.date === h.date && r.start === h.start);
+    if (!m) return out.push({ s: 'hr', h, why: [h.role + ' · ' + h.lop + ' · TPS có, sổ chưa có'] });
+    used.add(m.id);
+    h.end = m.end;
+    const why = [];
+    if (normS(m.type) !== normS(h.role)) why.push('Vai trò: TPS ' + h.role + ' ≠ ' + m.type);
+    if (h.bu && normS(m.bu) !== normS(h.bu)) why.push('Cơ sở: TPS ' + h.bu + ' ≠ ' + (m.bu || 'trống'));
+    if (normS(h.role) !== 'fixed' && normS(h.lop) !== normS(m.classCode)) why.push('Lớp: TPS ' + h.lop + ' ≠ ' + (m.classCode || 'trống'));
+    if (h.students !== (Number(m.students) || 0)) why.push('Students: TPS ' + h.students + ' ≠ ' + (Number(m.students) || 0));
+    const c = Math.round(stOf(m.start, m.end) * 10) / 10;
+    if (h.cong && Math.abs(c - h.cong) > 0.05) why.push('Công: TPS ' + h.cong + ' ≠ ' + String(c).replace('.', ','));
+    if (m.cancel) why.push('Sổ đang đánh dấu Cancel');
+    if (h.tps === 'unchecked') why.push('TPS chưa check ca này');
+    out.push({ s: why.length ? 'diff' : 'ok', h, m, why });
+  });
+  pool.filter(r => !used.has(r.id)).forEach(m => out.push({ s: 'mine', h: { date: m.date, start: m.start, end: m.end, bu: m.bu }, m, why: [m.cancel ? 'Ca cancel, TPS không có' : 'Sổ có, TPS chưa có'] }));
+  return out.sort((a, b) => a.h.date.localeCompare(b.h.date) || (a.h.start || '').localeCompare(b.h.start || ''));
+}
+
+const rcOkIds = () => rcResult.filter(x => x.s === 'ok' && x.m && findRow(x.m.id) && !findRow(x.m.id).check).map(x => x.m.id);
+
 function vRecon() {
-  const badge = { ok: ['s-ok', 'Khớp'], diff: ['s-diff', 'Lệch'], hr: ['s-hr', 'Thiếu ở sổ'], mine: ['s-mine', 'Thừa ở sổ'] };
+  const badge = { ok: ['s-ok', 'Khớp'], diff: ['s-diff', 'Chưa khớp'], hr: ['s-hr', 'Thiếu ở sổ'], mine: ['s-mine', 'Thừa ở sổ'] };
   const cnt = k => rcResult.filter(x => x.s === k).length;
   const mineSum = rcResult.filter(x => x.m && x.s !== 'mine').reduce((s, x) => s + x.m.salary, 0);
   const hrSum = rcResult.reduce((s, x) => s + (x.h.salary || 0), 0);
-  const items = rcResult.map(x => `<div class="rc-item"><div class="top"><span>${fmtDate(x.h.date)}</span><span>${esc(x.h.start)} – ${esc(x.h.end)}</span><span class="badge ${badge[x.s][0]}">${badge[x.s][1]}</span></div><div class="why">${[x.h.bu, ...x.why].filter(Boolean).map(esc).join(' · ')}</div></div>`).join('');
+  const items = rcResult.map(x => `<div class="rc-item"><div class="top"><span>${fmtDate(x.h.date)}</span><span>${esc(x.h.start)}${x.h.end ? ' – ' + esc(x.h.end) : ''}</span><span class="badge ${badge[x.s][0]}">${badge[x.s][1]}</span></div><div class="why">${[x.h.bu, ...x.why].filter(Boolean).map(esc).join(' · ')}</div></div>`).join('');
   return periodBar(monthLabel(rcYm))
-    + `<div class="card"><label class="f"><span>Bảng công HR</span><textarea id="rcText" class="rc-text">${esc(hrText)}</textarea></label>`
-    + `<div class="rc-actions"><button type="button" class="btn primary" data-act="rcRun">So sánh</button></div></div>`
-    + (rcResult.length ? `<div class="card"><div class="rc-sum"><b class="s-ok">Khớp ${cnt('ok')}</b><b class="s-diff">Lệch ${cnt('diff')}</b><b class="s-hr">Thiếu ${cnt('hr')}</b><b class="s-mine">Thừa ${cnt('mine')}</b>${hrSum ? `<b>HR ${mny(hrSum)} · Sổ ${mny(mineSum)}</b>` : ''}</div>${items}</div>` : '');
+    + `<div class="card"><label class="f"><span>Dán bảng Kiểm tra công TPS (hoặc bảng HR)</span><textarea id="rcText" class="rc-text">${esc(hrText)}</textarea></label>`
+    + `<div class="rc-actions"><button type="button" class="btn primary" data-act="rcRun">So sánh &amp; check</button>${rcOkIds().length ? `<button type="button" class="btn" data-act="rcCheck">Check ${rcOkIds().length} ca khớp</button>` : ''}</div></div>`
+    + (rcResult.length ? `<div class="card"><div class="rc-sum"><b class="s-ok">Khớp ${cnt('ok')}</b><b class="s-diff">Chưa khớp ${cnt('diff')}</b><b class="s-hr">Thiếu ${cnt('hr')}</b><b class="s-mine">Thừa ${cnt('mine')}</b>${hrSum ? `<b>HR ${mny(hrSum)} · Sổ ${mny(mineSum)}</b>` : ''}</div>${items}</div>` : '');
 }
 
 function renderChrome() {
@@ -1534,8 +1587,15 @@ const ACT = {
   rcRun: () => {
     hrText = $('rcText').value;
     try {
-      rcResult = compareHr(parseHr(hrText, rcYm.slice(0, 4)));
+      const tps = /OFFICE_HOURS|CLASS/.test(hrText) ? parseTps(hrText) : null;
+      rcResult = tps ? compareTps(tps) : compareHr(parseHr(hrText, rcYm.slice(0, 4)));
       if (!rcResult.length) toast('Không đọc được dòng dữ liệu nào');
+      else if (tps) {
+        const ids = rcOkIds();
+        if (ids.length) setChecked(ids, true);
+        const n = k => rcResult.filter(x => x.s === k).length;
+        toast('Đã check ' + ids.length + ' ca · Chưa khớp ' + n('diff') + ' · Thiếu ở sổ ' + n('hr') + ' · Thừa ở sổ ' + n('mine'), { ms: 5000 });
+      }
     } catch (er) {
       rcResult = [];
       toast(er.message, { ms: 4500 });
@@ -1565,6 +1625,10 @@ const ACT = {
     }
   },
   resetKeys: () => document.querySelectorAll('#view [data-kid]').forEach(i => { i.value = DEFAULT_KEYS.find(x => x[0] === i.dataset.kid)[2]; }),
+  rcCheck: () => {
+    const ids = rcOkIds();
+    if (ids.length) { setChecked(ids, true); toast('Đã check ' + ids.length + ' ca khớp'); }
+  },
   sal: toggleSal
 };
 
