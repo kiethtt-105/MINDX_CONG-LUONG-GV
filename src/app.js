@@ -48,6 +48,8 @@ const Api = (() => {
     bootstrap: year => call('bootstrap', { year }),
     saveShifts: rows => call('save', { rows }),
     deleteShifts: ids => call('remove', { ids }),
+    trash: () => call('trash'),
+    restoreShifts: ids => call('restore', { ids }),
     catalog: () => call('catalog'),
     getProfile: () => call('getProfile'),
     saveProfile: config => call('saveProfile', { config }),
@@ -74,6 +76,7 @@ const IC = {
   list: '<path d="M5 6h14M5 12h14M5 18h9"/>',
   key: '<rect x="3" y="6" width="18" height="12" rx="3"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/>',
   filter: '<path d="M3 5h18l-7 8v6l-4-2v-4z"/>',
+  trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
   sound: '<path d="M4 9v6h4l5 4V5L8 9zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>',
   alert: '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.6v.01"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6v.01"/>',
@@ -626,8 +629,8 @@ let editId = null, formType = '', repeatDows = new Set();
 let hrText = '', rcTps = [], rcFilter = '', rcResult = [], lastViewKey = '', lpT = 0, lpFired = false, booting = false;
 const skBlock = (h, w = '100%') => `<div class="sk" style="height:${h}px;width:${w}"></div>`;
 const skeleton = () => '<div class="col-a">' + skBlock(40) + skBlock(138) + skBlock(76) + '</div><div class="col-b">' + skBlock(38) + '<div class="sk-list">' + Array.from({ length: 6 }, () => skBlock(56)).join('') + '</div></div>';
-const TITLES = { home: 'Tổng quan', cal: 'Lịch', up: 'Sắp tới', set: 'Cài đặt', recon: 'Đối soát', profile: 'Hồ sơ & Rank', keys: 'Phím tắt', sound: 'Âm thanh & rung' };
-const SUB = { keys: 'set', sound: 'set' };
+const TITLES = { home: 'Tổng quan', cal: 'Lịch', up: 'Sắp tới', set: 'Cài đặt', recon: 'Đối soát', profile: 'Hồ sơ & Rank', keys: 'Phím tắt', sound: 'Âm thanh & rung', trash: 'Thùng rác' };
+const SUB = { keys: 'set', sound: 'set', trash: 'set' };
 (function restoreNav() {
   try {
     const n = JSON.parse(sessionStorage.getItem(NAV_KEY) || 'null');
@@ -896,9 +899,15 @@ function vSet() {
   const row = (act, v, ic, label, cls = '') => `<button type="button" class="${cls}" data-act="${act}"${v ? ` data-v="${v}"` : ''}><span class="mi">${ico(ic)}</span>${label}<span class="chev">${ico('chev')}</span></button>`;
   const th = document.documentElement.getAttribute('data-theme') || 'auto';
   const seg = [['auto', 'Tự động'], ['light', 'Sáng'], ['dark', 'Tối']].map(([v, l]) => `<button type="button" class="${th === v ? 'on' : ''}" data-act="theme" data-v="${v}">${l}</button>`).join('');
+  const fsCur = parseInt(GVUI.get('gv_fs'), 10) || 100, ffCur = GVUI.get('gv_ff') || 'default';
+  const segFs = GVUI.S.map(([v, l]) => `<button type="button" class="${fsCur === v ? 'on' : ''}" data-act="uiFs" data-v="${v}">${l}</button>`).join('');
+  const segFf = GVUI.F.map(([v, l, fam]) => `<button type="button" class="${ffCur === v ? 'on' : ''}" data-act="uiFf" data-v="${v}" style="font-family:${fam}">${l}</button>`).join('');
   return '<div class="tps narrow">' + `<div class="me-card"><span class="avatar">${esc(initials(cfg.hoTen))}</span><div><div class="nm">${esc(cfg.hoTen || 'Giáo viên')}</div><div class="cd">${esc(cfg.maLms || '')}</div></div>${now ? `<span class="rk">${esc(now)}</span>` : ''}</div>`
-    + `<div class="card"><div class="head"><h3>Giao diện</h3></div><div class="seg wide">${seg}</div></div>`
-    + `<div class="menu">${row('go', 'keys', 'key', 'Phím tắt')}${row('go', 'sound', 'sound', 'Âm thanh &amp; rung')}${row('logout', '', 'out', 'Đăng xuất', 'out')}</div>` + '</div>';
+    + `<div class="card"><div class="head"><h3>Giao diện</h3><button type="button" class="btn sm" data-act="uiReset">Đặt lại chữ</button></div><div class="seg wide">${seg}</div>`
+    + `<div class="ui-lb">Cỡ chữ</div><div class="seg wide s4">${segFs}</div>`
+    + `<div class="ui-lb">Phông chữ</div><div class="seg wide s4">${segFf}</div>`
+    + `<div class="ui-prev"><b>${esc(cfg.hoTen || 'Giáo viên')} · 08:23</b><span>Xem trước cỡ chữ và phông chữ</span></div></div>`
+    + `<div class="menu">${row('go', 'keys', 'key', 'Phím tắt')}${row('go', 'sound', 'sound', 'Âm thanh &amp; rung')}${row('go', 'trash', 'trash', 'Thùng rác')}${row('logout', '', 'out', 'Đăng xuất', 'out')}</div>` + '</div>';
 }
 
 function vProfile() {
@@ -933,6 +942,33 @@ const normKey = e => {
   if (e.key === 'Delete' || e.key === 'Backspace') return 'Del';
   return e.key.length === 1 ? e.key.toUpperCase() : '';
 };
+
+let trashList = null, trashErr = '', trashBusy = false;
+
+async function loadTrash() {
+  trashBusy = true;
+  trashErr = '';
+  try {
+    trashList = await Api.trash();
+  } catch (e) {
+    if (e.code === 'SESSION_EXPIRED') { trashBusy = false; return; }
+    trashErr = e.message || 'Không tải được thùng rác';
+  }
+  trashBusy = false;
+  if (cur === 'trash') renderAll();
+}
+
+function vTrash() {
+  const head = `<div class="card"><div class="head"><h3>Thùng rác</h3></div><p class="hint">Ca đã xóa được giữ 30 ngày trong tab THUNG_RAC của Google Sheet, sau đó tự dọn.</p></div>`;
+  if (trashErr) return head + `<div class="empty"><b>${esc(trashErr)}</b><button type="button" class="btn" data-act="trashReload">Thử lại</button></div>`;
+  if (trashList === null) return head + '<p class="hint" style="margin:14px 4px">Đang tải…</p>';
+  if (!trashList.length) return head + '<div class="empty"><b>Thùng rác trống</b></div>';
+  return head + trashList.map(r => {
+    const t = r.start ? esc(r.start) + (r.end ? ' – ' + esc(r.end) : '') : '—';
+    const sub = [r.type, r.bu, r.classCode].filter(Boolean).join(' · ');
+    return `<div class="tr-it"><div class="tr-main"><b>${esc(fmtFull(r.date))} · ${t}</b><span>${esc(sub)}</span><em>Xóa lúc ${esc(r.deletedAt)}</em></div><button type="button" class="btn sm" data-act="restore" data-id="${esc(r.id)}">Khôi phục</button></div>`;
+  }).join('');
+}
 
 function vKeys() {
   const list = DEFAULT_KEYS.map(([id, label]) => `<label class="key-row"><span>${esc(label)}</span><input class="key-in" data-kid="${id}" value="${esc(keyOf(id))}" readonly autocomplete="off" aria-label="${esc(label)}" /></label>`).join('');
@@ -1125,8 +1161,9 @@ function renderView() {
   if (booting && !rows.length && ['home', 'cal', 'up'].includes(cur)) { v.innerHTML = skeleton(); return; }
   Dd.close();
   Pk.close();
-  v.innerHTML = ({ home: vHome, cal: vCal, up: vUp, set: vSet, recon: vRecon, profile: vProfile, keys: vKeys, sound: vSound })[cur]();
+  v.innerHTML = ({ home: vHome, cal: vCal, up: vUp, set: vSet, recon: vRecon, profile: vProfile, keys: vKeys, sound: vSound, trash: vTrash })[cur]();
   Pk.init(v);
+  if (cur === 'trash' && trashList === null && !trashBusy && !trashErr) loadTrash();
   if (cur === 'home') {
     fillList();
     fillNext();
@@ -1151,6 +1188,7 @@ function go(v, opts = {}) {
   if (!['home', 'cal', 'up'].includes(v)) { selMode = false; sel.clear(); }
   const ae = document.activeElement;
   if (ae && ae.blur) ae.blur();
+  if (v === 'trash' && was !== 'trash') { trashList = null; trashErr = ''; }
   renderAll();
   window.scrollTo(0, 0);
 }
@@ -1691,6 +1729,29 @@ const ACT = {
     if (v === 'auto') r.removeAttribute('data-theme'); else r.setAttribute('data-theme', v);
     renderAll();
   },
+  trashReload: () => { trashList = null; trashErr = ''; renderAll(); },
+  restore: async b => {
+    const r = (trashList || []).find(x => x.id === b.dataset.id);
+    if (!r) return;
+    if (!navigator.onLine) return toast('Đang offline');
+    b.disabled = true;
+    try {
+      await Api.restoreShifts([r.id]);
+      trashList = trashList.filter(x => x.id !== r.id);
+      const { deletedAt, ...shift } = r;
+      putLocal([shift]);
+      saveCache();
+      renderAll();
+      Sfx.play('save');
+      toast('Đã khôi phục ca ' + fmtFull(r.date));
+    } catch (e) {
+      b.disabled = false;
+      if (e.code !== 'SESSION_EXPIRED') toast('Lỗi: ' + e.message);
+    }
+  },
+  uiFs: b => { try { localStorage.setItem('gv_fs', b.dataset.v); } catch {} GVUI.apply(); renderAll(); },
+  uiFf: b => { try { localStorage.setItem('gv_ff', b.dataset.v); } catch {} GVUI.apply(); renderAll(); },
+  uiReset: () => { try { localStorage.removeItem('gv_fs'); localStorage.removeItem('gv_ff'); } catch {} GVUI.apply(); renderAll(); },
   sal: toggleSal
 };
 

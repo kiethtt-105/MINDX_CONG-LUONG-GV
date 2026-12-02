@@ -2,6 +2,8 @@ const S_RANK = 'RANK_LUONG';
 const S_CFG = 'CAU_HINH';
 const S_DATA = 'CONG_LUONG';
 const S_KEYS = 'PHIM_TAT';
+const S_TRASH = 'THUNG_RAC';
+const TRASH_DAYS = 30;
 
 const HEAD = ['CODE', 'DATE', 'THÁNG', 'LOẠI TRỰC', 'CƠ SỞ', 'SHIFT', 'TIME', 'SALARY', 'LINK LMS', '%', 'GHI CHÚ', 'HỌC VIÊN', 'CANCEL', 'CHECK', 'MÃ LỚP'];
 const COL = { CODE: 1, DATE: 2, MONTH: 3, TYPE: 4, BU: 5, SHIFT: 6, TIME: 7, SALARY: 8, LINK: 9, PCT: 10, NOTE: 11, STUDENTS: 12, CANCEL: 13, CHECK: 14, CLASS: 15 };
@@ -89,6 +91,8 @@ const ACTIONS_ = {
   list: b => listShifts(b),
   save: b => saveShifts(b),
   remove: b => removeShifts(b),
+  trash: () => listTrash_(),
+  restore: b => restoreShifts(b),
   getConfig: () => getConfig(),
   saveConfig: b => saveConfig(b),
   saveKeys: b => saveKeys_(b),
@@ -128,6 +132,7 @@ function setup() {
   if (cf.getLastRow() === 0) cf.getRange(1, 1, 1, 2).setValues([['KEY', 'VALUE']]).setFontWeight('bold');
 
   keysSheet_();
+  trashSheet_();
   formatDataSheet_(dataSheet_());
   normalizeCancel_();
 
