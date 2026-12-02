@@ -28,7 +28,7 @@ const hue = t => CONFIG.TYPE_HUES[t] ?? CONFIG.HUE_POOL[[...String(t || '')].red
 
 const SEED_FROM = '2000-01-01';
 const MAX_REPEAT = 120;
-const MAX_STUDENTS = 30;
+const MAX_STUDENTS = 50;
 const CLASS_TYPES = ['TA', 'LEC', 'MAKEUP'];
 const DOW_PILLS = [[1, 'T2'], [2, 'T3'], [3, 'T4'], [4, 'T5'], [5, 'T6'], [6, 'T7'], [0, 'CN']];
 const FIELDS = [
