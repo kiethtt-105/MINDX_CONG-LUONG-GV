@@ -495,8 +495,8 @@ function markOpened(id) {
 }
 const coStat = r => {
   const co = r.checkouts || [], n = Number(r.students) || 0;
-  const l = co.filter(x => x && x.link).length, c = co.filter(x => x && x.crm).length;
-  return String(r.type).toUpperCase() === 'FIXED' && n && (l || c) ? 'Checkout ' + l + '/' + n + (c ? ' · CRM ' + c + '/' + n : '') : '';
+  const l = co.filter(x => x && x.link).length, c = co.filter(x => x && x.crm).length, t = co.filter(x => x && x.tps).length;
+  return String(r.type).toUpperCase() === 'FIXED' && n && (l || c || t) ? 'Checkout ' + l + '/' + n + (c ? ' · CRM ' + c + '/' + n : '') + (t ? ' · TPS ' + t + '/' + n : '') : '';
 };
 
 function item(r) {
@@ -1186,7 +1186,7 @@ let coVals = [];
 const coCount = () => (formType === 'FIXED' && !$('fCancelled').checked ? Math.min(MAX_STUDENTS, Math.max(0, Number($('fStudents').value) || 0)) : 0);
 function coRead() {
   document.querySelectorAll('#coList .co-row').forEach((row, i) => {
-    coVals[i] = { link: row.querySelector('.co-link').value.trim(), crm: row.querySelector('.co-crm').value.trim() };
+    coVals[i] = { link: row.querySelector('.co-link').value.trim(), crm: row.querySelector('.co-crm').value.trim(), tps: row.querySelector('.co-tps').value.trim(), open: row.querySelector('.co-more').open };
   });
 }
 function renderCo() {
@@ -1195,11 +1195,13 @@ function renderCo() {
   box.hidden = formType !== 'FIXED';
   if (box.hidden) { $('coList').innerHTML = ''; return; }
   const n = coCount();
-  $('coHint').textContent = n ? n + ' học viên · mỗi học viên 1 link checkout và 1 mã CRM, không bắt buộc' : 'Nhập số học viên để hiện ô nhập link checkout và CRM';
+  $('coHint').textContent = n ? n + ' học viên · mỗi học viên 1 link checkout, mở rộng để nhập link CRM và TPS, không bắt buộc' : 'Nhập số học viên để hiện ô nhập link checkout, CRM, TPS';
   let h = '';
   for (let i = 0; i < n; i++) {
-    const v = coVals[i] || { link: '', crm: '' }, u = safeUrl(v.link);
-    h += `<div class="co-row"><b class="co-n">HV ${i + 1}</b><div class="co-f"><div class="lnk-row"><input type="url" class="co-link" inputmode="url" autocomplete="off" placeholder="Link checkout" value="${esc(v.link)}" /><a class="btn sm co-open" target="_blank" rel="noopener"${u ? ` href="${esc(u)}"` : ' hidden'}>Mở ↗</a></div><input type="text" class="co-crm" autocomplete="off" placeholder="Mã / link CRM" value="${esc(v.crm)}" /></div></div>`;
+    const v = coVals[i] || { link: '', crm: '', tps: '' };
+    const fld = (cls, ph, val) => { const u = safeUrl(val); return `<div class="lnk-row"><input type="url" class="${cls}" inputmode="url" autocomplete="off" placeholder="${ph}" value="${esc(val || '')}" /><a class="btn sm co-open" target="_blank" rel="noopener"${u ? ` href="${esc(u)}"` : ' hidden'}>Mở ↗</a></div>`; };
+    const sum = [v.crm ? 'CRM' : '', v.tps ? 'TPS' : ''].filter(Boolean).join(' · ');
+    h += `<div class="co-row"><b class="co-n">HV ${i + 1}</b><div class="co-f">${fld('co-link', 'Link checkout', v.link)}<details class="co-more"${v.open || v.crm || v.tps ? ' open' : ''}><summary>Mở rộng: CRM, TPS${sum ? ` <em>${sum}</em>` : ''}</summary><div class="co-x"><label><span>Link CRM</span>${fld('co-crm', 'https://...', v.crm)}</label><label><span>Link TPS</span>${fld('co-tps', 'https://...', v.tps)}</label></div></details></div></div>`;
   }
   $('coList').innerHTML = h;
 }
@@ -1208,8 +1210,8 @@ function coOut() {
   if (!n) return [];
   coRead();
   const out = [];
-  for (let i = 0; i < n; i++) out.push({ link: (coVals[i] && coVals[i].link) || '', crm: (coVals[i] && coVals[i].crm) || '' });
-  while (out.length && !out[out.length - 1].link && !out[out.length - 1].crm) out.pop();
+  for (let i = 0; i < n; i++) out.push({ link: (coVals[i] && coVals[i].link) || '', crm: (coVals[i] && coVals[i].crm) || '', tps: (coVals[i] && coVals[i].tps) || '' });
+  while (out.length && !out[out.length - 1].link && !out[out.length - 1].crm && !out[out.length - 1].tps) out.pop();
   return out;
 }
 function syncOpen() {
@@ -1405,7 +1407,7 @@ function openForm(id = null, preset = null, isDup = false) {
   $('fNote').value = r.note || '';
   $('fCheck').checked = !!(id && r.check);
   $('chkWrap').hidden = !id;
-  coVals = (r.checkouts || []).map(x => ({ link: x.link || '', crm: x.crm || '' }));
+  coVals = (r.checkouts || []).map(x => ({ link: x.link || '', crm: x.crm || '', tps: x.tps || '' }));
   $('fDel').hidden = !id;
   $('fDup').hidden = !id;
   $('fNext').hidden = !!id;
@@ -1441,8 +1443,21 @@ async function saveForm(next = false) {
   if ($('fEnd').value <= $('fStart').value) return toast('Giờ kết thúc phải sau giờ bắt đầu');
   const link = $('fLink').value.trim();
   if (link && !safeUrl(link)) return toast('Link LMS không hợp lệ');
-  const badCo = coOut().findIndex(x => x.link && !safeUrl(x.link));
-  if (badCo >= 0) return toast('Link checkout của HV ' + (badCo + 1) + ' không hợp lệ');
+  const coBad = (() => {
+    const L = [['link', 'co-link', 'checkout'], ['crm', 'co-crm', 'CRM'], ['tps', 'co-tps', 'TPS']];
+    const o = coOut();
+    for (let i = 0; i < o.length; i++) for (const [k, cls, nm] of L) if (o[i][k] && !safeUrl(o[i][k])) return { i, cls, nm };
+    return null;
+  })();
+  if (coBad) {
+    const el = document.querySelectorAll('#coList .co-row')[coBad.i].querySelector('.' + coBad.cls);
+    const det = el.closest('details');
+    if (det) det.open = true;
+    el.classList.add('bad');
+    el.focus();
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    return toast('Link ' + coBad.nm + ' của HV ' + (coBad.i + 1) + ' không hợp lệ (phải bắt đầu bằng https://)', { ms: 4500 });
+  }
 
   const old = editId ? findRow(editId) : null;
   let list;
@@ -1965,8 +1980,9 @@ $('fOpen').addEventListener('click', () => { if (editId) markOpened(editId); });
 $('fStudents').addEventListener('input', renderCo);
 $('fCancelled').addEventListener('change', renderCo);
 $('coList').addEventListener('input', e => {
-  if (!e.target.classList.contains('co-link')) return;
-  const u = safeUrl(e.target.value.trim()), a = e.target.closest('.co-row').querySelector('.co-open');
+  if (!/\bco-(link|crm|tps)\b/.test(e.target.className)) return;
+  e.target.classList.remove('bad');
+  const u = safeUrl(e.target.value.trim()), a = e.target.parentElement.querySelector('.co-open');
   a.hidden = !u;
   if (u) a.href = u;
 });

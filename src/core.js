@@ -295,7 +295,7 @@ document.addEventListener('click', e => {
 let tTok = 0;
 function toast(m, o = {}) {
   const t = $('toast');
-  if (/^(Lỗi|Còn thiếu|Giờ kết thúc|Link LMS không|Chọn |Tối đa|Đang offline|Các ca)/.test(String(m))) Sfx.play('err');
+  if (/^(Lỗi|Còn thiếu|Giờ kết thúc|Link (?:LMS|checkout)|Chọn |Tối đa|Đang offline|Các ca)/.test(String(m))) Sfx.play('err');
   clearTimeout(toast.h);
   if (tPend) {
     const p = tPend;
@@ -304,7 +304,7 @@ function toast(m, o = {}) {
   }
   toast.tok = 0;
   const ms = String(m);
-  const kind = o.kind || (/^(Lỗi|Còn thiếu|Giờ kết thúc|Link LMS không|Chọn |Tối đa|Đang offline|Các ca|Máy chủ|Chưa|Nhập|Sai|Không|Mỗi hành|Phím .* trùng|TPS)/.test(ms) ? 'err' : /^Đã |^Rank /.test(ms) ? 'ok' : 'info');
+  const kind = o.kind || (/^(Lỗi|Còn thiếu|Giờ kết thúc|Link (?:LMS|checkout)|Chọn |Tối đa|Đang offline|Các ca|Máy chủ|Chưa|Nhập|Sai|Không|Mỗi hành|Phím .* trùng|TPS)/.test(ms) ? 'err' : /^Đã |^Rank /.test(ms) ? 'ok' : 'info');
   t.dataset.k = kind;
   t.innerHTML = '<i class="t-ic">' + (kind === 'load' ? '<b class="t-spin"></b>' : ico(kind === 'ok' ? 'check' : kind === 'err' ? 'alert' : 'info')) + '</i>';
   const sp = document.createElement('span');
@@ -656,3 +656,19 @@ if ('serviceWorker' in navigator) {
 }
 
 document.querySelectorAll('[data-ic]').forEach(el => { el.innerHTML = ico(el.dataset.ic); });
+// Toast phải nằm trên mọi hộp thoại đang mở (dialog.showModal() chiếm lớp trên cùng): dùng popover.
+(function () {
+  const t = document.getElementById('toast');
+  if (!t || typeof t.showPopover !== 'function') return;
+  t.setAttribute('popover', 'manual');
+  let h = 0;
+  new MutationObserver(() => {
+    clearTimeout(h);
+    try {
+      if (t.classList.contains('on')) {
+        if (t.matches(':popover-open')) t.hidePopover();
+        t.showPopover();
+      } else h = setTimeout(() => { try { t.hidePopover(); } catch {} }, 350);
+    } catch {}
+  }).observe(t, { attributes: true, attributeFilter: ['class'] });
+})();
