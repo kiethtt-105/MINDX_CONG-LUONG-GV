@@ -855,7 +855,8 @@ function compareTps(list) {
   const dates = list.map(h => h.date).sort(), lo = dates[0].slice(0, 7) + '-01', hi = monthEnd(dates[dates.length - 1].slice(0, 7));
   const pool = rows.filter(r => r.date >= lo && r.date <= hi), used = new Set(), out = [];
   list.forEach(h => {
-    const m = pool.find(r => !used.has(r.id) && r.date === h.date && r.start === h.start);
+    const same = pool.filter(r => !used.has(r.id) && r.date === h.date && r.start === h.start);
+    const m = same.find(r => normS(r.type) === normS(h.role) && (normS(h.role) === 'fixed' || normS(r.classCode) === normS(h.lop))) || same[0];
     if (!m) return out.push({ s: 'hr', h, bad: {}, alt: {}, why: ['TPS có, sổ chưa có ca này'] });
     used.add(m.id);
     h.end = m.end;
@@ -873,7 +874,7 @@ function compareTps(list) {
     if (h.tps === 'unchecked') why.push('TPS chưa check');
     out.push({ s: why.length ? 'diff' : 'ok', h, m, bad, alt, why });
   });
-  pool.filter(r => !used.has(r.id)).forEach(m => out.push({
+  pool.filter(r => !used.has(r.id) && r.date <= today()).forEach(m => out.push({
     s: 'mine', m, bad: {}, alt: {}, why: [m.cancel ? 'Ca cancel, TPS không có' : 'Sổ có, TPS chưa có'],
     h: { date: m.date, start: m.start, end: m.end, kind: kindOf(m), role: roleOf(m), lop: ohOf(m), bu: m.bu, students: m.cancel ? 0 : Number(m.students) || 0, cong: Math.round(stOf(m.start, m.end) * 10) / 10, tps: '', salary: m.salary, salTxt: '' }
   }));
