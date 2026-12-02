@@ -1061,3 +1061,9 @@ html.is-busy::after{opacity:1;transition-delay:.12s;animation:busybar 1s linear 
   .login-body{padding:8px 0 0}
 }
 #mfaBox{display:grid;gap:14px}
+
+.f[hidden]{display:none!important}
+.rc-fold{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px}
+.rc-fold span{flex:1 1 auto;color:var(--mut)}
+.rc-tbl td.x .rc-fix{display:block;margin-top:6px;padding:3px 8px;border:1px solid currentColor;border-radius:8px;background:transparent;color:inherit;font:inherit;font-size:calc(11.5px*var(--fs,1));font-weight:600;cursor:pointer;white-space:nowrap}
+.rc-fixrow{margin-top:6px}

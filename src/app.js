@@ -833,6 +833,42 @@ function compareTps(list) {
   return out.sort((a, b) => b.h.date.localeCompare(a.h.date) || (b.h.start || '').localeCompare(a.h.start || ''));
 }
 
+let rcEdit = false;
+const rcTypeOf = role => { const n = normS(role); return n === 'fixed' ? 'FIXED' : n === 'makeup' ? 'MAKEUP' : String(role || '').trim().toUpperCase(); };
+const addMinS = (t, mins) => { const v = toMin(t) + mins; return v >= 1440 ? '' : hmS(Math.floor(v / 60), v % 60); };
+const rcBuOf = s => { const t = nBu(s); const hit = [...BUS.map(b => b.bu), ...rows.map(r => r.bu)].find(b => b && nBu(b) === t); return hit || matchBu(s) || String(s).trim(); };
+
+// Đưa các cột lệch của 1 ca trong sổ về đúng giá trị TPS. Trả về ca đã sửa (hoặc null nếu không đổi gì).
+function rcPatch(x, cols) {
+  const m = x.m && findRow(x.m.id);
+  if (!m) return null;
+  const h = x.h, r = { ...m };
+  if (cols.includes('role')) {
+    const t = rcTypeOf(h.role);
+    if (t === 'FIXED' || ranks.some(z => z.type === t)) { r.type = t; if (t === 'FIXED') r.classCode = ''; else r.cancel = false; }
+  }
+  if (cols.includes('bu') && h.bu) r.bu = rcBuOf(h.bu);
+  if (cols.includes('lop') && r.type !== 'FIXED' && h.lop) r.classCode = h.lop;
+  if (cols.includes('students')) { r.students = Math.min(MAX_STUDENTS, Math.max(0, h.students)); if (r.cancel && r.students > 0) r.cancel = false; }
+  if (cols.includes('cong') && h.cong > 0 && r.start) { const e = addMinS(r.start, Math.round(h.cong * 60)); if (e) r.end = e; }
+  r.pct = pctOf(r);
+  r.salary = calcSalary(r);
+  if (cols.includes('salary') && h.salary && r.type !== 'FIXED') r.salary = h.salary;
+  const keys = ['type', 'bu', 'classCode', 'students', 'cancel', 'end', 'salary'];
+  return keys.some(k => String(r[k] ?? '') !== String(m[k] ?? '')) ? r : null;
+}
+
+function rcApply(items) {
+  const list = items.map(it => rcPatch(it.x, it.cols)).filter(Boolean);
+  if (!list.length) { toast('Không có gì để sửa (lương ca Fixed tự tính theo công thức)', { kind: 'info' }); return; }
+  commitRows(list, 'Đã sửa ' + list.length + ' ca theo TPS');
+  rcResult = compareTps(rcTps);
+  const okIds = new Set(rcOkIds());
+  const ids = list.map(r => r.id).filter(id => okIds.has(id));
+  if (ids.length) setChecked(ids, true);
+  renderAll();
+}
+
 const rcOkIds = () => rcResult.filter(x => x.s === 'ok' && x.m && findRow(x.m.id) && !findRow(x.m.id).check).map(x => x.m.id);
 
 function rcMoney() {
@@ -883,10 +919,10 @@ const RC_BADGE = { ok: ['s-ok', 'Khớp'], diff: ['s-diff', 'Chưa khớp'], hr:
 
 function rcRowHtml(x) {
   const h = x.h, b = x.bad || {}, alt = x.alt || {};
-  const c = (k, v, cls = '') => (b[k] ? `<td class="${cls} x">${v}<small>sổ: ${esc(alt[k])}</small></td>` : `<td class="${cls}">${v}</td>`);
+  const c = (k, v, cls = '') => (b[k] ? `<td class="${cls} x">${v}<small>sổ: ${esc(alt[k])}</small>${x.m ? `<button type="button" class="rc-fix" data-act="rcFix" data-id="${esc(x.m.id)}" data-k="${k}">Sửa theo TPS</button>` : ''}</td>` : `<td class="${cls}">${v}</td>`);
   const cur = x.m && findRow(x.m.id);
   const tpsCell = h.tps ? `<span class="st-pill ${h.tps === 'checked' ? 'ok' : 'no'}">${h.tps === 'checked' ? 'Checked' : 'Unchecked'}</span>` : '—';
-  const res = x.s ? `<span class="badge ${RC_BADGE[x.s][0]}">${RC_BADGE[x.s][1]}</span>${x.s === 'ok' && cur && cur.check ? ' <span class="tag" style="--th:150">Đã check</span>' : ''}${x.why.length ? `<div class="rc-why">${x.why.map(esc).join(' · ')}</div>` : ''}` : '';
+  const res = x.s ? `<span class="badge ${RC_BADGE[x.s][0]}">${RC_BADGE[x.s][1]}</span>${x.s === 'ok' && cur && cur.check ? ' <span class="tag" style="--th:150">Đã check</span>' : ''}${x.why.length ? `<div class="rc-why">${x.why.map(esc).join(' · ')}</div>` : ''}${x.m && Object.keys(b).length > 1 ? `<button type="button" class="btn sm rc-fixrow" data-act="rcFixRow" data-id="${esc(x.m.id)}">Sửa ${Object.keys(b).length} cột</button>` : ''}` : '';
   return `<tr class="${x.s ? 'r-' + x.s : ''}"><td class="tm">${esc(h.start)} ${fmtFull(h.date)}</td><td>${esc(h.kind)}</td>${c('role', esc(h.role))}${c('lop', esc(h.lop))}${c('bu', esc(h.bu) || '—')}${c('students', h.students, 'c')}${c('cong', String(h.cong).replace('.', ','), 'c')}${c('salary', h.salary ? mny(h.salary) : esc(h.salTxt || '—'), 'sal')}<td class="c">${tpsCell}</td>${x.s ? `<td class="rc-res">${res}</td>` : ''}</tr>`;
 }
 
@@ -913,6 +949,7 @@ function fillRc() {
   if (cmp && rcTps.length) {
     const t = rcMoney(), sg = t.d > 0 ? '+' : t.d < 0 ? '−' : '';
     money$ = `<div class="rc-money"><div><span>Tổng TPS</span><b>${mny(t.tps)}</b></div><div><span>Tổng sổ</span><b>${mny(t.mine)}</b></div><div class="${t.d ? 'bad' : 'ok'}"><span>Chênh lệch (TPS − sổ)</span><b>${t.d ? sg : ''}${mny(Math.abs(t.d))}</b></div>`
+      + (rcResult.some(x => x.m && Object.keys(x.bad || {}).length) ? '<button type="button" class="btn sm primary" data-act="rcFixAll">Sửa ' + rcResult.filter(x => x.m && Object.keys(x.bad || {}).length).length + ' ca lệch theo TPS</button>' : '')
       + (rcResult.some(x => x.s && x.s !== 'ok') ? '<button type="button" class="btn sm" data-act="rcCsv">Xuất CSV dòng lệch</button>' : '') + '</div>';
   }
   const chips = cmp ? '<div class="chips">' + [['', 'Tất cả', rcResult.length], ['ok', 'Khớp', cnt('ok')], ['diff', 'Chưa khớp', cnt('diff')], ['hr', 'Thiếu ở sổ', cnt('hr')], ['mine', 'Thừa ở sổ', cnt('mine')]]
@@ -924,7 +961,8 @@ function fillRc() {
 function vRecon() {
   return '<div class="tps"><div class="rc-grid">'
     + `<section class="card"><div class="head"><h3>Dán bảng công từ TPS</h3></div>`
-    + `<label class="f"><span>Dữ liệu TPS</span><textarea id="rcText" class="rc-text">${esc(hrText)}</textarea></label>`
+    + `<label class="f" ${rcTps.length && !rcEdit ? 'hidden' : ''}><span>Dữ liệu TPS</span><textarea id="rcText" class="rc-text">${esc(hrText)}</textarea></label>`
+    + (rcTps.length && !rcEdit ? `<div class="rc-fold"><span>Đã đọc <b>${rcTps.length}</b> dòng từ TPS</span><button type="button" class="btn sm" data-act="rcEdit">Xem/sửa văn bản</button><button type="button" class="btn sm" data-act="rcClear">Dán lại</button></div>` : '')
     + `<div class="rc-actions"><button type="button" class="btn lg" data-act="rcPaste">Dán từ clipboard</button><button type="button" class="btn primary lg" data-act="rcRun">So sánh &amp; check</button>${rcOkIds().length ? `<button type="button" class="btn lg" data-act="rcCheck">Check ${rcOkIds().length} ca khớp</button>` : ''}</div></section>`
     + '</div><div id="rcOut"></div></div>';
 }
@@ -1585,6 +1623,7 @@ const ACT = {
   },
   rcRun: () => {
     hrText = $('rcText').value;
+    rcEdit = false;
     try {
       rcTps = /OFFICE_HOURS|CLASS/.test(hrText) ? parseTps(hrText) : [];
       rcFilter = '';
@@ -1611,6 +1650,16 @@ const ACT = {
     ACT.rcRun();
   },
   rcCsv,
+  rcFix: b => { const x = rcResult.find(z => z.m && z.m.id === b.dataset.id); if (x) rcApply([{ x, cols: [b.dataset.k] }]); },
+  rcFixRow: b => { const x = rcResult.find(z => z.m && z.m.id === b.dataset.id); if (x) rcApply([{ x, cols: Object.keys(x.bad || {}) }]); },
+  rcFixAll: async () => {
+    const items = rcResult.filter(x => x.m && Object.keys(x.bad || {}).length).map(x => ({ x, cols: Object.keys(x.bad) }));
+    if (!items.length) return;
+    if (!(await showConfirm('Sửa ' + items.length + ' ca trong sổ theo dữ liệu TPS? Giá trị ở các cột đang lệch sẽ bị thay bằng giá trị của TPS.', 'Sửa tất cả'))) return;
+    rcApply(items);
+  },
+  rcEdit: () => { rcEdit = true; renderAll(); const t = $('rcText'); if (t) t.focus(); },
+  rcClear: () => { hrText = ''; rcTps = []; rcResult = []; rcFilter = ''; rcEdit = true; renderAll(); const t = $('rcText'); if (t) t.focus(); },
   rcCheck: () => {
     const ids = rcOkIds();
     if (ids.length) { setChecked(ids, true); toast('Đã check ' + ids.length + ' ca khớp'); }
@@ -1709,6 +1758,20 @@ view.addEventListener('pointerdown', e => {
 });
 ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => view.addEventListener(ev, () => clearTimeout(lpT)));
 window.addEventListener('scroll', () => clearTimeout(lpT), { passive: true });
+
+document.addEventListener('paste', e => {
+  const t = e.target;
+  if (!t || t.id !== 'rcText') return;
+  setTimeout(() => {
+    hrText = t.value;
+    rcTps = /OFFICE_HOURS|CLASS/.test(hrText) ? parseTps(hrText) : [];
+    rcResult = [];
+    rcFilter = '';
+    rcEdit = false;
+    if (rcTps.length) { t.blur(); renderAll(); toast('Đã đọc ' + rcTps.length + ' dòng từ TPS'); }
+    else fillRc();
+  }, 0);
+});
 
 document.addEventListener('input', e => {
   const t = e.target;
