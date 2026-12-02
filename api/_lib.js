@@ -11,18 +11,16 @@ const bad = msg => new HttpError(400, 'BAD_REQUEST', msg);
 
 const COOKIE_NAME = 'gv_session';
 const CFG_KEYS = ['maLms', 'hoTen', 'username', 'emailMindx', 'emailCaNhan', 'chiNhanh', 'khoi', 'viTri', 'ngayVao', 'maHr', 'rank', 'rankHistory'];
-const DEFAULTS = { SESSION_DAYS: 30, LOGIN_MAX_FAILS: 5, LOGIN_WINDOW_MIN: 15, MAX_BATCH: 200 };
+// Cấu hình vận hành: gán cứng trong code, áp dụng chung cho mọi người dùng (muốn đổi thì sửa ở đây rồi deploy lại).
+// Chỉ các bí mật (GAS_*, SESSION_SECRET, PASSWORD_PEPPER, ...) mới đọc từ biến môi trường Vercel.
+const SESSION_DAYS = 30;
+const LOGIN_MAX_FAILS = 5;
+const LOGIN_WINDOW_MIN = 15;
+const MAX_BATCH = 200;
+const REGISTER_ENABLED = true;
+const REQUIRE_BASE = false;
 
-// Mọi cấu hình đọc từ biến môi trường Vercel (không còn đọc từ Google Sheet).
-const cfg = k => {
-  const x = Number(process.env[k]);
-  return Number.isFinite(x) && x > 0 ? x : DEFAULTS[k];
-};
-const cfgBool = (k, d = false) => {
-  const v = String(process.env[k] == null ? '' : process.env[k]).trim().toLowerCase();
-  return v ? ['true', '1', 'yes', 'on'].includes(v) : d;
-};
-const sessionMs = () => cfg('SESSION_DAYS') * 86400000;
+const sessionMs = () => SESSION_DAYS * 86400000;
 
 function getEnv() {
   const { GAS_URL, GAS_TOKEN, SESSION_SECRET, PASSWORD_PEPPER, REGISTER_INVITE } = process.env;
@@ -97,8 +95,8 @@ const keyOf = req => String(req.headers['x-forwarded-for'] || (req.socket && req
 
 function makeLimiter() {
   const hits = new Map();
-  const max = () => cfg('LOGIN_MAX_FAILS');
-  const win = () => cfg('LOGIN_WINDOW_MIN') * 60000;
+  const max = () => LOGIN_MAX_FAILS;
+  const win = () => LOGIN_WINDOW_MIN * 60000;
   return {
     check(req) {
       const h = hits.get(keyOf(req));
@@ -197,7 +195,7 @@ async function gasOnce(action, payload, uid) {
         action,
         token: GAS_TOKEN,
         uid: uid || '',
-        lim: { max: cfg('LOGIN_MAX_FAILS'), winMin: cfg('LOGIN_WINDOW_MIN') }
+        lim: { max: LOGIN_MAX_FAILS, winMin: LOGIN_WINDOW_MIN }
       }),
       redirect: 'follow',
       signal: ctrl.signal
@@ -276,9 +274,8 @@ function cleanRow(r) {
 }
 
 const asList = (v, what) => {
-  const max = cfg('MAX_BATCH');
   if (!Array.isArray(v) || !v.length) throw bad('Thiếu ' + what);
-  if (v.length > max) throw bad(`Tối đa ${max} ca mỗi lần`);
+  if (v.length > MAX_BATCH) throw bad(`Tối đa ${MAX_BATCH} ca mỗi lần`);
   return v;
 };
 
@@ -310,6 +307,6 @@ function cleanConfig(c) {
 
 module.exports = {
   str, HttpError, getEnv, session, limiter, regLimiter, route, readBody, gas,
-  cfg, cfgBool, hashPassword, checkPassword,
+  REGISTER_ENABLED, REQUIRE_BASE, hashPassword, checkPassword,
   parseYear, cleanRows, cleanIds, cleanKeys, cleanConfig
 };

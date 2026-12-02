@@ -1,5 +1,5 @@
 const crypto = require('crypto');
-const { str, HttpError, getEnv, session, limiter, regLimiter, route, readBody, gas, cfgBool, hashPassword, checkPassword } = require('./_lib');
+const { str, HttpError, getEnv, session, limiter, regLimiter, route, readBody, gas, REGISTER_ENABLED, hashPassword, checkPassword } = require('./_lib');
 const sb = require('./_sb');
 let lastWarm = 0;
 
@@ -44,7 +44,7 @@ const ACTIONS = {
   register: route(['POST'], async (req, res) => {
     regLimiter.check(req);
     regLimiter.fail(req);
-    if (!cfgBool('REGISTER_ENABLED', false)) throw new HttpError(403, 'REGISTER_OFF', 'Đăng ký đang tắt');
+    if (!REGISTER_ENABLED) throw new HttpError(403, 'REGISTER_OFF', 'Đăng ký đang tắt');
     const { REGISTER_INVITE } = getEnv();
     const body = readBody(req);
     if (REGISTER_INVITE && !safeEq(body.invite, REGISTER_INVITE)) throw new HttpError(403, 'BAD_INVITE', 'Mã mời không đúng');

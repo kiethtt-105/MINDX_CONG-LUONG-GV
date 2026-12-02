@@ -2,7 +2,7 @@
 // Trả dữ liệu cùng định dạng với Apps Script (listShifts/saveShifts/removeShifts/listTrash_/restoreShifts).
 // Cần biến Vercel: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY.
 const crypto = require('crypto');
-const { HttpError, cfgBool } = require('./_lib');
+const { HttpError, REQUIRE_BASE } = require('./_lib');
 
 const ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
 const ISO_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -191,7 +191,7 @@ async function sbSave(uid, rows, sets) {
     const id = r.id || newId();
     if (hit && hit.deleted_at) { out.conflicts.push(id); return; }
     // REQUIRE_BASE=1: sửa ca đã có mà thiếu updatedAt => coi là xung đột thay vì ghi đè âm thầm.
-    if (hit && !r.base && cfgBool('REQUIRE_BASE', false)) { out.conflicts.push(id); return; }
+    if (hit && !r.base && REQUIRE_BASE) { out.conflicts.push(id); return; }
     if (hit && r.base && hit.updated_at !== String(r.base)) { out.conflicts.push(id); return; }
     const k = dupKey(r);
     const clash = (byKey[k] || []).some(x => x !== id);
