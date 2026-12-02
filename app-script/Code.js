@@ -137,7 +137,7 @@ const ACTIONS_ = {
   bootstrap: b => {
     const u = userOf_(b.uid);
     return {
-      rows: listShifts(b, u),
+      rows: b.noRows ? [] : listShifts(b, u),
       ranks: cached_('ranks', getRanks),
       cfg: getConfig(u),
       bus: cached_('bus', getBus),
@@ -160,7 +160,9 @@ const ACTIONS_ = {
   saveKeys: b => saveKeys_(b, userOf_(b.uid)),
   logVisit: b => logVisit(b),
   integrity: () => checkIntegrity(),
-  export: b => exportAll(b)
+  export: b => exportAll(b),
+  import: b => importAll(b),
+  accExport: () => accExport()
 };
 
 function doPost(e) {
@@ -216,9 +218,13 @@ function onEdit(e) {
     CacheService.getScriptCache().remove('env');
     return;
   }
+  if (name === S_RANK) {
+    CacheService.getScriptCache().removeAll(['ranks', 'bus', 'shifts']);
+    return;
+  }
   if (name !== S_DATA) return;
   const first = Math.max(2, e.range.getRow());
-  const last = Math.min(e.range.getLastRow(), first + 499);
+  const last = Math.min(e.range.getLastRow(), first + 4999);
   fillBlanks_(s, first, last);
   if (e.range.getColumn() === COL.UPDATED && e.range.getNumColumns() === 1) return;
   stampUpdated_(s, first, last);

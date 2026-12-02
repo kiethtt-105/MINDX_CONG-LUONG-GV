@@ -239,6 +239,8 @@ async function gas(action, payload = {}, uid = '') {
 const str = (v, max = 300) => String(v == null ? '' : v).trim().slice(0, max);
 const num = v => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const HHMM = /^\d{2}:\d{2}$/;
+// Phải khớp isFixed_ trong app-script/Data.js
+const isFixed = t => /fixed|cố định/i.test(String(t == null ? '' : t).normalize('NFC'));
 const CFG_MAX = { rankHistory: 4000 };
 
 function parseYear(v) {
@@ -252,7 +254,7 @@ function cleanRow(r) {
   if (!str(r.type)) throw bad('Thiếu loại trực');
   const start = str(r.start, 5);
   const end = str(r.end, 5);
-  const cancel = /^fixed$/i.test(str(r.type)) && (r.cancel === true || String(r.cancel).toLowerCase() === 'true');
+  const cancel = isFixed(r.type) && (r.cancel === true || String(r.cancel).toLowerCase() === 'true');
   return {
     id: str(r.id, 40),
     base: str(r.updatedAt || r.base, 40),

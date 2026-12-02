@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const { str, HttpError, getEnv, session, limiter, regLimiter, route, readBody, gas, cfgBool, hashPassword, checkPassword } = require('./_lib');
+const sb = require('./_sb');
 let lastWarm = 0;
 
 const sha = s => crypto.createHash('sha256').update(String(s)).digest();
@@ -49,7 +50,10 @@ const ACTIONS = {
     if (REGISTER_INVITE && !safeEq(body.invite, REGISTER_INVITE)) throw new HttpError(403, 'BAD_INVITE', 'Mã mời không đúng');
     const code = userCode(body.code);
     const pin = newPin(body.pin);
-    await gas('accNew', { user: code, hash: await hashPassword(pin) });
+    const hash = await hashPassword(pin);
+    await gas('accNew', { user: code, hash });
+    // Tạo luôn dòng accounts bên Supabase (lưu ca cần khóa ngoại). Lỗi thì job sync / ensureAccount sẽ bù.
+    await sb.accountUpsert(code, hash, 'user', 'ACTIVE').catch(e => console.error('ACC_SYNC', e && e.detail));
     const s = await session.start(req, res, code);
     return { code, role: 'owner', expiresAt: s.exp };
   }, { auth: false }),
@@ -64,7 +68,9 @@ const ACTIONS = {
       throw new HttpError(401, 'BAD_LOGIN', 'Sai mật khẩu hiện tại');
     }
     const pin = newPin(body.pin);
-    await gas('accPass', { user: uid, hash: await hashPassword(pin) });
+    const hash = await hashPassword(pin);
+    await gas('accPass', { user: uid, hash });
+    await sb.accountUpsert(uid, hash, acc.role, acc.status).catch(e => console.error('ACC_SYNC', e && e.detail));
     if (acc.fails) await gas('failClear', { user: uid }).catch(() => {});
     return true;
   }),

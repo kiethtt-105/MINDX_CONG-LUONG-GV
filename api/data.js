@@ -27,7 +27,14 @@ const ACTIONS = {
   },
   catalog: () => catalog(true),
   list: (b, uid) => sb.sbList(uid, parseYear(b.year)),
-  save: async (b, uid) => sb.sbSave(uid, cleanRows(b.rows), sb.catalogSets(await catalog())),
+  save: async (b, uid) => {
+    const rows = cleanRows(b.rows);
+    const [sets] = await Promise.all([
+      catalog().then(sb.catalogSets),
+      sb.ensureAccount(uid, () => gas('acc', { user: uid }))
+    ]);
+    return sb.sbSave(uid, rows, sets);
+  },
   remove: (b, uid) => sb.sbRemove(uid, cleanIds(b.ids)),
   trash: (b, uid) => sb.sbTrash(uid),
   restore: (b, uid) => sb.sbRestore(uid, cleanIds(b.ids)),

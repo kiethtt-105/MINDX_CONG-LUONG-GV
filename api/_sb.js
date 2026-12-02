@@ -2,7 +2,7 @@
 // Trả dữ liệu cùng định dạng với Apps Script (listShifts/saveShifts/removeShifts/listTrash_/restoreShifts).
 // Cần biến Vercel: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY.
 const crypto = require('crypto');
-const { HttpError } = require('./_lib');
+const { HttpError, cfgBool } = require('./_lib');
 
 const ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
 const ISO_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -190,6 +190,8 @@ async function sbSave(uid, rows, sets) {
     const hit = r.id ? have[r.id] : null;
     const id = r.id || newId();
     if (hit && hit.deleted_at) { out.conflicts.push(id); return; }
+    // REQUIRE_BASE=1: sửa ca đã có mà thiếu updatedAt => coi là xung đột thay vì ghi đè âm thầm.
+    if (hit && !r.base && cfgBool('REQUIRE_BASE', false)) { out.conflicts.push(id); return; }
     if (hit && r.base && hit.updated_at !== String(r.base)) { out.conflicts.push(id); return; }
     const k = dupKey(r);
     const clash = (byKey[k] || []).some(x => x !== id);
@@ -285,4 +287,35 @@ async function sbRestore(uid, ids) {
   }
 }
 
-module.exports = { sbList, sbSave, sbRemove, sbTrash, sbRestore, catalogSets };
+// ---------- Hạ tầng đồng bộ ----------
+const rpc = (fn, args) => sb('POST', 'rpc/' + fn, { body: args || {} });
+
+async function getState(key) {
+  const r = await sb('GET', 'sync_state?select=value&key=eq.' + q(key));
+  return r && r[0] ? String(r[0].value || '') : '';
+}
+
+const setState = (key, value) => sb('POST', 'sync_state?on_conflict=key', {
+  body: { key, value: String(value), updated_at: new Date().toISOString() },
+  prefer: 'resolution=merge-duplicates,return=minimal'
+});
+
+// Tài khoản gốc ở Sheet; shifts.user_id có khóa ngoại tới accounts nên phải có dòng bên Supabase.
+const accountUpsert = (uid, hash, role, status) => sb('POST', 'accounts?on_conflict=user_id', {
+  body: { user_id: uid, hash, role: role || 'user', status: status || 'ACTIVE' },
+  prefer: 'resolution=merge-duplicates,return=minimal'
+});
+
+const accKnown = new Set();
+async function ensureAccount(uid, load) {
+  if (accKnown.has(uid)) return;
+  const have = await sb('GET', 'accounts?select=user_id&user_id=eq.' + q(uid));
+  if (!have.length) {
+    const a = await load();
+    if (!a || !a.found) throw new HttpError(401, 'SESSION_EXPIRED', 'Tài khoản không tồn tại');
+    await accountUpsert(uid, a.hash, a.role, a.status);
+  }
+  accKnown.add(uid);
+}
+
+module.exports = { sbList, sbSave, sbRemove, sbTrash, sbRestore, catalogSets, rpc, getState, setState, accountUpsert, ensureAccount };
