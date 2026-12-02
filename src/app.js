@@ -119,7 +119,7 @@ function setSync(st) {
   else if (st === 'off') txt = 'Offline' + (n ? ' · ' + n + ' chờ gửi' : '');
   else txt = 'Lỗi · thử lại';
   $('syncTxt').textContent = txt;
-  e.title = txt;
+  e.title = n ? txt + '\n' + pendingText() : txt;
 }
 
 let flushP = null;
@@ -1802,7 +1802,7 @@ $('back').onclick = () => {
 };
 window.addEventListener('popstate', () => { if (SUB[cur]) go(SUB[cur], { pop: true }); });
 $('salEye').onclick = toggleSal;
-$('sync').onclick = () => loadAll(true);
+$('sync').onclick = () => { if (queue.length) { const t = pendingText(); if (t) toast(t, { ms: 7000 }); } loadAll(true); };
 
 $('mdPrev').onclick = () => { mdYear--; renderMd(); };
 $('mdNext').onclick = () => { mdYear++; renderMd(); };
@@ -1928,10 +1928,26 @@ async function leaveTo(url) {
   leaving = true;
   location.href = url;
 }
+// Trình duyệt không cho web đổi chữ trong hộp thoại "Rời khỏi trang web?", nên app tự nói rõ chưa lưu gì:
+// (1) rê/bấm vào nút đồng bộ để xem chi tiết, (2) nếu bấm Hủy/Ở lại ở hộp thoại thì hiện ngay danh sách này.
+function pendingText() {
+  const saves = new Map(), dels = new Set();
+  queue.forEach(o => { if (o.k === 'save') o.rows.forEach(r => saves.set(r.id, r)); else (o.ids || []).forEach(id => dels.add(id)); });
+  const lines = [];
+  if (saves.size) {
+    const ds = [...saves.values()].map(r => fmtDate(r.date) + (r.start ? ' ' + r.start : '')).slice(0, 4);
+    lines.push('lưu ' + saves.size + ' ca (' + ds.join(', ') + (saves.size > 4 ? '…' : '') + ')');
+  }
+  if (dels.size) lines.push('xóa ' + dels.size + ' ca');
+  const dk = Object.keys(cfgDraft);
+  if (dk.length) lines.push('hồ sơ chưa bấm Lưu: ' + dk.map(k => (FIELDS.find(f => f[0] === k) || [k, k])[1]).slice(0, 4).join(', '));
+  return lines.length ? 'Chưa lưu: ' + lines.join(' · ') : '';
+}
 window.addEventListener('beforeunload', e => {
-  if (!leaving && (queue.length || flushing)) {
+  if (!leaving && (queue.length || flushing || Object.keys(cfgDraft).length)) {
     e.preventDefault();
     e.returnValue = '';
+    setTimeout(() => { const t = pendingText(); if (t) toast(t, { ms: 9000 }); }, 400);
   }
 });
 window.addEventListener('pagehide', () => {
@@ -1976,4 +1992,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (e.code === 'SESSION_EXPIRED') gotoLogin('expired');
     else gotoLogin('err', e.message);
   }
+});
+
+// Làm nóng trạng thái 2FA để mở Cài đặt là hiện ngay (không phải chờ 1-2 giây).
+document.addEventListener('DOMContentLoaded', () => {
+  setTimeout(() => {
+    if (!UID || !navigator.onLine || document.hidden) return;
+    Api.mfa('status').then(v => { if (v && Array.isArray(v.passkeys)) lsSet('gv_mfa_' + UID, JSON.stringify(v)); }).catch(() => {});
+  }, 3000);
 });
