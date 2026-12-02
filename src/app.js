@@ -776,6 +776,8 @@ function compareHr(hr) {
 }
 
 const TPS_HEAD = /^\s*(\d{1,2}):(\d{2})\s+(\d{1,2})\/(\d{1,2})\/(\d{4})/;
+// TPS bản mới ghi "Đã xác nhận" / "Chưa xác nhận" thay cho Checked / Unchecked
+const tpsState = s => { const v = String(s).trim().toLowerCase(); return /^(checked|đã xác nhận)$/.test(v) ? 'checked' : /^(unchecked|chưa xác nhận)$/.test(v) ? 'unchecked' : ''; };
 function parseTps(text) {
   const recs = [];
   let cur = null;
@@ -794,7 +796,7 @@ function parseTps(text) {
       start: hmS(m[1], m[2]), end: '',
       kind: t[0].toUpperCase(), role: t[1] || '', lop: t[2] || '', bu: t[3] || '',
       students: Number(t[4]) || 0, cong: Number(String(t[5] || '').replace(',', '.')) || 0,
-      tps: (t.find(x => /^(checked|unchecked)$/i.test(x)) || '').toLowerCase(),
+      tps: tpsState(t.find(x => /^(checked|unchecked|đã xác nhận|chưa xác nhận)$/i.test(x)) || ''),
       salary: sal ? numOf(sal) : 0, salTxt: sal ? '' : (rest.find(x => /rate/i.test(x)) || '')
     };
   }).filter(Boolean);
