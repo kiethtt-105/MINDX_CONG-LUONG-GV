@@ -2001,3 +2001,22 @@ document.addEventListener('DOMContentLoaded', () => {
     Api.mfa('status').then(v => { if (v && Array.isArray(v.passkeys)) lsSet('gv_mfa_' + UID, JSON.stringify(v)); }).catch(() => {});
   }, 3000);
 });
+
+// Gắn nhãn cột (data-l) cho từng ô của bảng để CSS biến bảng thành thẻ trên điện thoại.
+(function () {
+  let t = 0;
+  const label = () => {
+    t = 0;
+    document.querySelectorAll('table.tps-tbl').forEach(tb => {
+      const hs = [...tb.querySelectorAll('thead th')].map(h => h.textContent.trim());
+      if (!hs.length) return;
+      tb.querySelectorAll('tbody tr').forEach(tr => {
+        if (tr.dataset.lb) return;
+        tr.dataset.lb = '1';
+        [...tr.children].forEach((td, i) => { if (hs[i] && !td.hasAttribute('colspan')) td.dataset.l = hs[i]; });
+      });
+    });
+  };
+  const v = document.getElementById('view');
+  if (v) new MutationObserver(() => { if (!t) t = requestAnimationFrame(label); }).observe(v, { childList: true, subtree: true });
+})();

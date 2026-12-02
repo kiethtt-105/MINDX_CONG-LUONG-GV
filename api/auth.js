@@ -1,11 +1,7 @@
-const crypto = require('crypto');
-const { str, HttpError, getEnv, session, limiter, regLimiter, route, readBody, gas, REGISTER_ENABLED, hashPassword, checkPassword } = require('./_lib');
+const { str, HttpError, session, limiter, regLimiter, route, readBody, gas, REGISTER_ENABLED, hashPassword, checkPassword } = require('./_lib');
 const sb = require('./_sb');
 const M = require('./_mfa');
 let lastWarm = 0;
-
-const sha = s => crypto.createHash('sha256').update(String(s)).digest();
-const safeEq = (a, b) => crypto.timingSafeEqual(sha(a), sha(b));
 
 const CODE_RE = /^[a-z0-9._-]{3,30}$/;
 const userCode = v => {
@@ -99,9 +95,7 @@ const ACTIONS = {
     regLimiter.check(req);
     regLimiter.fail(req);
     if (!REGISTER_ENABLED) throw new HttpError(403, 'REGISTER_OFF', 'Đăng ký đang tắt');
-    const { REGISTER_INVITE } = getEnv();
     const body = readBody(req);
-    if (REGISTER_INVITE && !safeEq(body.invite, REGISTER_INVITE)) throw new HttpError(403, 'BAD_INVITE', 'Mã mời không đúng');
     const code = userCode(body.code);
     const pin = newPin(body.pin);
     const hash = await hashPassword(pin);

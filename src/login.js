@@ -31,7 +31,6 @@ function setMode(m) {
   const reg = m === 'register';
   document.querySelectorAll('#authTabs [data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === m));
   $('pin2Box').hidden = !reg;
-  $('inviteBox').hidden = !reg;
   $('pinInput').autocomplete = reg ? 'new-password' : 'current-password';
   $('btnLogin').textContent = reg ? 'Tạo tài khoản' : 'Đăng nhập';
   $('loginTitle').textContent = reg ? 'Tạo tài khoản' : 'Bảng Công Giáo Viên';
@@ -69,7 +68,6 @@ function setStep(s) {
   $('mfaBack').hidden = !on;
   if (on) {
     $('pin2Box').hidden = true;
-    $('inviteBox').hidden = true;
     $('loginTitle').textContent = 'Xác thực 2 lớp';
     paintPk();
     pickMethod(s.methods[0]);
@@ -165,7 +163,7 @@ $('loginForm').addEventListener('submit', async e => {
   btn.textContent = reg ? 'Đang tạo tài khoản...' : 'Đang kiểm tra...';
   showError('');
   try {
-    const res = reg ? await Api.register(code, pin, $('inviteInput').value.trim()) : await Api.login(code, pin);
+    const res = reg ? await Api.register(code, pin) : await Api.login(code, pin);
     if (res && res.mfa) {
       btn.disabled = false;
       setStep({ token: res.token, code: res.code || code, methods: MFA_ORDER.filter(x => (res.methods || []).includes(x)) });

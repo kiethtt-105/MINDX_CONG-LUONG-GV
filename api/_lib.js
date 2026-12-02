@@ -23,11 +23,11 @@ const REQUIRE_BASE = false;
 const sessionMs = () => SESSION_DAYS * 86400000;
 
 function getEnv() {
-  const { GAS_URL, GAS_TOKEN, SESSION_SECRET, PASSWORD_PEPPER, REGISTER_INVITE } = process.env;
+  const { GAS_URL, GAS_TOKEN, SESSION_SECRET, PASSWORD_PEPPER } = process.env;
   if (!GAS_URL || !GAS_TOKEN || !SESSION_SECRET || !PASSWORD_PEPPER) {
     throw new HttpError(500, 'MISSING_ENV', 'Thiếu biến môi trường (GAS_URL, GAS_TOKEN, SESSION_SECRET, PASSWORD_PEPPER)');
   }
-  return { GAS_URL, GAS_TOKEN, SESSION_SECRET, PASSWORD_PEPPER, REGISTER_INVITE: REGISTER_INVITE || '' };
+  return { GAS_URL, GAS_TOKEN, SESSION_SECRET, PASSWORD_PEPPER };
 }
 
 const hmac = data => crypto.createHmac('sha256', getEnv().SESSION_SECRET).update(data).digest('base64url');

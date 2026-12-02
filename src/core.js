@@ -110,7 +110,7 @@ const Api = (() => {
     ApiError,
     onExpired: fn => { expiredHandler = fn; },
     login: (code, pin) => request('POST', '/api/auth?action=login', { code, pin }),
-    register: (code, pin, invite) => request('POST', '/api/auth?action=register', { code, pin, invite }),
+    register: (code, pin) => request('POST', '/api/auth?action=register', { code, pin }),
     password: (old, pin) => request('POST', '/api/auth?action=password', { old, pin }),
     logout: () => request('POST', '/api/auth?action=logout', {}, { silent: true }),
     session: (silent = false) => request('GET', '/api/auth?action=session', undefined, { silent }),
