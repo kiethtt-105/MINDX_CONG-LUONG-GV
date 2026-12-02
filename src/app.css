@@ -977,7 +977,6 @@ input.pk[readonly]{background:var(--card);color:var(--ink);cursor:pointer}
 .ui-lb.first{margin-top:0}
 .card .tr-it{margin-top:0}
 
-/* Trạng thái đồng bộ từng ca + giải quyết xung đột */
 .rs-line{display:flex;align-items:center;flex-wrap:wrap;gap:4px 6px;margin-top:5px;font-size:calc(12px*var(--fs,1));font-weight:600;line-height:1.35;white-space:normal;min-width:0}
 .rs-line i{width:7px;height:7px;border-radius:50%;flex:none;background:currentColor}
 .rs-line b{padding:1px 8px;border-radius:6px;font-weight:700}
@@ -1006,7 +1005,6 @@ td.tm .rs-line{min-width:150px}
 .rc-money .ok b{color:var(--ok)}
 .rc-money .btn{margin-left:auto}
 
-/* ===== Bảo mật 2 lớp (TOTP + FIDO2) ===== */
 .mfa-st{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
 .head + .mfa-st{border-top:0}
 .mfa-st b{display:block;font-weight:600}
@@ -1022,10 +1020,23 @@ td.tm .rs-line{min-width:150px}
 .mfa-hint{color:var(--mut);margin:0 0 12px;font-size:.9375em}
 #mfaBack{margin-top:8px}
 
-/* Nút Thêm ca nằm trong thanh tab (thay nút nổi .fab) */
 .tabbar button.tab-add,.tabbar button.tab-add:hover:not(.on){width:52px!important;height:52px!important;align-self:center!important;justify-self:center!important;padding:0!important;border-radius:50%!important;color:#fff!important;background:var(--grad)!important;box-shadow:0 8px 20px -6px rgba(var(--pri-rgb),.7),0 0 0 3px rgba(var(--pri-rgb),.12)!important}
 .tabbar button.tab-add .ic{width:26px!important;height:26px!important;stroke-width:2.5}
 .tabbar button.tab-add i{height:auto!important;display:grid;place-items:center}
 .tabbar button.tab-add:active{transform:scale(.92)}
 @media(max-width:400px){.tabbar{gap:1px!important;grid-template-columns:repeat(3,minmax(0,1fr)) 54px repeat(3,minmax(0,1fr))!important}.tabbar button.tab-add,.tabbar button.tab-add:hover:not(.on){width:46px!important;height:46px!important}}
 .fab{display:none!important}
+
+html::after{content:'';position:fixed;top:0;left:0;right:0;height:3px;z-index:100001;pointer-events:none;opacity:0;transition:opacity .2s;background:linear-gradient(90deg,transparent,var(--pri),transparent) no-repeat;background-size:40% 100%}
+html.is-busy::after{opacity:1;transition-delay:.12s;animation:busybar 1s linear infinite}
+@keyframes busybar{from{background-position:-40% 0}to{background-position:140% 0}}
+.btn.loading{position:relative;color:transparent!important;pointer-events:none}
+.btn.loading::after{content:'';position:absolute;left:50%;top:50%;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;border:2.5px solid rgba(var(--pri-rgb,196,22,28),.25);border-top-color:var(--pri);animation:btnspin .7s linear infinite}
+.btn.primary.loading::after{border-color:rgba(255,255,255,.35);border-top-color:#fff}
+@keyframes btnspin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){html.is-busy::after{animation:none;background-size:100% 100%}}
+#toast[data-k=load]{--tc:var(--pri)}
+#toast .t-spin{width:20px;height:20px;border-radius:50%;border:3px solid color-mix(in srgb,var(--tc) 25%,transparent);border-top-color:var(--tc);animation:btnspin .7s linear infinite}
+#toast[data-k=load]::after,#toast[data-k=load].on::after{width:40%;transform:none;animation:tload 1.1s ease-in-out infinite}
+@keyframes tload{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
+@media(prefers-reduced-motion:reduce){#toast[data-k=load]::after,#toast[data-k=load].on::after{width:100%;opacity:.5;animation:none}}

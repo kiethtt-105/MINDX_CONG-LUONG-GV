@@ -1,7 +1,6 @@
 let cur = 'set', rows = [], ranks = [], savedAt = 0;
 const TITLES = { set: 'Cài đặt', mfa: 'Bảo mật 2 lớp', trash: 'Thùng rác', pass: 'Đổi mật khẩu' };
 
-/* ===== Xác thực 2 lớp: TOTP + FIDO2 ===== */
 let mfa = null, mfaErr = '', mfaSetup = null, mfaCodes = null, mfaPwVal = '';
 const QR_URL = 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js';
 const loadQr = () => window.qrcode ? Promise.resolve() : new Promise(res => {
@@ -339,7 +338,7 @@ document.addEventListener('keydown', e => {
 
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]');
-  if (b && ACT[b.dataset.act]) ACT[b.dataset.act](b, e);
+  if (b && ACT[b.dataset.act]) trackBtn(b, ACT[b.dataset.act](b, e));
 });
 
 $('tabbar').addEventListener('click', e => {

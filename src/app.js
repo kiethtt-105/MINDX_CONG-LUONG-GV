@@ -1,4 +1,3 @@
-/* app.js · trang chính (Tổng quan, Lịch, Sắp tới, Hồ sơ, Đối soát). Cần core.js. */
 
 
 const CONFIG = {
@@ -44,7 +43,6 @@ const FIELDS = [
   ['maHr', 'Mã HR']
 ];
 const LOCK_KEYS = ['maLms', 'username', 'emailMindx', 'maHr'];
-// Bản nháp hồ sơ: giữ chữ đang gõ (chưa bấm Lưu) khi giao diện vẽ lại, đổi tab hoặc tải lại trang
 const DRAFT_KEY = 'gv_cfgdraft:' + UID;
 let cfgDraft = {};
 try { cfgDraft = JSON.parse(sessionStorage.getItem(DRAFT_KEY) || '{}') || {}; } catch {}
@@ -53,7 +51,6 @@ const needClass = t => CLASS_TYPES.includes(String(t || '').trim().toUpperCase()
 
 let rows = [], ranks = [], BUS = [], shifts = [], TYPES = [];
 let queue = [], flushing = false, lastSig = '';
-// Cờ trạng thái từng ca: conf = xung đột chờ người dùng chọn, rej = bị server từ chối (id -> lý do), qIds = đang chờ gửi
 const conf = new Set();
 let rej = {}, qIds = new Set(), confBusy = false, confSnooze = false;
 const loadFlags = () => { try { const f = JSON.parse(lsGet(FLAG_KEY) || '{}'); (f.conf || []).forEach(id => conf.add(id)); rej = f.rej && typeof f.rej === 'object' ? f.rej : {}; } catch {} };
@@ -68,8 +65,6 @@ const findRow = id => rows.find(r => r.id === id);
 const hhmm = t => new Date(t).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
 const MASK = '••••••';
 const mny = n => (showSal ? money(n) : MASK);
-
-
 
 function saveCache() {
   writeCache({ uid: UID, rows, ranks, cfg, BUS, shifts, sig: lastSig, keys: KEYS, savedAt: Date.now() });
@@ -127,8 +122,15 @@ function setSync(st) {
   e.title = txt;
 }
 
-async function flush() {
-  if (flushing || !queue.length || !navigator.onLine || $('app').hidden) return;
+let flushP = null;
+function flush() {
+  if (flushP) return flushP;
+  if (!queue.length || !navigator.onLine || $('app').hidden) return Promise.resolve(false);
+  flushP = runFlush().finally(() => { flushP = null; });
+  return flushP;
+}
+
+async function runFlush() {
   flushing = true;
   syncTotal = queue.length;
   setSync('busy');
@@ -168,7 +170,7 @@ async function flush() {
     }
     flushing = false;
     syncTotal = 0;
-    return;
+    return false;
   }
   flushFails = 0;
   flushing = false;
@@ -182,6 +184,7 @@ async function flush() {
     lastPullAt = 0;
     setTimeout(() => loadAll(true), 300);
   }
+  return true;
 }
 
 function ping() {
@@ -189,7 +192,6 @@ function ping() {
   lastPing = Date.now();
   Api.session().catch(() => {});
 }
-
 
 const isMakeupFull = r => (Number(r.students) || 0) > PAY.MAKEUP.moreThan;
 const pctOf = r => (r.type === 'MAKEUP' ? (isMakeupFull(r) ? PAY.MAKEUP.fullPct : PAY.MAKEUP.partialPct) : (r.pct === '' || r.pct == null ? '' : r.pct));
@@ -215,10 +217,18 @@ function salaryFor(r, old) {
   return same ? old.salary : calcSalary(r);
 }
 
+function repairSalaries() {
+  if (queue.length) return 0;
+  const stale = rows.filter(r => !rej[r.id] && !conf.has(r.id) &&
+    (r.type === 'FIXED' ? r.salary !== calcSalary(r) : !(r.salary > 0) && calcSalary(r) > 0));
+  stale.forEach(r => { r.salary = calcSalary(r); });
+  chunk(stale, 100).forEach(c => enqueue({ k: 'save', rows: c.map(wire) }));
+  return stale.length;
+}
+
 const wire = r => ({ id: r.id, updatedAt: r.updatedAt || '', date: r.date, type: r.type, bu: r.bu, shift: r.shift, start: r.start, end: r.end, salary: r.salary, link: r.link, pct: r.pct, note: r.note, students: r.students, classCode: r.classCode || '', cancel: !!r.cancel, check: !!r.check });
 
 let needPull = false;
-// Áp kết quả lưu từ server: cập nhật mốc updatedAt (cho khóa xung đột) và báo ca bị bỏ qua / xung đột.
 function applySaveResult(out) {
   if (!out || typeof out !== 'object') return;
   const st = out.stamps || {};
@@ -262,13 +272,11 @@ async function pull() {
     BUS = d.bus || [];
     shifts = d.shifts || [];
     KEYS = d.keys || {};
-    const stale = queue.length ? [] : rows.filter(r => r.type === 'FIXED' && r.salary !== calcSalary(r));
-    stale.forEach(r => { r.salary = calcSalary(r); });
-    chunk(stale, 100).forEach(c => enqueue({ k: 'save', rows: c.map(wire) }));
+    const fixed = repairSalaries();
     saveCache();
     renderAll();
     setSync('ok');
-    if (stale.length) flush();
+    if (fixed) flush();
     return true;
   } catch (e) {
     if (e.code !== 'SESSION_EXPIRED') setSync(navigator.onLine ? 'err' : 'off');
@@ -320,8 +328,14 @@ function commitRows(list, msg) {
   chunk(list, 100).forEach(c => enqueue({ k: 'save', rows: c.map(wire) }));
   saveCache();
   renderAll();
-  if (msg) { Sfx.play('save'); toast(msg); }
-  flush();
+  if (msg) Sfx.play('save');
+  const k = msg && navigator.onLine ? toast.load('Đang lưu...') : 0;
+  if (msg && !k) toast(msg);
+  flush().then(ok => {
+    if (!k) return;
+    if (ok || !queue.length) toast.settle(k, msg);
+    else toast.settle(k, 'Chờ gửi lên máy chủ', { kind: 'info' });
+  });
 }
 
 function setChecked(ids, value) {
@@ -356,6 +370,7 @@ function deleteRows(list) {
 
 async function saveHist(h, msg) {
   if (!navigator.onLine) return toast('Đang offline');
+  const k = toast.load('Đang lưu...');
   const payload = { rankHistory: JSON.stringify(h), rank: rankIn(h, today()) };
   try {
     await Api.saveProfile({ rankHistory: payload.rankHistory });
@@ -363,11 +378,14 @@ async function saveHist(h, msg) {
     if ((p.rankHistory || '') !== payload.rankHistory) throw new Error('Máy chủ chưa lưu được rankHistory');
     await Api.saveProfile({ rank: payload.rank });
     cfg = { ...cfg, ...payload };
+    const fixed = repairSalaries();
     saveCache();
     renderAll();
     toast(msg);
+    if (fixed) flush();
   } catch (e) {
     if (e.code !== 'SESSION_EXPIRED') toast('Lỗi: ' + e.message);
+    else toast.settle(k, '');
   }
 }
 
@@ -387,6 +405,7 @@ async function saveCfg() {
     if (v !== String(cfg[i.dataset.k] || '').trim()) c[i.dataset.k] = v;
   });
   if (!Object.keys(c).length) return;
+  const k = toast.load('Đang lưu...');
   try {
     await Api.saveProfile(c);
     cfg = { ...cfg, ...c };
@@ -397,6 +416,7 @@ async function saveCfg() {
     renderAll();
   } catch (e) {
     if (e.code !== 'SESSION_EXPIRED') toast('Lỗi: ' + e.message);
+    else toast.settle(k, '');
   }
 }
 
@@ -621,7 +641,6 @@ function refreshFlt() {
   renderAll();
 }
 
-
 const noRankHtml = () => (booting || !ranks.length || rankAt(today()) ? '' : '<section class="card"><div class="head"><h3>Chưa chọn rank</h3></div><p class="hint">Tài khoản này chưa có rank nên lương các ca TA / LEC / MAKEUP đang tính = 0 đ. Vào Hồ sơ để chọn rank và ngày hiệu lực.</p><button type="button" class="btn primary block" data-act="goProfile">Mở Hồ sơ</button></section>');
 
 function vHome() {
@@ -684,7 +703,6 @@ function vUp() {
   return '<div class="col-a">' + sum + brk + '</div><div class="col-b">' + keys.map(k => `<div class="up-m">${monthLabel(k)}<em>${groups[k].length} ca</em></div>${dayGroups(groups[k])}`).join('') + '</div>';
 }
 
-
 function vProfile() {
   const t = today(), now = rankAt(t), h = parseHist();
   const fields = FIELDS.map(([k, l, ty]) => {
@@ -704,8 +722,6 @@ function vProfile() {
     + `<button type="button" class="btn primary block" data-act="applyRank">Áp dụng</button>${hist ? `<div class="scroll-x" style="margin-top:14px">${hist}</div>` : ''}</div>`
     + `<div class="card"><div class="head"><h3>${now ? 'Đơn giá · Rank ' + esc(now) : 'Đơn giá'}</h3><button type="button" class="btn sm" data-act="rkReload">Tải lại</button></div>${price ? `<div class="scroll-x">${price}</div>` : ''}</div>`;
 }
-
-
 
 const RC = CONFIG.RECON;
 const normS = s => String(s ?? '').normalize('NFC').trim().toLowerCase();
@@ -819,7 +835,6 @@ function compareTps(list) {
 
 const rcOkIds = () => rcResult.filter(x => x.s === 'ok' && x.m && findRow(x.m.id) && !findRow(x.m.id).check).map(x => x.m.id);
 
-// Tổng tiền: TPS - sổ. Ca khớp mà TPS không ghi lương thì bỏ qua cả hai phía để khỏi tính lệch giả.
 function rcMoney() {
   let tps = 0, mine = 0;
   rcResult.forEach(x => {
@@ -1383,8 +1398,6 @@ function syncCfgBtn() {
   b.disabled = ![...document.querySelectorAll('#view [data-k]')].some(i => i.value.trim() !== String(cfg[i.dataset.k] || '').trim());
 }
 
-
-// ---- Trạng thái đồng bộ từng ca ----
 function rsHtml(id) {
   if (rej[id]) return `<div class="rs-line bad"><i></i><b>Bị từ chối</b><span>${esc(rej[id])}</span><button type="button" class="rs-btn" data-act="rsRetry">Gửi lại</button></div>`;
   if (conf.has(id)) return `<div class="rs-line warn"><i></i><b>Xung đột</b><span>Ca đã bị sửa ở nơi khác</span><button type="button" class="rs-btn" data-act="rsConf">Xử lý</button></div>`;
@@ -1402,7 +1415,6 @@ function paintRowStates() {
   });
 }
 
-// ---- Giải quyết xung đột ----
 const CF = [
   ['Giờ', r => [r.start, r.end].filter(Boolean).join(' – ') || '—', 1],
   ['Lương', r => money(r.salary), 1],
@@ -1476,7 +1488,6 @@ async function openConflicts() {
   }
 }
 
-// ---- Sửa hàng loạt lương lệch đơn giá ----
 const diffRows = () => (flt.all ? rows : monthRows()).filter(r => { const e = calcSalary(r); return e && e !== r.salary; });
 function fixBtn() {
   const n = diffRows().length;
@@ -1492,14 +1503,13 @@ async function fixDiff() {
   if ($('fltDlg').open) $('fltBody').innerHTML = fltHtml();
 }
 
-// ---- Đồng bộ ngay với Google Sheet ----
 let syncing = false;
 async function syncNow(b) {
   if (syncing) return;
   if (!navigator.onLine) return toast('Đang offline');
   syncing = true;
   if (b) b.disabled = true;
-  toast('Đang đồng bộ với Sheet, có thể mất vài chục giây', { kind: 'info', ms: 30000 });
+  const k = toast.load('Đang đồng bộ với Sheet...');
   try {
     await flush();
     if (queue.length) throw new Error('Còn ca chưa gửi được lên máy chủ');
@@ -1510,6 +1520,7 @@ async function syncNow(b) {
     toast(r && r.skipped ? 'Vừa đồng bộ cách đây chưa tới 1 phút, đã tải dữ liệu mới nhất' : 'Đã đồng bộ với Sheet', { kind: r && r.skipped ? 'info' : 'ok' });
   } catch (e) {
     if (e.code !== 'SESSION_EXPIRED') toast('Chưa đồng bộ được: ' + e.message);
+    else toast.settle(k, '');
   } finally {
     syncing = false;
     if (b) b.disabled = false;
@@ -1563,9 +1574,11 @@ const ACT = {
       BUS = d.bus || [];
       shifts = d.shifts || [];
       syncTypes();
+      const fixed = repairSalaries();
       saveCache();
       renderAll();
       toast('Đã tải lại đơn giá');
+      if (fixed) flush();
     } catch (e) {
       if (e.code !== 'SESSION_EXPIRED') toast('Lỗi: ' + e.message);
     }
@@ -1624,7 +1637,7 @@ const KEY_ACT = {
   up: () => go('up'),
   profile: () => go('profile'),
   recon: () => go('recon'),
-  set: () => { location.href = 'settings.html'; },
+  set: () => { leaveTo('settings.html'); },
   add: () => openForm(),
   prev: () => { if (['home', 'cal', 'recon'].includes(cur)) navPeriod(-1); },
   next: () => { if (['home', 'cal', 'recon'].includes(cur)) navPeriod(1); },
@@ -1670,7 +1683,7 @@ document.addEventListener('click', e => {
   const ae = document.activeElement;
   if (ae && ae !== e.target && $('view').contains(ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && !e.target.closest('input,textarea,select,label')) ae.blur();
   const b = e.target.closest('[data-act]');
-  if (b && ACT[b.dataset.act]) { ACT[b.dataset.act](b, e); return; }
+  if (b && ACT[b.dataset.act]) { trackBtn(b, ACT[b.dataset.act](b, e)); return; }
   if (e.target.closest('a')) return;
   const it = e.target.closest('#view .it, #view .rw');
   if (it) {
@@ -1712,9 +1725,12 @@ document.addEventListener('input', e => {
 $('tabbar').addEventListener('click', e => {
   const b = e.target.closest('[data-tab]');
   if (!b) return;
-  if (b.dataset.tab === 'set') { location.href = 'settings.html'; return; }
+  if (b.dataset.tab === 'set') { leaveTo('settings.html'); return; }
   if (b.dataset.tab === cur) window.scrollTo({ top: 0, behavior: 'smooth' });
-  else go(b.dataset.tab);
+  else {
+    toast.hide(true);
+    go(b.dataset.tab);
+  }
 });
 $('tabAdd').onclick = () => openForm();
 $('back').onclick = () => {
@@ -1805,7 +1821,6 @@ $('dupForm').addEventListener('submit', e => {
 
 document.querySelectorAll('dialog.sheet').forEach(d => d.addEventListener('click', e => { if (e.target === d) d.close(); }));
 
-
 function showApp() {
   $('app').hidden = false;
   lastPing = Date.now();
@@ -1835,8 +1850,23 @@ setInterval(ping, 5 * 60 * 1000);
 setInterval(() => { if (!document.hidden && !$('app').hidden) markSeen(); }, 20000);
 window.addEventListener('pagehide', markSeen);
 setInterval(() => { if (!document.hidden && cur === 'home') fillNext(); }, 60000);
+let leaving = false;
+async function leaveTo(url) {
+  if (leaving) return;
+  if ((queue.length || flushing) && navigator.onLine) {
+    Busy(1);
+    toast.load('Đang lưu...');
+    try {
+      const t0 = Date.now();
+      if (!flushing) flush().catch(() => {});
+      while ((flushing || queue.length) && navigator.onLine && Date.now() - t0 < 4000) await new Promise(r => setTimeout(r, 100));
+    } finally { Busy(-1); toast.hide(); }
+  }
+  leaving = true;
+  location.href = url;
+}
 window.addEventListener('beforeunload', e => {
-  if (queue.length || flushing) {
+  if (!leaving && (queue.length || flushing)) {
     e.preventDefault();
     e.returnValue = '';
   }
@@ -1850,7 +1880,6 @@ window.addEventListener('pagehide', () => {
 });
 window.addEventListener('offline', () => setSync('off'));
 window.addEventListener('online', () => { ping(); if (!$('app').hidden) loadAll(); });
-
 
 document.addEventListener('DOMContentLoaded', async () => {
   if (!UID) { gotoLogin(); return; }

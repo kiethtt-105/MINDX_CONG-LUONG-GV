@@ -1,5 +1,3 @@
-/* core.js · dùng chung cho index.html, settings.html, login.html
-   - Mọi dữ liệu trên máy (cache, hàng đợi, trạng thái điều hướng) lưu RIÊNG theo tài khoản đang đăng nhập (gv_uid). */
 const lsGet = k => { try { return localStorage.getItem(k); } catch { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 const lsDel = k => { try { localStorage.removeItem(k); } catch {} };
@@ -44,6 +42,24 @@ function gotoLogin(reason = '', msg = '') {
   location.replace('login.html' + (q.toString() ? '?' + q : ''));
 }
 
+const Busy = (() => {
+  let n = 0;
+  return d => { n = Math.max(0, n + d); document.documentElement.classList.toggle('is-busy', n > 0); };
+})();
+const trackBtn = (b, r) => {
+  if (!r || typeof r.then !== 'function') return;
+  const isBtn = !!b && b.classList.contains('btn');
+  if (isBtn) b.classList.add('loading');
+  let k = 0;
+  const timer = setTimeout(() => { if (!tPend && !toast.tok) k = toast.load('Đang xử lý...'); }, 350);
+  const done = () => {
+    clearTimeout(timer);
+    if (isBtn) b.classList.remove('loading');
+    if (k) toast.settle(k, '');
+  };
+  r.then(done, done);
+};
+
 const Api = (() => {
   class ApiError extends Error {
     constructor(message, code, status) {
@@ -55,7 +71,12 @@ const Api = (() => {
 
   let expiredHandler = () => {};
 
-  async function request(method, url, body, { silent = false } = {}) {
+  async function request(method, url, body, opts = {}) {
+    Busy(1);
+    try { return await request0(method, url, body, opts); } finally { Busy(-1); }
+  }
+
+  async function request0(method, url, body, { silent = false } = {}) {
     let res;
     try {
       res = await fetch(url, {
@@ -108,7 +129,6 @@ const Api = (() => {
   };
 })();
 
-/* ===== FIDO2 / WebAuthn phía trình duyệt (passkey, khóa bảo mật USB/NFC) ===== */
 const Fido = (() => {
   const enc = b => { let s = ''; new Uint8Array(b).forEach(x => { s += String.fromCharCode(x); }); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
   const dec = s => { let t = String(s).replace(/-/g, '+').replace(/_/g, '/'); t += '='.repeat((4 - t.length % 4) % 4); return Uint8Array.from(atob(t), c => c.charCodeAt(0)); };
@@ -125,7 +145,6 @@ const Fido = (() => {
   const msg = e => (e && (e.name === 'NotAllowedError' || e.name === 'AbortError')) ? 'Đã hủy hoặc hết thời gian chờ' : e && e.name === 'InvalidStateError' ? 'Khóa này đã được đăng ký' : (e && e.message) || 'Có lỗi xảy ra';
   return { ok, create, get, msg };
 })();
-
 
 const IC = {
   home: '<path d="M3 11l9-8 9 8v9a2 2 0 0 1-2 2h-4v-6H9v6H5a2 2 0 0 1-2-2z"/>',
@@ -214,7 +233,7 @@ const FX_EVENTS = [['tap', 'Chạm nút', 'tick'], ['save', 'Lưu ca', 'chime'],
 const FX_STYLES = [['off', 'Tắt'], ['tick', 'Tích'], ['pop', 'Pop'], ['click', 'Click'], ['chime', 'Chuông ngân'], ['bell', 'Chuông'], ['thud', 'Trầm'], ['buzz', 'Cảnh báo']];
 const Sfx = (() => {
   const def = () => ({ on: true, haptic: true, vol: 0.5, ev: Object.fromEntries(FX_EVENTS.map(([k, , s]) => [k, s])) });
-  const st = def(); // âm thanh & rung gán cứng theo def() ở trên, không lưu theo từng người
+  const st = def();
   let ac = null;
   const ctx = () => {
     const A = window.AudioContext || window.webkitAudioContext;
@@ -271,6 +290,7 @@ document.addEventListener('pointerdown', () => Sfx.unlock(), { passive: true });
 document.addEventListener('click', e => {
   if (e.target.tagName !== 'INPUT' && e.target.closest('button,.it,.chip,.pill,.cal-cell,.switch,[data-tab]') && !e.target.closest('[data-act="chk"],[data-act="selChk"],[data-act="selDel"],#fSave,#fNext,#fDel')) Sfx.play('tap');
 }, true);
+let tTok = 0;
 function toast(m, o = {}) {
   const t = $('toast');
   if (/^(Lỗi|Còn thiếu|Giờ kết thúc|Link LMS không|Chọn |Tối đa|Đang offline|Các ca)/.test(String(m))) Sfx.play('err');
@@ -280,10 +300,11 @@ function toast(m, o = {}) {
     tPend = null;
     p();
   }
+  toast.tok = 0;
   const ms = String(m);
   const kind = o.kind || (/^(Lỗi|Còn thiếu|Giờ kết thúc|Link LMS không|Chọn |Tối đa|Đang offline|Các ca|Máy chủ|Chưa|Nhập|Sai|Không|Mỗi hành|Phím .* trùng|TPS)/.test(ms) ? 'err' : /^Đã |^Rank /.test(ms) ? 'ok' : 'info');
   t.dataset.k = kind;
-  t.innerHTML = '<i class="t-ic">' + ico(kind === 'ok' ? 'check' : kind === 'err' ? 'alert' : 'info') + '</i>';
+  t.innerHTML = '<i class="t-ic">' + (kind === 'load' ? '<b class="t-spin"></b>' : ico(kind === 'ok' ? 'check' : kind === 'err' ? 'alert' : 'info')) + '</i>';
   const sp = document.createElement('span');
   sp.className = 't-tx';
   sp.textContent = ms;
@@ -306,6 +327,10 @@ function toast(m, o = {}) {
     t.appendChild(b);
   }
   t.classList.add('on');
+  if (o.sticky) {
+    tPend = null;
+    return;
+  }
   tPend = o.onEnd || (o.label ? () => {} : null);
   toast.h = setTimeout(() => {
     t.classList.remove('on');
@@ -316,6 +341,34 @@ function toast(m, o = {}) {
     }
   }, o.ms || 2600);
 }
+
+toast.hide = keepLoad => {
+  if (keepLoad && toast.tok) return;
+  clearTimeout(toast.h);
+  toast.tok = 0;
+  const t = $('toast');
+  if (t) t.classList.remove('on');
+  if (tPend) {
+    const p = tPend;
+    tPend = null;
+    p();
+  }
+};
+toast.load = m => {
+  toast(m, { kind: 'load', sticky: true });
+  toast.tok = ++tTok;
+  return toast.tok;
+};
+toast.settle = (k, m, o) => {
+  if (!k || toast.tok !== k) return;
+  if (m) toast(m, o);
+  else toast.hide();
+};
+window.addEventListener('pageshow', e => { if (e.persisted) toast.hide(); });
+window.addEventListener('pagehide', () => {
+  const t = $('toast');
+  if (t) t.classList.remove('on');
+});
 
 function showConfirm(msg, title = 'Xác nhận') {
   return new Promise(resolve => {
@@ -361,7 +414,6 @@ const DEFAULT_KEYS = [
   ['add', 'Thêm ca', 'N'], ['prev', 'Tháng / năm trước', '←'], ['next', 'Tháng / năm sau', '→'], ['sal', 'Xem / ẩn lương', 'S'], ['find', 'Tìm kiếm', 'F'],
   ['all', 'Chọn tất cả', 'A'], ['check', 'Check / bỏ check', 'C'], ['dup', 'Nhân đôi', 'D'], ['del', 'Xóa', 'Del']
 ];
-// Phím tắt gán cứng theo DEFAULT_KEYS, không đổi theo từng người
 const keyOf = id => (DEFAULT_KEYS.find(x => x[0] === id) || [])[2] || '';
 const normKey = e => {
   if (e.key === 'ArrowLeft') return '←';
@@ -370,7 +422,6 @@ const normKey = e => {
   return e.key.length === 1 ? e.key.toUpperCase() : '';
 };
 
-/* ===== trình thả xuống tùy biến (thay danh sách mặc định của trình duyệt) ===== */
 const Dd = (() => {
   let menu = null, cur = null;
   const fine = () => true;
@@ -448,7 +499,6 @@ const Dd = (() => {
   return { close };
 })();
 
-/* ===== chọn ngày / giờ tự vẽ (thay date/time gốc của trình duyệt) ===== */
 const Pk = (() => {
   const desc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
   let pop = null, cur = null;
