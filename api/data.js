@@ -1,4 +1,4 @@
-const { gas, route, readBody, HttpError, parseYear, cleanRows, cleanIds, cleanKeys, cleanConfig } = require('./_lib');
+const { gas, route, readBody, HttpError, parseYear, cleanRows, cleanIds, cleanConfig } = require('./_lib');
 const sb = require('./_sb');
 
 // Danh mục (RANK_LUONG) đọc từ Apps Script, giữ trong RAM 60s để không gọi GAS ở mỗi lần lưu.
@@ -55,8 +55,7 @@ const ACTIONS = {
   trash: (b, uid) => sb.sbTrash(uid),
   restore: (b, uid) => sb.sbRestore(uid, cleanIds(b.ids)),
   getProfile: (b, uid) => gas('getConfig', {}, uid),
-  saveProfile: (b, uid) => gas('saveConfig', { config: cleanConfig(b.config) }, uid),
-  saveKeys: (b, uid) => gas('saveKeys', { keys: cleanKeys(b.keys) }, uid)
+  saveProfile: (b, uid) => gas('saveConfig', { config: cleanConfig(b.config) }, uid)
 };
 
 module.exports = route(['POST'], async req => {

@@ -101,7 +101,6 @@ const Api = (() => {
     catalog: () => call('catalog'),
     getProfile: () => call('getProfile'),
     saveProfile: config => call('saveProfile', { config }),
-    saveKeys: keys => call('saveKeys', { keys }),
     syncNow: () => request('POST', '/api/sync', {})
   };
 })();
@@ -190,16 +189,11 @@ const lockDue = () => {
   return m > 0 && t > 0 && Date.now() - t > m * 60000;
 };
 
-const FX_KEY = 'gv_fx';
 const FX_EVENTS = [['tap', 'Chạm nút', 'tick'], ['save', 'Lưu ca', 'chime'], ['check', 'Check ca', 'pop'], ['del', 'Xóa ca', 'thud'], ['err', 'Lỗi / cảnh báo', 'buzz']];
 const FX_STYLES = [['off', 'Tắt'], ['tick', 'Tích'], ['pop', 'Pop'], ['click', 'Click'], ['chime', 'Chuông ngân'], ['bell', 'Chuông'], ['thud', 'Trầm'], ['buzz', 'Cảnh báo']];
 const Sfx = (() => {
   const def = () => ({ on: true, haptic: true, vol: 0.5, ev: Object.fromEntries(FX_EVENTS.map(([k, , s]) => [k, s])) });
-  let st = def();
-  try {
-    const d = JSON.parse(localStorage.getItem(FX_KEY) || 'null');
-    if (d && typeof d === 'object') st = { ...st, ...d, ev: { ...st.ev, ...(d.ev || {}) } };
-  } catch {}
+  const st = def(); // âm thanh & rung gán cứng theo def() ở trên, không lưu theo từng người
   let ac = null;
   const ctx = () => {
     const A = window.AudioContext || window.webkitAudioContext;
@@ -234,7 +228,7 @@ const Sfx = (() => {
   const HAP = { save: 14, check: 10, del: [14, 40, 14], err: [30, 50, 30] };
   return {
     get: () => st,
-    save() { try { localStorage.setItem(FX_KEY, JSON.stringify(st)); } catch {} },
+    save() {},
     unlock() { if (st.on) ctx(); },
     play(ev) {
       const style = st.ev[ev];
@@ -248,7 +242,7 @@ const Sfx = (() => {
       const c = ctx();
       if (c && SHAPES[style]) { try { SHAPES[style](c); } catch {} }
     },
-    reset() { st = def(); this.save(); }
+    reset() {}
   };
 })();
 
@@ -256,33 +250,6 @@ document.addEventListener('pointerdown', () => Sfx.unlock(), { passive: true });
 document.addEventListener('click', e => {
   if (e.target.tagName !== 'INPUT' && e.target.closest('button,.it,.chip,.pill,.cal-cell,.switch,[data-tab]') && !e.target.closest('[data-act="chk"],[data-act="selChk"],[data-act="selDel"],#fSave,#fNext,#fDel')) Sfx.play('tap');
 }, true);
-document.addEventListener('input', e => {
-  const t = e.target;
-  if (t.dataset && t.dataset.fx === 'vol') {
-    Sfx.get().vol = Number(t.value) / 100;
-    const n = $('fxVolN');
-    if (n) n.textContent = t.value + '%';
-    Sfx.save();
-  }
-});
-document.addEventListener('change', e => {
-  const t = e.target;
-  if (!t.dataset) return;
-  if (t.dataset.fx === 'on' || t.dataset.fx === 'haptic') {
-    Sfx.get()[t.dataset.fx] = t.checked;
-    Sfx.save();
-    if (t.dataset.fx === 'on' && t.checked) { Sfx.unlock(); Sfx.preview('chime'); }
-    else if (t.dataset.fx === 'haptic' && t.checked && navigator.vibrate) navigator.vibrate(14);
-  } else if (t.dataset.fx === 'vol') {
-    const s = Sfx.get().ev.save;
-    Sfx.preview(s && s !== 'off' ? s : 'pop');
-  } else if (t.dataset.fxev) {
-    Sfx.get().ev[t.dataset.fxev] = t.value;
-    Sfx.save();
-    if (t.value !== 'off') Sfx.preview(t.value);
-  }
-});
-
 function toast(m, o = {}) {
   const t = $('toast');
   if (/^(Lỗi|Còn thiếu|Giờ kết thúc|Link LMS không|Chọn |Tối đa|Đang offline|Các ca)/.test(String(m))) Sfx.play('err');
@@ -373,8 +340,8 @@ const DEFAULT_KEYS = [
   ['add', 'Thêm ca', 'N'], ['prev', 'Tháng / năm trước', '←'], ['next', 'Tháng / năm sau', '→'], ['sal', 'Xem / ẩn lương', 'S'], ['find', 'Tìm kiếm', 'F'],
   ['all', 'Chọn tất cả', 'A'], ['check', 'Check / bỏ check', 'C'], ['dup', 'Nhân đôi', 'D'], ['del', 'Xóa', 'Del']
 ];
-const keysOk = () => DEFAULT_KEYS.every(([id]) => KEYS[id]);
-const keyOf = id => (keysOk() && KEYS[id]) || (DEFAULT_KEYS.find(x => x[0] === id) || [])[2] || '';
+// Phím tắt gán cứng theo DEFAULT_KEYS, không đổi theo từng người
+const keyOf = id => (DEFAULT_KEYS.find(x => x[0] === id) || [])[2] || '';
 const normKey = e => {
   if (e.key === 'ArrowLeft') return '←';
   if (e.key === 'ArrowRight') return '→';

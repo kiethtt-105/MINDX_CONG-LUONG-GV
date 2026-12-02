@@ -1,11 +1,26 @@
-/* ui.js · áp dụng giao diện đã lưu (sáng/tối, cỡ chữ, phông, màu nhấn) trước khi vẽ trang. Nạp đồng bộ trong <head>. */
-try{var t=localStorage.getItem("gv_theme");if(t==="dark"||t==="light")document.documentElement.setAttribute("data-theme",t)}catch(e){}
+/* ui.js · giao diện gán cứng trong code, áp dụng chung cho mọi người dùng (không còn tùy chỉnh theo từng người).
+   Muốn đổi: sửa khối GV_FIXED bên dưới rồi deploy lại. Nạp đồng bộ trong <head>. */
+var GV_FIXED = {
+  theme: "auto",       // "auto" (theo máy) | "light" | "dark"
+  fontSize: 100,       // 90 | 100 | 115 | 130 (%)
+  font: "default",     // "default" (Lexend) | "system" | "be" (Be Vietnam Pro) | "serif"
+  accent: "red",       // "red" | "blue" | "teal" | "violet"
+  density: "normal",   // "normal" | "compact" | "roomy"
+  hideSalary: true,    // tự ẩn lương khi rời app
+  lockMin: 0           // khóa khi quay lại sau N phút: 0 (tắt) | 1 | 5 | 15
+};
+if (GV_FIXED.theme === "dark" || GV_FIXED.theme === "light") document.documentElement.setAttribute("data-theme", GV_FIXED.theme);
 window.GVUI=(function(){
   var SANS=",system-ui,-apple-system,'Segoe UI',Roboto,sans-serif";
   var A=["red","blue","teal","violet"];
   var S=[[90,"Nhỏ"],[100,"Vừa"],[115,"Lớn"],[130,"Rất lớn"]];
   var F=[["default","Mặc định","'Lexend'"+SANS,""],["system","Hệ thống","'Segoe UI'"+SANS,""],["be","Dễ đọc","'Be Vietnam Pro'"+SANS,"Be+Vietnam+Pro:wght@400;500;600;700;800"],["serif","Serif","'Noto Serif',Georgia,serif","Noto+Serif:wght@400;500;600;700;800"]];
-  function get(k){try{return localStorage.getItem(k)}catch(e){return null}}
+  // Giá trị gán cứng: các khóa này không đọc từ localStorage nữa
+  var FIXED={gv_fs:String(GV_FIXED.fontSize),gv_ff:GV_FIXED.font,gv_ac:GV_FIXED.accent,gv_dens:GV_FIXED.density,gv_hide:GV_FIXED.hideSalary?"1":"0",gv_lock:String(GV_FIXED.lockMin)};
+  function get(k){
+    if(Object.prototype.hasOwnProperty.call(FIXED,k))return FIXED[k];
+    try{return localStorage.getItem(k)}catch(e){return null}
+  }
   function apply(){
     var r=document.documentElement,s=parseInt(get("gv_fs"),10),id=get("gv_ff"),f=F.filter(function(x){return x[0]===id})[0]||F[0];
     if(!S.some(function(x){return x[0]===s}))s=100;

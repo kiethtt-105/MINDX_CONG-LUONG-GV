@@ -1,5 +1,5 @@
 let cur = 'set', rows = [], ranks = [], savedAt = 0;
-const TITLES = { set: 'Cài đặt', keys: 'Phím tắt', sound: 'Âm thanh & rung', trash: 'Thùng rác', pass: 'Đổi mật khẩu' };
+const TITLES = { set: 'Cài đặt', trash: 'Thùng rác', pass: 'Đổi mật khẩu' };
 const dispName = () => cfg.hoTen || 'Giáo viên';
 const hhmm = t => new Date(t).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
 
@@ -39,38 +39,12 @@ function bootDone() {
   setTimeout(() => { b.hidden = true; }, 320);
 }
 
-function vSound() {
-  const s = Sfx.get();
-  const sw = (k, label, on) => `<label class="switch"><input type="checkbox" data-fx="${k}"${on ? ' checked' : ''} /><i></i><span>${label}</span></label>`;
-  const opts = c => FX_STYLES.map(([v, l]) => `<option value="${v}"${c === v ? ' selected' : ''}>${l}</option>`).join('');
-  const list = FX_EVENTS.map(([k, label]) => `<div class="fx-row"><span>${label}</span><select data-fxev="${k}" aria-label="${label}">${opts(s.ev[k])}</select><button type="button" class="btn sm" data-act="fxTest" data-v="${k}">Nghe thử</button></div>`).join('');
-  return `<div class="card"><div class="head"><h3>Âm thanh &amp; rung</h3><button type="button" class="btn sm" data-act="fxReset">Mặc định</button></div>`
-    + sw('on', 'Bật âm thanh', s.on) + sw('haptic', 'Rung khi thao tác (Android)', s.haptic)
-    + `<label class="f"><span>Âm lượng · <b id="fxVolN">${Math.round(s.vol * 100)}%</b></span><input type="range" data-fx="vol" min="0" max="100" step="5" value="${Math.round(s.vol * 100)}" /></label></div>`
-    + `<div class="card"><div class="head"><h3>Kiểu âm theo sự kiện</h3></div>${list}</div>`;
-}
-
 function vSet() {
   const now = rankAt(today());
   const nm = dispName();
   const row = (act, v, ic, label, cls = '') => `<button type="button" class="${cls}" data-act="${act}"${v ? ` data-v="${v}"` : ''}><span class="mi">${ico(ic)}</span>${label}<span class="chev">${ico('chev')}</span></button>`;
-  const th = document.documentElement.getAttribute('data-theme') || 'auto';
-  const seg = [['auto', 'Tự động'], ['light', 'Sáng'], ['dark', 'Tối']].map(([v, l]) => `<button type="button" class="${th === v ? 'on' : ''}" data-act="theme" data-v="${v}">${l}</button>`).join('');
-  const hideOn = GVUI.get('gv_hide') !== '0', lockCur = lockMin();
-  const segHide = [['1', 'Bật', hideOn], ['0', 'Tắt', !hideOn]].map(([v, l, on]) => `<button type="button" class="${on ? 'on' : ''}" data-act="secHide" data-v="${v}">${l}</button>`).join('');
-  const segLock = [[0, 'Tắt'], [1, '1 phút'], [5, '5 phút'], [15, '15 phút']].map(([v, l]) => `<button type="button" class="${lockCur === v ? 'on' : ''}" data-act="secLock" data-v="${v}">${l}</button>`).join('');
-  const fsCur = parseInt(GVUI.get('gv_fs'), 10) || 100, ffCur = GVUI.get('gv_ff') || 'default';
-  const segFs = GVUI.S.map(([v, l]) => `<button type="button" class="${fsCur === v ? 'on' : ''}" data-act="uiFs" data-v="${v}">${l}</button>`).join('');
-  const segFf = GVUI.F.map(([v, l, fam]) => `<button type="button" class="${ffCur === v ? 'on' : ''}" data-act="uiFf" data-v="${v}" style="font-family:${fam}">${l}</button>`).join('');
   return `<section class="pf-card"><div class="pf-ban"><span class="pf-av">${esc(nm.trim().charAt(0).toUpperCase() || 'G')}</span><div class="pf-nm"><b>${esc(nm.toUpperCase())}</b><span>${esc(cfg.username || cfg.maLms || UID)}</span></div>${now ? `<span class="pf-rk">${esc(now)}</span>` : ''}</div></section>`
-    + `<div class="card"><div class="head"><h3>Giao diện</h3><button type="button" class="btn sm" data-act="uiReset">Đặt lại chữ</button></div><div class="seg wide">${seg}</div>`
-    + `<div class="ui-lb">Cỡ chữ</div><div class="seg wide s4">${segFs}</div>`
-    + `<div class="ui-lb">Phông chữ</div><div class="seg wide s4">${segFf}</div>`
-    + `<div class="ui-prev"><b>${esc(nm)} · 08:23</b><span>Bảng công giáo viên</span></div></div>`
-    + `<div class="card"><div class="head"><h3>Bảo mật lương</h3></div>`
-    + `<div class="ui-lb first">Tự ẩn lương khi rời app</div><div class="seg wide">${segHide}</div>`
-    + `<div class="ui-lb">Khóa khi quay lại sau</div><div class="seg wide s4">${segLock}</div></div>`
-    + `<div class="menu">${row('go', 'keys', 'key', 'Phím tắt')}${row('go', 'sound', 'sound', 'Âm thanh &amp; rung')}${row('go', 'trash', 'trash', 'Thùng rác')}${row('go', 'pass', 'lock', 'Đổi mật khẩu')}${row('logout', '', 'out', 'Đăng xuất', 'out')}</div>`;
+    + `<div class="menu">${row('go', 'trash', 'trash', 'Thùng rác')}${row('go', 'pass', 'lock', 'Đổi mật khẩu')}${row('logout', '', 'out', 'Đăng xuất', 'out')}</div>`;
 }
 
 function vPass() {
@@ -108,11 +82,6 @@ function vTrash() {
   return `<div class="card"><div class="head"><h3>Thùng rác</h3><span class="rk">${trashList.length} ca</span></div>${items}</div>`;
 }
 
-function vKeys() {
-  const list = DEFAULT_KEYS.map(([id, label]) => `<label class="key-row"><span>${esc(label)}</span><input class="key-in" data-kid="${id}" value="${esc(keyOf(id))}" readonly autocomplete="off" aria-label="${esc(label)}" /></label>`).join('');
-  return `<div class="card"><div class="head"><h3>Phím tắt</h3><button type="button" class="btn sm" data-act="resetKeys">Mặc định</button></div><div class="key-grid">${list}</div><button type="button" class="btn primary lg block" data-act="saveKeys">Lưu phím tắt</button></div>`;
-}
-
 function renderChrome() {
   $('abTitle').textContent = TITLES[cur];
   $('back').hidden = cur === 'set';
@@ -127,7 +96,7 @@ function render(top = false) {
   const y = window.scrollY;
   Dd.close();
   renderChrome();
-  $('view').innerHTML = '<div class="tps narrow">' + ({ set: vSet, keys: vKeys, sound: vSound, trash: vTrash, pass: vPass })[cur]() + '</div>';
+  $('view').innerHTML = '<div class="tps narrow">' + ({ set: vSet, trash: vTrash, pass: vPass })[cur]() + '</div>';
   if (cur === 'trash' && trashList === null && !trashBusy && !trashErr) loadTrash();
   window.scrollTo(0, top ? 0 : y);
 }
@@ -149,41 +118,9 @@ async function logout() {
   location.replace('login.html?r=out');
 }
 
-const setPref = (k, v) => lsSet(k, v);
-
 const ACT = {
-  fxTest: b => { const s = Sfx.get().ev[b.dataset.v]; if (s && s !== 'off') Sfx.preview(s); else toast('Sự kiện này đang tắt'); },
-  fxReset: () => { Sfx.reset(); render(); },
   go: b => go(b.dataset.v),
   logout,
-  saveKeys: async () => {
-    const list = [...document.querySelectorAll('#view [data-kid]')].map(i => {
-      const d = DEFAULT_KEYS.find(x => x[0] === i.dataset.kid);
-      return { id: d[0], label: d[1], key: i.value.trim() };
-    });
-    if (list.some(x => !x.key)) return toast('Mỗi hành động cần một phím');
-    const seen = new Set();
-    for (const x of list) {
-      if (seen.has(x.key)) return toast('Phím ' + x.key + ' bị trùng');
-      seen.add(x.key);
-    }
-    if (!navigator.onLine) return toast('Đang offline');
-    try {
-      await Api.saveKeys(list);
-      KEYS = Object.fromEntries(list.map(x => [x.id, x.key]));
-      patchCache({ keys: KEYS });
-      toast('Đã lưu phím tắt');
-    } catch (e) {
-      if (e.code !== 'SESSION_EXPIRED') toast('Lỗi: ' + e.message);
-    }
-  },
-  resetKeys: () => document.querySelectorAll('#view [data-kid]').forEach(i => { i.value = DEFAULT_KEYS.find(x => x[0] === i.dataset.kid)[2]; }),
-  theme: b => {
-    const v = b.dataset.v, r = document.documentElement;
-    if (v === 'auto') lsDel('gv_theme'); else lsSet('gv_theme', v);
-    if (v === 'auto') r.removeAttribute('data-theme'); else r.setAttribute('data-theme', v);
-    render();
-  },
   trashReload: () => { trashList = null; trashErr = ''; render(); },
   restore: async b => {
     const r = (trashList || []).find(x => x.id === b.dataset.id);
@@ -206,11 +143,6 @@ const ACT = {
       if (e.code !== 'SESSION_EXPIRED') toast('Lỗi: ' + e.message);
     }
   },
-  secHide: b => { setPref('gv_hide', b.dataset.v); render(); },
-  secLock: b => { setPref('gv_lock', b.dataset.v); markSeen(); render(); },
-  uiFs: b => { setPref('gv_fs', b.dataset.v); GVUI.apply(); render(); },
-  uiFf: b => { setPref('gv_ff', b.dataset.v); GVUI.apply(); render(); },
-  uiReset: () => { lsDel('gv_fs'); lsDel('gv_ff'); GVUI.apply(); render(); },
   savePass: async b => {
     const o = $('pwOld').value.trim(), n = $('pwNew').value.trim(), n2 = $('pwNew2').value.trim();
     const bad = m => toast(m, { kind: 'err' });
@@ -237,13 +169,6 @@ const KEY_ACT = Object.fromEntries(NAV_TABS.map(t => [t, () => { location.href =
 
 document.addEventListener('keydown', e => {
   const t = e.target;
-  if (t && t.dataset && t.dataset.kid) {
-    if (e.key === 'Tab') return;
-    e.preventDefault();
-    const k = normKey(e);
-    if (k) t.value = k;
-    return;
-  }
   if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
   if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
   if (document.querySelector('dialog[open]')) return;
