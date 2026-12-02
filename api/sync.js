@@ -53,10 +53,15 @@ module.exports = route(['GET', 'POST'], async req => {
     if (!pend.length) break;
     const live = pend.filter(x => !x.deletedAt).map(x => ({ ...x, updatedAt: isoMs(x.updatedAt) }));
     const dead = pend.filter(x => x.deletedAt).map(x => ({ id: x.id, user: x.user, deletedAt: isoMs(x.deletedAt) }));
-    await gas('import', { rows: live, deleted: dead });
-    // Đánh dấu cả ca bị Sheet bỏ qua (Sheet mới hơn): lần chạy sau bước 2 sẽ kéo bản Sheet về; không đánh dấu thì sẽ kẹt đầu hàng đợi.
-    await sb.rpc('sync_mark', { p_marks: pend.map(x => ({ id: x.id, ts: x.updatedAt })) });
-    out.pushed += pend.length;
+    const res = await gas('import', { rows: live, deleted: dead });
+    // Không đánh dấu ca "invalid" (Sheet từ chối vì id/user/ngày sai, nên không có trên Sheet): nếu đánh dấu thì bước 3 sẽ xóa nhầm ca đó bên Supabase.
+    // Ca "skipped" (Sheet mới hơn) vẫn đánh dấu: bước 2 lần sau sẽ kéo bản Sheet về; không đánh dấu thì kẹt đầu hàng đợi.
+    const bad = new Set(res.invalid || []);
+    if (bad.size) console.warn('SYNC_INVALID', [...bad].join(','));
+    const ok = pend.filter(x => !bad.has(x.id));
+    if (!ok.length) break;
+    await sb.rpc('sync_mark', { p_marks: ok.map(x => ({ id: x.id, ts: x.updatedAt })) });
+    out.pushed += ok.length;
     if (pend.length < CHUNK) break;
   }
 
