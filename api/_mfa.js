@@ -1,11 +1,9 @@
-// Xác thực 2 lớp: TOTP (RFC 6238) + FIDO2/WebAuthn. Chỉ dùng module crypto có sẵn của Node, không cần cài thêm thư viện.
-// Cần bảng trong migrate_mfa.sql và biến Vercel TOTP_ENC_KEY (32 byte, base64).
 const crypto = require('crypto');
 const { HttpError, getEnv, LOGIN_MAX_FAILS, LOGIN_WINDOW_MIN } = require('./_lib');
 const { sbq } = require('./_sb');
 
 const TOTP_STEP = 30;
-const TOTP_WINDOW = 1;           // chấp nhận lệch ±30 giây
+const TOTP_WINDOW = 1;
 const ISSUER = 'BCC';
 const TOKEN_MS = 2 * 60000;
 const MAX_CREDS = 10;
@@ -19,7 +17,6 @@ const unb64u = s => Buffer.from(String(s || ''), 'base64url');
 const sha256 = d => crypto.createHash('sha256').update(d).digest();
 const eq = (a, b) => a.length === b.length && crypto.timingSafeEqual(a, b);
 
-// ---------- Token ký (bước 2 đăng nhập, thử thách WebAuthn) ----------
 const mac = body => crypto.createHmac('sha256', getEnv().SESSION_SECRET).update('mfa.' + body).digest('base64url');
 function signToken(p, ms = TOKEN_MS) {
   const body = Buffer.from(JSON.stringify({ ...p, exp: Date.now() + ms })).toString('base64url');
@@ -37,7 +34,6 @@ function readToken(tok, type) {
   return p;
 }
 
-// ---------- TOTP ----------
 const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 function b32(buf) {
   let bits = 0, val = 0, out = '';
@@ -79,7 +75,6 @@ function hotp(secret, counter) {
   const n = ((h[o] & 0x7f) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3];
   return String(n % 1e6).padStart(6, '0');
 }
-// Trả về số bước khớp (>0) hoặc 0
 function totpMatch(secret, code, now = Date.now()) {
   const c = String(code || '').replace(/\s/g, '');
   if (!/^\d{6}$/.test(c)) return 0;
@@ -93,7 +88,6 @@ function totpMatch(secret, code, now = Date.now()) {
 const otpUri = (uid, secretB32) =>
   `otpauth://totp/${q(ISSUER)}:${q(uid)}?secret=${secretB32}&issuer=${q(ISSUER)}&algorithm=SHA1&digits=6&period=${TOTP_STEP}`;
 
-// ---------- Truy cập DB ----------
 const totpRow = async uid => (await sbq('GET', 'mfa_totp?select=*&user_id=eq.' + q(uid)))[0] || null;
 const credList = uid => sbq('GET', 'mfa_credentials?select=credential_id,name,created_at,last_used_at,transports&user_id=eq.' + q(uid) + '&order=created_at');
 const recoveryLeft = async uid => (await sbq('GET', 'mfa_recovery?select=code_hash&user_id=eq.' + q(uid) + '&used_at=is.null')).length;
@@ -123,11 +117,9 @@ async function failCheck(uid) {
     if (left > 0) throw new HttpError(429, 'TOO_MANY_ATTEMPTS', `Nhập sai quá nhiều lần, thử lại sau ${Math.ceil(left / 60000)} phút`);
   }
 }
-// Cộng bộ đếm bằng một lệnh SQL duy nhất (hàm mfa_fail_hit trong migrate_mfa.sql) để các request song song không làm hụt số lần sai
 const failHit = uid => sbq('POST', 'rpc/mfa_fail_hit', { body: { p_uid: uid, p_win_sec: Math.round(FAIL_WIN / 1000) } });
 const failClear = uid => sbq('DELETE', 'mfa_fail?user_id=eq.' + q(uid), { prefer: 'return=minimal' });
 
-// Đăng nhập: kiểm tra mã TOTP; mỗi bước 30 giây chỉ dùng được một lần
 async function checkTotp(uid, code) {
   const row = await totpRow(uid);
   if (!row || !row.enabled) return false;
@@ -156,7 +148,6 @@ async function confirmTotp(uid, code) {
   return true;
 }
 
-// ---------- Mã dự phòng ----------
 const normRec = c => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 const recHash = (uid, c) => crypto.createHmac('sha256', getEnv().PASSWORD_PEPPER).update('rec.' + uid + '.' + normRec(c)).digest('base64url');
 function newRecoveryCodes() {
@@ -179,13 +170,11 @@ async function useRecovery(uid, code) {
     { body: { used_at: new Date().toISOString() }, prefer: 'return=representation' });
   return got.length > 0;
 }
-// Hết phương thức nào thì mã dự phòng cũng hết ý nghĩa
 async function cleanup(uid) {
   const s = await status(uid);
   if (!s.totp && !s.passkeys.length) await sbq('DELETE', 'mfa_recovery?user_id=eq.' + q(uid), { prefer: 'return=minimal' });
 }
 
-// ---------- WebAuthn ----------
 function rp(req) {
   const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim().toLowerCase();
   if (!/^[a-z0-9.-]+(:\d+)?$/.test(host)) throw bad('Tên miền không hợp lệ');
@@ -193,7 +182,6 @@ function rp(req) {
   return { id, origin: (id === 'localhost' ? 'http://' : 'https://') + host };
 }
 
-// Bộ giải mã CBOR tối giản (đủ cho attestationObject và khóa COSE)
 function cbor(buf, off = 0, depth = 0) {
   if (depth > 8 || off >= buf.length) throw bad();
   const b = buf[off], mt = b >> 5, ai = b & 31;
@@ -271,7 +259,7 @@ async function regOptions(req, uid) {
       pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
       timeout: 60000,
       attestation: 'none',
-      authenticatorSelection: { residentKey: 'discouraged', userVerification: 'preferred' },
+      authenticatorSelection: { residentKey: 'preferred', userVerification: 'preferred' },
       excludeCredentials: have.map(c => ({ type: 'public-key', id: c.credential_id, transports: c.transports && c.transports.length ? c.transports : undefined }))
     }
   };
@@ -324,37 +312,64 @@ async function authOptions(req, uid) {
   };
 }
 
-// Trả true/false (lỗi định dạng cũng coi là false để tính vào số lần sai)
+async function assertion(req, row, token, credential, needUv) {
+  const r = credential && credential.response;
+  if (!r || !row) return false;
+  const { id: rpId, origin } = rp(req);
+  checkClient(r.clientDataJSON, 'webauthn.get', token.ch, origin);
+  const ad = unb64u(r.authenticatorData);
+  const info = parseAuth(ad, rpId);
+  if (needUv && !(info.flags & 4)) return false;
+  const data = Buffer.concat([ad, sha256(unb64u(r.clientDataJSON))]);
+  const key = crypto.createPublicKey({ key: row.public_key, format: 'jwk' });
+  if (!crypto.verify('sha256', data, key, unb64u(r.signature))) return false;
+  if ((info.counter > 0 || Number(row.counter) > 0) && info.counter <= Number(row.counter)) return false;
+  await sbq('PATCH', 'mfa_credentials?credential_id=eq.' + q(row.credential_id) + '&user_id=eq.' + q(row.user_id),
+    { body: { counter: info.counter, last_used_at: new Date().toISOString() }, prefer: 'return=minimal' });
+  return true;
+}
+
 async function authVerify(req, uid, { ctoken, credential }) {
   try {
     const t = readToken(ctoken, 'auth');
     if (t.uid !== uid) return false;
-    const r = credential && credential.response;
-    if (!r) return false;
-    const row = (await sbq('GET', 'mfa_credentials?select=*&user_id=eq.' + q(uid) + '&credential_id=eq.' + q(String(credential.id || ''))))[0];
-    if (!row) return false;
-    const { id: rpId, origin } = rp(req);
-    checkClient(r.clientDataJSON, 'webauthn.get', t.ch, origin);
-    const ad = unb64u(r.authenticatorData);
-    const info = parseAuth(ad, rpId);
-    const data = Buffer.concat([ad, sha256(unb64u(r.clientDataJSON))]);
-    const key = crypto.createPublicKey({ key: row.public_key, format: 'jwk' });
-    if (!crypto.verify('sha256', data, key, unb64u(r.signature))) return false;
-    // Bộ đếm không tăng nghĩa là khóa có thể bị sao chép (khóa không có bộ đếm luôn trả 0 thì bỏ qua)
-    if ((info.counter > 0 || Number(row.counter) > 0) && info.counter <= Number(row.counter)) return false;
-    await sbq('PATCH', 'mfa_credentials?credential_id=eq.' + q(row.credential_id) + '&user_id=eq.' + q(uid),
-      { body: { counter: info.counter, last_used_at: new Date().toISOString() }, prefer: 'return=minimal' });
-    return true;
+    const row = (await sbq('GET', 'mfa_credentials?select=*&user_id=eq.' + q(uid) + '&credential_id=eq.' + q(String((credential && credential.id) || ''))))[0];
+    return await assertion(req, row, t, credential, false);
   } catch (e) {
     if (e instanceof HttpError && e.status >= 500) throw e;
     return false;
   }
 }
 
+function loginOptions(req) {
+  const { id } = rp(req);
+  const ch = b64u(crypto.randomBytes(32));
+  return {
+    token: signToken({ t: 'plogin', uid: '*', ch }),
+    options: { challenge: ch, rpId: id, timeout: 60000, userVerification: 'required' }
+  };
+}
+
+async function loginVerify(req, { ctoken, credential }) {
+  try {
+    const t = readToken(ctoken, 'plogin');
+    const cid = String((credential && credential.id) || '');
+    if (!cid) return '';
+    const row = (await sbq('GET', 'mfa_credentials?select=*&credential_id=eq.' + q(cid)))[0];
+    if (!row) return '';
+    const h = credential.response && credential.response.userHandle;
+    if (h && h !== b64u(sha256('uid:' + row.user_id))) return '';
+    return (await assertion(req, row, t, credential, true)) ? row.user_id : '';
+  } catch (e) {
+    if (e instanceof HttpError && e.status >= 500) throw e;
+    return '';
+  }
+}
+
 module.exports = {
   signToken, readToken, status, methods, failCheck, failHit, failClear,
   checkTotp, beginTotp, confirmTotp, makeRecovery, useRecovery, cleanup,
-  regOptions, regVerify, authOptions, authVerify,
+  regOptions, regVerify, authOptions, authVerify, loginOptions, loginVerify,
   totpRow, credList, recoveryLeft, sbq,
   _t: { b32, hotp, totpMatch, cbor, coseToKey, seal, open, otpUri, b64u }
 };

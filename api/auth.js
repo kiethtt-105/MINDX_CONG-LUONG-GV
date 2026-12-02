@@ -36,14 +36,31 @@ const ACTIONS = {
       await gas('failHit', { user: code }).catch(() => {});
       throw new HttpError(401, 'BAD_LOGIN', 'Sai mã giáo viên hoặc mật khẩu');
     }
-    // Đã bật 2FA: chưa cấp phiên, trả token ngắn hạn để làm bước 2 (mfaVerify). Chưa reset bộ đếm sai ở đây,
-    // nếu không kẻ biết mật khẩu có thể thử mã vô hạn bằng cách đăng nhập lại.
     const mfa = await M.methods(code);
     if (mfa.length) return { mfa: true, code, methods: mfa, token: M.signToken({ t: 'mfa', uid: code }) };
     limiter.reset(req);
     if (acc.fails) await gas('failClear', { user: code }).catch(() => {});
     const s = await session.start(req, res, code);
     return { code, role: 'owner', expiresAt: s.exp };
+  }, { auth: false }),
+
+  passkeyBegin: route(['POST'], async req => {
+    limiter.check(req);
+    return M.loginOptions(req);
+  }, { auth: false }),
+
+  passkeyLogin: route(['POST'], async (req, res) => {
+    limiter.check(req);
+    const uid = await M.loginVerify(req, readBody(req));
+    if (!uid) {
+      limiter.fail(req);
+      throw new HttpError(401, 'BAD_MFA', 'Xác thực passkey thất bại');
+    }
+    const acc = await gas('acc', { user: uid });
+    if (!acc.found || acc.status !== 'ACTIVE') throw new HttpError(401, 'BAD_LOGIN', 'Tài khoản không còn hoạt động');
+    limiter.reset(req);
+    const s = await session.start(req, res, uid);
+    return { code: uid, role: 'owner', expiresAt: s.exp };
   }, { auth: false }),
 
   mfaOptions: route(['POST'], async req => {
@@ -89,7 +106,6 @@ const ACTIONS = {
     const pin = newPin(body.pin);
     const hash = await hashPassword(pin);
     await gas('accNew', { user: code, hash });
-    // Tạo luôn dòng accounts bên Supabase (lưu ca cần khóa ngoại). Lỗi thì job sync / ensureAccount sẽ bù.
     await sb.accountUpsert(code, hash, 'user', 'ACTIVE').catch(e => console.error('ACC_SYNC', e && e.detail));
     const s = await session.start(req, res, code);
     return { code, role: 'owner', expiresAt: s.exp };

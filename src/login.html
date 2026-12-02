@@ -27,6 +27,7 @@
 </head>
 <body>
   <main id="login" class="login">
+    <aside class="login-aside" aria-hidden="true"><img src="img/logo.svg" alt="" /><b>BCC</b><span>Bảng chấm công &amp; lương giáo viên</span></aside>
     <form class="login-card" id="loginForm" novalidate>
       <div class="login-ban"><img src="img/logo.svg" alt="" class="login-logo" /><h1 id="loginTitle">Bảng Công Giáo Viên</h1></div>
       <div class="login-body">
@@ -36,12 +37,15 @@
       <label class="f" id="pin2Box" hidden><span>Nhập lại mật khẩu</span><input type="password" id="pin2Input" autocomplete="new-password" /></label>
       <label class="f" id="inviteBox" hidden><span>Mã mời (nếu có)</span><input type="text" id="inviteInput" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="100" /></label>
       <div id="mfaBox" hidden>
-        <p class="mfa-hint" id="mfaHint"></p>
         <div class="seg wide" id="mfaTabs"></div>
         <label class="f" id="mfaCodeBox"><span id="mfaCodeLb">Mã 6 số</span><input type="text" id="mfaCode" inputmode="numeric" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" maxlength="20" /></label>
       </div>
       <p id="loginError" class="login-error" hidden></p>
       <button type="submit" class="btn primary lg block" id="btnLogin">Đăng nhập</button>
+      <div class="pk-box" id="pkBox" hidden>
+        <div class="or"><span>hoặc</span></div>
+        <button type="button" class="btn lg block" id="btnPasskey"></button>
+      </div>
       <button type="button" class="btn block" id="mfaBack" hidden>Quay lại</button>
       <p class="by">Design by <b>Tuấn Kiệt</b></p>
       </div>

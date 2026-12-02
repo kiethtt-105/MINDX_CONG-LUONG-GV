@@ -123,6 +123,8 @@ const Api = (() => {
     getProfile: () => call('getProfile'),
     saveProfile: config => call('saveProfile', { config }),
     syncNow: () => request('POST', '/api/sync', {}),
+    passkeyBegin: () => request('POST', '/api/auth?action=passkeyBegin', {}),
+    passkeyLogin: body => request('POST', '/api/auth?action=passkeyLogin', body),
     mfaOptions: token => request('POST', '/api/auth?action=mfaOptions', { token }),
     mfaVerify: body => request('POST', '/api/auth?action=mfaVerify', body),
     mfa: (action, body = {}) => request('POST', '/api/mfa', { action, ...body })
@@ -140,7 +142,7 @@ const Fido = (() => {
   async function get(o) {
     const c = await navigator.credentials.get({ publicKey: { ...o, challenge: dec(o.challenge), allowCredentials: (o.allowCredentials || []).map(x => ({ ...x, id: dec(x.id) })) } });
     const r = c.response;
-    return { id: c.id, type: c.type, response: { clientDataJSON: enc(r.clientDataJSON), authenticatorData: enc(r.authenticatorData), signature: enc(r.signature) } };
+    return { id: c.id, type: c.type, response: { clientDataJSON: enc(r.clientDataJSON), authenticatorData: enc(r.authenticatorData), signature: enc(r.signature), userHandle: r.userHandle ? enc(r.userHandle) : '' } };
   }
   const msg = e => (e && (e.name === 'NotAllowedError' || e.name === 'AbortError')) ? 'Đã hủy hoặc hết thời gian chờ' : e && e.name === 'InvalidStateError' ? 'Khóa này đã được đăng ký' : (e && e.message) || 'Có lỗi xảy ra';
   return { ok, create, get, msg };

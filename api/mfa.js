@@ -1,8 +1,8 @@
-// Quản lý 2FA (cần đã đăng nhập): bật/tắt TOTP, thêm/xóa passkey, mã dự phòng. Thay đổi nào cũng bắt nhập lại mật khẩu.
 const { gas, route, readBody, HttpError, str, checkPassword } = require('./_lib');
 const sb = require('./_sb');
 const M = require('./_mfa');
 const q = encodeURIComponent;
+const show = e => (e && e.code === 'SUPABASE_ERROR' ? new HttpError(502, 'SUPABASE_ERROR', 'Lỗi Supabase: ' + (e.detail || e.pg || 'không rõ')) : e);
 
 async function needPassword(uid, pw) {
   const acc = await gas('acc', { user: uid });
@@ -14,10 +14,8 @@ async function needPassword(uid, pw) {
   if (acc.fails) await gas('failClear', { user: uid }).catch(() => {});
 }
 
-// Khóa ngoại cần có dòng accounts bên Supabase
 const ready = uid => sb.ensureAccount(uid, () => gas('acc', { user: uid }));
 
-// Mã dự phòng tạo một lần, khi người dùng bật phương thức 2FA đầu tiên
 async function firstRecovery(uid) {
   return (await M.recoveryLeft(uid)) ? null : M.makeRecovery(uid);
 }
@@ -79,5 +77,9 @@ module.exports = route(['POST'], async req => {
   const b = readBody(req);
   const fn = Object.hasOwn(ACTIONS, b.action) ? ACTIONS[b.action] : null;
   if (!fn) throw new HttpError(400, 'UNKNOWN_ACTION', 'Hành động không hợp lệ');
-  return fn(b, req.session.uid, req);
+  try {
+    return await fn(b, req.session.uid, req);
+  } catch (e) {
+    throw show(e);
+  }
 });
