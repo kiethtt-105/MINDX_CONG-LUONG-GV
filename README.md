@@ -1,205 +1,125 @@
-# BCC · Bảng chấm công & lương giáo viên
+# BCC · Bảng Công Giáo Viên
 
-Ứng dụng web (PWA) chấm công và tính lương tạm tính cho giáo viên MindX. Dữ liệu nằm trong **Google Sheets**, giao diện chạy trên **Vercel**, hai bên nối với nhau qua **Google Apps Script**.
+Ứng dụng web (PWA) để giáo viên ghi ca trực, tính lương dự kiến và đối soát công với TPS. Dùng được trên điện thoại và máy tính, có chế độ offline.
+
+Design by **Tuấn Kiệt** · © 2026 Tuấn Kiệt. Bảo lưu mọi quyền.
+
+## Tính năng
+
+- **Ca trực:** thêm, sửa, xóa, nhân đôi, lặp theo tuần; dán mail Office Hour để tự điền form; cảnh báo trùng giờ.
+- **Lương dự kiến:** tính theo rank và loại trực (TA, LEC, MAKEUP, FIXED); ca Fixed tính theo công thức cố định.
+- **Tổng quan, Lịch, Sắp tới:** xem theo tháng, tìm kiếm, lọc, chọn nhiều ca để check, nhân đôi hoặc xóa.
+- **Đối soát với TPS:** dán bảng công từ TPS, app tự đọc thành bảng, so từng cột với sổ, chỉ ra cột lệch và cho sửa lại đúng cột đó theo TPS; ca khớp được tự check. Xuất CSV các dòng lệch.
+- **Hồ sơ & Rank:** thông tin giáo viên, lịch sử rank, bảng đơn giá.
+- **Thùng rác:** ca đã xóa được giữ 30 ngày, có thể khôi phục.
+- **Bảo mật:** đăng nhập bằng mã giáo viên và mật khẩu; xác thực 2 lớp bằng TOTP, passkey (FIDO2) hoặc mã dự phòng.
+- **Offline:** thay đổi được xếp hàng trong máy và tự gửi lên khi có mạng.
+
+## Kiến trúc
 
 ```
-Trình duyệt (PWA)  ──►  Vercel (/api/auth, /api/data)  ──►  Apps Script (Web app)  ──►  Google Sheet
-   src/                       api/                              app-script/
+Trình duyệt (PWA)  ──►  /api (Vercel Functions)  ──►  Supabase  (ca trực, MFA: nguồn gốc dữ liệu ca)
+                                   │
+                                   └────────────────►  Google Apps Script + Sheet  (tài khoản, hồ sơ, danh mục lương)
+
+Vercel Cron / nút "Đồng bộ"  ──►  /api/sync  ──►  đồng bộ 3 chiều Sheet ⇄ Supabase
 ```
 
-- Dùng cá nhân: đăng nhập một lần bằng mật khẩu (PIN), phiên giữ 30 ngày.
-- Hoạt động offline: ca mới được lưu trên máy, tự đồng bộ khi có mạng.
-- Không cần máy chủ riêng, toàn bộ chạy trên gói miễn phí.
-
-- Repo: https://github.com/kiethtt-105/MINDX_CONG-LUONG-GV
-- Google Sheet mẫu: https://docs.google.com/spreadsheets/d/1lWAKp-zHW053OMmZvGHgN7utNwWsnnALoWz9MSM13Ik/edit?usp=sharing
-
----
-
-## 1. Cấu trúc thư mục
-
-```
-├── api/                  Vercel Functions (Node.js)
-│   ├── _lib.js           phiên, giới hạn đăng nhập, gọi Apps Script, kiểm tra dữ liệu
-│   ├── auth.js           /api/auth?action=login|logout|session|warm
-│   └── data.js           /api/data  (bootstrap, save, remove, ...)
-├── app-script/           Mã Google Apps Script (gắn với Google Sheet)
-│   ├── Code.js           doPost, setup(), danh sách action
-│   ├── Data.js           đọc/ghi các sheet
-│   ├── appsscript.json
-│   └── .clasp.json
-├── src/                  Giao diện tĩnh (thư mục được Vercel phát hành)
-│   ├── index.html, app.js, app.css
-│   ├── sw.js, manifest.json
-│   └── img/ ...
-└── vercel.json           { "outputDirectory": "src" }
-```
-
----
-
-## 2. Chuẩn bị Google Sheet
-
-1. Mở sheet mẫu, chọn **Tệp → Tạo bản sao** để có sheet của riêng bạn.
-2. Kiểm tra bản sao có đủ các sheet sau (tên phải đúng):
-
-| Sheet | Vai trò | Tạo bởi |
-|---|---|---|
-| `RANK_LUONG` | Bảng rank, loại trực, cơ sở, shift (bạn tự nhập) | Có sẵn trong sheet mẫu |
-| `CONG_LUONG` | Dữ liệu các ca | `setup()` tự tạo |
-| `CAU_HINH` | Hồ sơ giáo viên | `setup()` tự tạo |
-| `PHIM_TAT` | Phím tắt | `setup()` tự tạo |
-
-3. Sheet `RANK_LUONG` được đọc theo **tên cột ở dòng 1** (không phân biệt hoa thường):
-
-| Cột | Ý nghĩa |
+| Thành phần | Vai trò |
 |---|---|
-| `RANK` và `RATE GIẢNG VIÊN` | Tên rank và mức lương gốc |
-| `LOẠI TRỰC` (cùng 3 cột liền sau) | Tên loại trực, và hệ số/mức tiền ở cột thứ 3: lớn hơn 100 là tiền cố định, từ 2 đến 100 là phần trăm, từ 1 trở xuống là hệ số nhân với rate |
-| `BU` (cùng 2 cột liền sau) | Mã cơ sở, tên cơ sở, khu vực |
-| `SHIFT` và `TIME` | Tên ca và giờ (dạng `18:00-19:30`) |
+| Frontend tĩnh | Giao diện, chạy hoàn toàn trên trình duyệt, cache bằng service worker |
+| Vercel Functions | Đăng nhập, phiên (cookie), kiểm tra dữ liệu, gọi Supabase và Apps Script |
+| Supabase | Lưu ca trực (nguồn gốc), thùng rác, trạng thái đồng bộ, dữ liệu MFA |
+| Apps Script + Google Sheet | Tài khoản gốc, hồ sơ, phím tắt, danh mục lương (`RANK_LUONG`), sổ ca để xem trên Sheet |
 
-> Nên giữ nguyên bố cục của sheet mẫu, chỉ sửa giá trị.
+## Cấu trúc thư mục
 
----
+```
+/                      Frontend tĩnh
+├─ index.html          Ứng dụng chính
+├─ login.html          Đăng nhập / đăng ký
+├─ settings.html       Cài đặt, 2FA, thùng rác, đổi mật khẩu
+├─ app.js              Logic ứng dụng chính (ca, lịch, đối soát, hồ sơ)
+├─ core.js             Dùng chung: Api, phiên, cache, icon, toast, hàm tiện ích
+├─ login.js            Logic trang đăng nhập và xác thực 2 lớp
+├─ settings.js         Logic trang cài đặt
+├─ ui.js               Giao diện cố định (theme, cỡ chữ, màu nhấn), nạp trong <head>
+├─ app.css             Toàn bộ CSS
+├─ qrcode_min.js       Tạo mã QR khi bật TOTP
+├─ sw.js               Service worker
+├─ manifest.json       Cấu hình PWA
+└─ img/                Logo và icon
 
-## 3. Triển khai Apps Script
-
-Script phải **gắn với sheet** của bạn (dùng `SpreadsheetApp.getActive()`).
-
-### Cách A: dán tay (đơn giản nhất)
-
-1. Trong sheet: **Tiện ích mở rộng → Apps Script**.
-2. Tạo 2 file `Code.gs` và `Data.gs`, dán nội dung từ `app-script/Code.js` và `app-script/Data.js`. Mở **Cài đặt dự án** và bật hiển thị `appsscript.json` nếu cần.
-3. Chọn hàm **`setup`** rồi bấm **Chạy**. Cấp quyền khi Google hỏi.
-   - `setup()` tạo các sheet còn thiếu, định dạng sheet dữ liệu và sinh **TOKEN** bí mật.
-4. Mở **Nhật ký thực thi** và **sao chép dòng `TOKEN (dán vào biến GAS_TOKEN trên Vercel): ...`**. Đây sẽ là `GAS_TOKEN`.
-5. **Triển khai → Triển khai mới → Loại: Ứng dụng web**
-   - *Thực thi dưới tên*: **Tôi**
-   - *Ai có quyền truy cập*: **Bất kỳ ai**
-6. Sao chép **URL ứng dụng web** (kết thúc bằng `/exec`). Đây sẽ là `GAS_URL`.
-
-### Cách B: dùng clasp
-
-```bash
-npm i -g @google/clasp
-clasp login
-cd app-script
-# sửa scriptId trong .clasp.json cho đúng dự án của bạn, hoặc: clasp clone <scriptId>
-clasp push
+/api                   Vercel Functions
+├─ auth.js             login, passkeyLogin, mfaVerify, register, password, logout, session, warm
+├─ data.js             bootstrap, list, save, remove, trash, restore, getProfile, saveProfile
+├─ mfa.js              Bật/tắt TOTP, thêm/xóa passkey, tạo mã dự phòng
+├─ sync.js             Đồng bộ Sheet ⇄ Supabase
+├─ _lib.js             Phiên, giới hạn thử sai, băm mật khẩu, gọi Apps Script, kiểm tra dữ liệu
+├─ _sb.js              Lớp truy cập Supabase
+└─ _mfa.js             TOTP, WebAuthn, mã dự phòng
 ```
 
-Sau đó làm tiếp bước 3 đến 6 ở cách A (chạy `setup`, lấy TOKEN, deploy Web app).
+## Biến môi trường (Vercel)
 
-### Khi sửa code Apps Script về sau
-
-Mỗi lần sửa phải tạo **phiên bản mới**: **Triển khai → Quản lý bản triển khai → Chỉnh sửa (biểu tượng bút) → Phiên bản: Phiên bản mới → Triển khai**. Nếu không, URL `/exec` vẫn chạy code cũ.
-
----
-
-## 4. Triển khai lên Vercel
-
-### 4.1 Đưa code lên GitHub
-
-```bash
-git init
-git remote add origin https://github.com/kiethtt-105/MINDX_CONG-LUONG-GV.git
-git add .
-git commit -m "init"
-git branch -M main
-git push -u origin main
-```
-
-> Không commit token, PIN hay URL Apps Script vào repo. Các giá trị này chỉ nằm trong biến môi trường của Vercel.
-
-### 4.2 Tạo dự án trên Vercel
-
-1. Vào https://vercel.com/new và đăng nhập bằng GitHub.
-2. Chọn **Import** repo `MINDX_CONG-LUONG-GV`.
-3. Cấu hình:
-   - **Framework Preset**: `Other`
-   - **Root Directory**: để mặc định (gốc repo)
-   - **Build Command**: để trống
-   - **Output Directory**: `src` (đã khai báo sẵn trong `vercel.json`)
-4. Mở mục **Environment Variables** và thêm:
-
-| Biến | Bắt buộc | Giá trị |
+| Biến | Bắt buộc | Mô tả |
 |---|---|---|
-| `GAS_URL` | Có | URL `/exec` của Apps Script (bước 3.6) |
-| `GAS_TOKEN` | Có | TOKEN lấy từ `setup()` (bước 3.4) |
-| `APP_PIN` | Có | Mật khẩu bạn dùng để đăng nhập app |
-| `SESSION_SECRET` | Nên có | Một chuỗi ngẫu nhiên dài, dùng để ký cookie đăng nhập |
+| `GAS_URL` | Có | URL triển khai web app của Apps Script |
+| `GAS_TOKEN` | Có | Token chung giữa Vercel và Apps Script |
+| `SESSION_SECRET` | Có | Khóa ký cookie phiên |
+| `PASSWORD_PEPPER` | Có | Chuỗi bí mật trộn vào mật khẩu trước khi băm (scrypt) |
+| `SUPABASE_URL` | Có | `https://<project>.supabase.co` |
+| `SUPABASE_SERVICE_ROLE_KEY` | Có | Khóa service role, chỉ dùng phía server |
+| `TOTP_ENC_KEY` | Có (nếu dùng TOTP) | Khóa mã hóa bí mật TOTP |
+| `CRON_SECRET` | Nên có | Dùng cho Vercel Cron và Apps Script gọi `/api/sync` (header `Authorization: Bearer ...`) |
 
-   Tạo `SESSION_SECRET` nhanh: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`.
+Không đưa các giá trị này vào mã nguồn hay commit lên Git. Đổi `SESSION_SECRET` sẽ đăng xuất mọi người; đổi `PASSWORD_PEPPER` sẽ làm mọi mật khẩu hiện có không dùng được.
 
-5. Bấm **Deploy**. Xong sẽ có địa chỉ dạng `https://ten-du-an.vercel.app`.
+## Cấu hình trong mã
 
-> Thêm hoặc đổi biến môi trường xong phải **Redeploy** (Deployments → ... → Redeploy) thì mới có hiệu lực.
+Những giá trị vận hành gán cứng, đổi xong phải deploy lại:
 
-### 4.3 (Khuyến nghị) Tăng thời gian chạy của API
+- `api/_lib.js`: `SESSION_DAYS` (30), `LOGIN_MAX_FAILS` (5), `LOGIN_WINDOW_MIN` (15), `MAX_BATCH` (200), `REGISTER_ENABLED`, `REQUIRE_BASE`.
+- `ui.js`: khối `GV_FIXED` (theme, cỡ chữ, font, màu nhấn, mật độ, tự ẩn lương, khóa khi quay lại).
+- `app.js`: khối `CONFIG` (công thức lương Fixed và Makeup, nhãn mail Office Hour, cách đọc cột đối soát).
 
-Apps Script đôi khi khởi động chậm vài giây, trong khi hàm Vercel gói Hobby mặc định chỉ chạy tối đa 10 giây. Sửa `vercel.json`:
+Tắt đăng ký tài khoản mới: đặt `REGISTER_ENABLED = false` trong `api/_lib.js`.
 
-```json
-{
-  "outputDirectory": "src",
-  "functions": { "api/*.js": { "maxDuration": 30 } }
-}
-```
+## Triển khai
 
-### 4.4 Cập nhật sau này
+1. Tạo project Supabase, tạo các bảng và hàm mà mã đang dùng: bảng `accounts`, `shifts`, `sync_state`, `mfa_totp`, `mfa_credentials`, cùng các hàm RPC `sync_accounts`, `sync_apply_sheet`, `sync_reconcile`, `sync_pending`, `sync_mark`. (Lược đồ SQL không nằm trong thư mục này, hãy lưu riêng file SQL của bạn.)
+2. Triển khai Apps Script thành web app, đặt `GAS_TOKEN` trùng với biến trên Vercel.
+3. Tạo project Vercel từ thư mục này, khai báo đủ biến môi trường ở bảng trên.
+4. Cấu hình Vercel Cron gọi `GET /api/sync` theo chu kỳ bạn muốn (kèm `CRON_SECRET`).
+5. Deploy. Với passkey, tên miền production phải là HTTPS.
 
-- Sửa giao diện hoặc API: `git push`, Vercel tự deploy.
-- Sửa Apps Script: tạo phiên bản mới như mục 3 (không cần deploy lại Vercel).
-- Service worker luôn ưu tiên bản mới nhất từ mạng, nên deploy xong chỉ cần tải lại trang một lần. App sẽ hiện thanh "Có bản mới" để bạn bấm cập nhật.
+## Đồng bộ dữ liệu
 
----
+`/api/sync` chạy theo thứ tự:
 
-## 5. Sử dụng
+1. Tài khoản: Sheet → Supabase.
+2. Ca trực: Sheet → Supabase (bản mới hơn thắng).
+3. Ca bị xóa tay trên Sheet: xóa bên Supabase (bỏ qua nếu Sheet trống, để tránh xóa hàng loạt nhầm).
+4. Ca trực: Supabase → Sheet.
 
-1. Mở địa chỉ Vercel, nhập **mã giáo viên** và **mật khẩu** (`APP_PIN`).
-   - Hiện tại server chỉ kiểm tra mật khẩu; mã giáo viên chỉ để ghi nhớ trên máy.
-2. Vào **Hồ sơ** để điền thông tin cá nhân và chọn rank.
-3. Thêm ca bằng nút **+ Thêm ca** hoặc bấm vào ngày trên lịch.
-4. **Cài như ứng dụng**: trên điện thoại chọn *Thêm vào màn hình chính*, trên máy tính bấm biểu tượng cài đặt trên thanh địa chỉ.
+Người dùng đã đăng nhập chỉ gọi được tối đa 1 lần mỗi phút cho cả hệ thống.
 
-Đổi `APP_PIN` hoặc `SESSION_SECRET` sẽ làm mọi thiết bị bị đăng xuất.
+## Cập nhật bản mới (PWA)
 
----
+Mỗi lần sửa file frontend, đổi số phiên bản cache ở dòng đầu `sw.js` (ví dụ `gv-shell-v46` thành `gv-shell-v47`) để máy người dùng nhận bản mới. Khi có bản mới, app tự tải lại.
 
-## 6. Chạy thử trên máy
+## Bảo mật
 
-```bash
-npm i -g vercel
-vercel link
-vercel env pull .env.local     # tải biến môi trường về
-vercel dev                     # chạy tại http://localhost:3000
-```
+- Mật khẩu băm bằng scrypt kèm pepper; cookie phiên `HttpOnly`, `SameSite=Strict`, `Secure`.
+- Giới hạn số lần đăng nhập sai theo IP và theo tài khoản.
+- Tài khoản bị khóa trên Sheet sẽ bị chặn dù cookie còn hạn (cache 60 giây).
+- Khóa service role của Supabase chỉ dùng trong `/api`, không đưa xuống trình duyệt.
+- Giới hạn theo IP lưu trong bộ nhớ của từng instance serverless nên chỉ có tác dụng hạn chế, không thay được giới hạn ở tầng hạ tầng.
 
----
+## Phím tắt
 
-## 7. Xử lý lỗi thường gặp
+Phím tắt (chuyển tab, chọn tất cả, check…) được cấu hình theo người dùng trong phần phím tắt của hồ sơ; mặc định lấy từ `DEFAULT_KEYS` trong `core.js`.
 
-| Triệu chứng | Nguyên nhân và cách xử lý |
-|---|---|
-| `MISSING_ENV` (lỗi 500) | Thiếu `GAS_URL`, `GAS_TOKEN` hoặc `APP_PIN` trên Vercel. Thêm rồi **Redeploy**. |
-| `GAS_BAD_RESPONSE` | Apps Script trả về trang đăng nhập hoặc HTML. Kiểm tra bản triển khai đặt **Ai có quyền truy cập = Bất kỳ ai** và URL kết thúc bằng `/exec`. |
-| `Lỗi Apps Script: unauthorized` | `GAS_TOKEN` không khớp với thuộc tính `TOKEN` của script. Chạy lại `setup()` rồi dán đúng token (xem **Cài đặt dự án → Thuộc tính tập lệnh**). |
-| `unknown action` | Apps Script đang chạy bản cũ. Tạo **phiên bản mới** cho bản triển khai. |
-| `GAS_UNREACHABLE` hoặc "phản hồi quá chậm" | Apps Script khởi động nguội. Thử lại sau vài giây; cân nhắc mục 4.3. |
-| `TOO_MANY_ATTEMPTS` (429) | Nhập sai mật khẩu quá 5 lần, chờ tối đa 15 phút. |
-| `SESSION_EXPIRED` (401) | Phiên hết hạn hoặc đã đổi `APP_PIN`/`SESSION_SECRET`, đăng nhập lại. |
-| Một ca bị báo "Máy chủ từ chối" | Ca thiếu thông tin bắt buộc (cơ sở, shift, và với TA/LEC/MAKEUP là mã lớp và số học viên). Sửa lại ca đó. |
-| Giao diện không đổi sau khi deploy | Tải lại trang một lần, hoặc bấm "Cập nhật" ở thanh thông báo. |
+## Bản quyền
 
----
-
-## 8. Bảo mật
-
-- `GAS_TOKEN` và `APP_PIN` chỉ lưu trong biến môi trường Vercel và Script Properties, không đưa vào mã nguồn.
-- Cookie đăng nhập ký bằng HMAC, có `HttpOnly`, `SameSite=Strict` và `Secure` trên HTTPS.
-- Giới hạn đăng nhập sai chỉ lưu trong bộ nhớ của từng instance, nên chỉ là lớp bảo vệ phụ. Hãy dùng mật khẩu đủ dài.
-- Địa chỉ Apps Script là công khai nhưng mọi yêu cầu đều cần `GAS_TOKEN`.
-
----
-
-© 2026 BCC · Design by Tuấn Kiệt
+© 2026 Tuấn Kiệt. Bảo lưu mọi quyền. Chưa cấp giấy phép sử dụng lại; nếu muốn mở mã nguồn, hãy thêm file `LICENSE` và cập nhật mục này.
