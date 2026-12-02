@@ -183,6 +183,14 @@ let tPend = null;
 let showSal = false;
 try { showSal = sessionStorage.getItem(SAL_KEY) === '1'; } catch {}
 const saveSal = () => { try { sessionStorage.setItem(SAL_KEY, showSal ? '1' : '0'); } catch {} };
+const SEEN_KEY = 'gv_seen';
+const LOCK_MSG = 'Đã khóa. Nhập mật khẩu để tiếp tục';
+const lockMin = () => { const n = parseInt(GVUI.get('gv_lock'), 10); return [1, 5, 15].includes(n) ? n : 0; };
+const markSeen = () => { try { localStorage.setItem(SEEN_KEY, String(Date.now())); } catch {} };
+const lockDue = () => {
+  const m = lockMin(), t = parseInt(GVUI.get(SEEN_KEY), 10);
+  return m > 0 && t > 0 && Date.now() - t > m * 60000;
+};
 const hiding = new Set();
 const findRow = id => rows.find(r => r.id === id);
 const hhmm = t => new Date(t).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
@@ -899,6 +907,9 @@ function vSet() {
   const row = (act, v, ic, label, cls = '') => `<button type="button" class="${cls}" data-act="${act}"${v ? ` data-v="${v}"` : ''}><span class="mi">${ico(ic)}</span>${label}<span class="chev">${ico('chev')}</span></button>`;
   const th = document.documentElement.getAttribute('data-theme') || 'auto';
   const seg = [['auto', 'Tự động'], ['light', 'Sáng'], ['dark', 'Tối']].map(([v, l]) => `<button type="button" class="${th === v ? 'on' : ''}" data-act="theme" data-v="${v}">${l}</button>`).join('');
+  const hideOn = GVUI.get('gv_hide') !== '0', lockCur = lockMin();
+  const segHide = [['1', 'Bật', hideOn], ['0', 'Tắt', !hideOn]].map(([v, l, on]) => `<button type="button" class="${on ? 'on' : ''}" data-act="secHide" data-v="${v}">${l}</button>`).join('');
+  const segLock = [[0, 'Tắt'], [1, '1 phút'], [5, '5 phút'], [15, '15 phút']].map(([v, l]) => `<button type="button" class="${lockCur === v ? 'on' : ''}" data-act="secLock" data-v="${v}">${l}</button>`).join('');
   const fsCur = parseInt(GVUI.get('gv_fs'), 10) || 100, ffCur = GVUI.get('gv_ff') || 'default';
   const segFs = GVUI.S.map(([v, l]) => `<button type="button" class="${fsCur === v ? 'on' : ''}" data-act="uiFs" data-v="${v}">${l}</button>`).join('');
   const segFf = GVUI.F.map(([v, l, fam]) => `<button type="button" class="${ffCur === v ? 'on' : ''}" data-act="uiFf" data-v="${v}" style="font-family:${fam}">${l}</button>`).join('');
@@ -907,6 +918,10 @@ function vSet() {
     + `<div class="ui-lb">Cỡ chữ</div><div class="seg wide s4">${segFs}</div>`
     + `<div class="ui-lb">Phông chữ</div><div class="seg wide s4">${segFf}</div>`
     + `<div class="ui-prev"><b>${esc(cfg.hoTen || 'Giáo viên')} · 08:23</b><span>Xem trước cỡ chữ và phông chữ</span></div></div>`
+    + `<div class="card"><div class="head"><h3>Bảo mật lương</h3></div>`
+    + `<div class="ui-lb" style="margin-top:0">Tự ẩn lương khi rời app</div><div class="seg wide">${segHide}</div>`
+    + `<div class="ui-lb">Khóa khi quay lại sau</div><div class="seg wide s4">${segLock}</div>`
+    + `<p class="hint" style="margin-top:12px">Khóa sẽ hỏi lại mật khẩu khi bạn rời app quá thời gian đã chọn. Đây là lớp che riêng tư trên máy, không mã hóa dữ liệu lưu trên thiết bị.</p></div>`
     + `<div class="menu">${row('go', 'keys', 'key', 'Phím tắt')}${row('go', 'sound', 'sound', 'Âm thanh &amp; rung')}${row('go', 'trash', 'trash', 'Thùng rác')}${row('logout', '', 'out', 'Đăng xuất', 'out')}</div>` + '</div>';
 }
 
@@ -1749,6 +1764,8 @@ const ACT = {
       if (e.code !== 'SESSION_EXPIRED') toast('Lỗi: ' + e.message);
     }
   },
+  secHide: b => { try { localStorage.setItem('gv_hide', b.dataset.v); } catch {} renderAll(); },
+  secLock: b => { try { localStorage.setItem('gv_lock', b.dataset.v); } catch {} markSeen(); renderAll(); },
   uiFs: b => { try { localStorage.setItem('gv_fs', b.dataset.v); } catch {} GVUI.apply(); renderAll(); },
   uiFf: b => { try { localStorage.setItem('gv_ff', b.dataset.v); } catch {} GVUI.apply(); renderAll(); },
   uiReset: () => { try { localStorage.removeItem('gv_fs'); localStorage.removeItem('gv_ff'); } catch {} GVUI.apply(); renderAll(); },
@@ -2209,6 +2226,7 @@ $('loginForm').addEventListener('submit', async e => {
   try {
     await Api.login(code, pin);
     try { localStorage.setItem('gv_code', code); localStorage.setItem(TAB_KEY, '1'); } catch {}
+    markSeen();
     cur = 'home';
     if (loadCache()) {
       hideLogin();
@@ -2230,11 +2248,19 @@ $('loginForm').addEventListener('submit', async e => {
 });
 
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) return;
+  if (document.hidden) {
+    markSeen();
+    if (showSal && GVUI.get('gv_hide') !== '0') { showSal = false; saveSal(); renderAll(); }
+    return;
+  }
+  if (!$('app').hidden && lockDue()) { showLogin(LOCK_MSG); return; }
+  markSeen();
   ping();
   if (!$('app').hidden && Date.now() - lastPullAt > 120000) loadAll();
 });
 setInterval(ping, 5 * 60 * 1000);
+setInterval(() => { if (!document.hidden && !$('app').hidden) markSeen(); }, 20000);
+window.addEventListener('pagehide', markSeen);
 setInterval(() => { if (!document.hidden && cur === 'home') fillNext(); }, 60000);
 window.addEventListener('beforeunload', e => {
   if (queue.length || flushing) {
@@ -2295,6 +2321,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     setSync('ok');
     return;
   }
+  if (lockDue()) {
+    bootDone();
+    showLogin(LOCK_MSG);
+    setSync('ok');
+    return;
+  }
+  markSeen();
   if (loadCache()) {
     hideLogin();
     renderAll();
