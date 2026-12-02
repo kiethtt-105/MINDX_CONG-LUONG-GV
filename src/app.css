@@ -1147,3 +1147,15 @@ html.is-busy::after{opacity:1;transition-delay:.12s;animation:busybar 1s linear 
   .cal-day .day-items .it-side{flex:none;grid-row:auto}
   .cal-day .day-items .it-side b{min-width:0}
 }
+
+/* Chip phím tắt */
+.kh{display:none;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 5px;border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;background:var(--card);color:var(--mut);font:600 11px/1 inherit;font-family:inherit;font-style:normal;letter-spacing:0}
+.kh.on{display:inline-flex}
+.keys-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px 18px}
+.keys-it{display:flex;align-items:center;gap:10px;font-size:calc(14px*var(--fs,1))}
+.keys-it .kh{min-width:28px;height:26px;font-size:13px;color:var(--ink)}
+@media(min-width:1024px) and (hover:hover){
+  .tabbar button .kh{display:inline-flex;margin-left:auto}
+  .tabbar button.tab-add .kh{margin-left:4px;background:rgba(255,255,255,.2);border-color:rgba(255,255,255,.45);color:#fff}
+  .tabbar button.on .kh{border-color:var(--pri);color:var(--pri)}
+}

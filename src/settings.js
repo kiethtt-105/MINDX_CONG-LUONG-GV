@@ -140,6 +140,7 @@ function vSet() {
   return `<section class="pf-card"><div class="pf-ban"><span class="pf-av">${esc(nm.trim().charAt(0).toUpperCase() || 'G')}</span><div class="pf-nm"><b>${esc(nm.toUpperCase())}</b><span>${esc(cfg.username || cfg.maLms || UID)}</span></div>${now ? `<span class="pf-rk">${esc(now)}</span>` : ''}</div></section>`
     + mfaCard()
     + `<div class="menu">${row('go', 'trash', 'trash', 'Thùng rác')}${row('go', 'pass', 'lock', 'Đổi mật khẩu')}${row('logout', '', 'out', 'Đăng xuất', 'out')}</div>`
+    + keysCard()
     + `<p class="by" style="text-align:center;margin-top:20px">BCC · Design by <b>Tuấn Kiệt</b><br />© 2026 Tuấn Kiệt. Bảo lưu mọi quyền.</p>`;
 }
 

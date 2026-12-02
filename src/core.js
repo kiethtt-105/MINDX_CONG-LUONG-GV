@@ -417,6 +417,27 @@ const DEFAULT_KEYS = [
   ['all', 'Chọn tất cả', 'A'], ['check', 'Check / bỏ check', 'C'], ['dup', 'Nhân đôi', 'D'], ['del', 'Xóa', 'Del']
 ];
 const keyOf = id => (DEFAULT_KEYS.find(x => x[0] === id) || [])[2] || '';
+/* Gợi ý phím tắt: chip nhỏ trên thanh tab + thẻ "Phím tắt" trong Cài đặt */
+function keyHints() {
+  document.querySelectorAll('#tabbar button').forEach(b => {
+    if (b.querySelector('.kh')) return;
+    const id = b.id === 'tabAdd' ? 'add' : (b.dataset.tab || '');
+    const k = keyOf(id);
+    if (!k) return;
+    const el = document.createElement('kbd');
+    el.className = 'kh';
+    el.textContent = k;
+    b.appendChild(el);
+    b.title = (b.textContent.replace(k, '').trim() || id) + ' (' + k + ')';
+  });
+}
+function keysCard() {
+  const e = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
+  return '<div class="card keys-card" style="grid-column:1/-1"><div class="head"><h3>Phím tắt</h3><span class="rk">Bàn phím</span></div>'
+    + '<p class="hint">Bấm phím khi không đang gõ vào ô nhập. Phím 1–6 cũng hiện sẵn trên thanh tab.</p>'
+    + '<div class="keys-grid">' + DEFAULT_KEYS.map(([, name, k]) => '<div class="keys-it"><kbd class="kh on">' + e(k) + '</kbd><span>' + e(name) + '</span></div>').join('') + '</div></div>';
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', keyHints); else keyHints();
 const normKey = e => {
   if (e.key === 'ArrowLeft') return '←';
   if (e.key === 'ArrowRight') return '→';
