@@ -123,7 +123,7 @@ function nextRow_(s) {
   return 2;
 }
 
-const isFixed_ = t => /fixed|cố định/i.test(String(t || ''));
+const isFixed_ = t => /fixed|cố định/i.test(String(t || '').normalize('NFC')); // khớp isFixed trong api/_lib.js
 const isCancel_ = (type, v) => isFixed_(type) && /cancel|confirmed/i.test(String(v == null ? '' : v));
 const cancelOf_ = (type, v) => (isCancel_(type, v) ? 'CANCEL' : '');
 const isChecked_ = v => v === true || /^(true|x|✓)$/i.test(String(v == null ? '' : v).trim());
@@ -246,8 +246,8 @@ function problems_(r, sets) {
   const up = v => String(v == null ? '' : v).trim().toUpperCase();
   const iso = String(r.date || '');
   if (!ISO_RE.test(iso) || dstr_(Utilities.parseDate(iso, tz_(), 'yyyy-MM-dd')) !== iso) m.push('Ngày không hợp lệ');
-  if (sets && sets.hasTypes && up(r.type) && !sets.types[up(r.type)]) m.push('Loại trực không có trong RANK_LUONG');
-  if (sets && sets.hasBus && up(r.bu) && !sets.bus[up(r.bu)]) m.push('Cơ sở không có trong RANK_LUONG');
+  // FIXED tính lương cố định, không cần dòng trong RANK_LUONG. Cơ sở không kiểm tra cứng (khớp api/_sb.js).
+  if (sets && sets.hasTypes && up(r.type) && up(r.type) !== 'FIXED' && !sets.types[up(r.type)]) m.push('Loại trực không có trong RANK_LUONG');
   if (r.start && r.end && String(r.start) >= String(r.end)) m.push('Giờ bắt đầu phải trước giờ kết thúc');
   if ((Number(r.salary) || 0) < 0) m.push('Lương không được âm');
   const st = Number(r.students) || 0;
@@ -724,16 +724,90 @@ function integrityUi() {
   ui.alert(r.errors ? r.errors + ' dòng lỗi / ' + r.total : 'Dữ liệu hợp lệ (' + r.total + ' dòng)', lines.join('\n'), ui.ButtonSet.OK);
 }
 
+// ===================== ĐỒNG BỘ VỚI SUPABASE =====================
+// Supabase là nguồn gốc. Vercel (api/sync.js) gọi 3 action: accExport, export, import.
+
+const ID_RE_ = /^[A-Za-z0-9_-]{1,40}$/;
+
+function accExport() {
+  return dataRows_(accSheet_(), 1, 4)
+    .map(r => ({ user: String(r[0]).trim().toLowerCase(), hash: String(r[1]).trim(), role: String(r[2] || 'user').trim(), status: String(r[3] || 'ACTIVE').trim() }))
+    .filter(a => USER_RE.test(a.user) && HASH_RE.test(a.hash));
+}
+
+// Sheet -> Supabase: ca đổi sau `since`, danh sách id đang có (để phát hiện dòng bị xóa tay), ca trong thùng rác.
 function exportAll(b) {
-  const since = String((b && b.since) || '');
-  const t = trashSheet_();
-  const deleted = dataRows_(t, 1, NCOL + 1)
+  const now = ts_(new Date());
+  const since = Date.parse(String((b && b.since) || '')) || 0;
+  try { backfillUpdated_(); } catch (e) { if (e.code !== 'BUSY') throw e; }
+  const all = readShifts_('', '');
+  const deleted = dataRows_(trashSheet_(), 1, NCOL + 1)
     .filter(r => String(r[0]).trim())
     .map(r => ({ id: String(r[0]).trim(), user: String(r[COL.USER - 1] || '').trim().toLowerCase(), deletedAt: ts_(r[NCOL]) }))
-    .filter(o => !since || o.deletedAt > since);
+    .filter(o => o.deletedAt && Date.parse(o.deletedAt) > since);
   return {
-    rows: readShifts_('', '').filter(o => !since || o.updatedAt > since),
+    rows: all.filter(o => !since || !o.updatedAt || Date.parse(o.updatedAt) > since),
+    ids: all.map(o => o.id).filter(Boolean),
     deleted,
-    now: ts_(new Date())
+    now
   };
+}
+
+function dropFromTrash_(ids) {
+  if (!ids.length) return;
+  const t = trashSheet_();
+  const n = t.getLastRow() - 1;
+  if (n < 1) return;
+  const want = {};
+  ids.forEach(i => { want[i] = true; });
+  const gone = [];
+  t.getRange(2, 1, n, 1).getValues().forEach((r, i) => { if (want[String(r[0]).trim()]) gone.push(i + 2); });
+  if (gone.length) deleteRowsDesc_(t, gone);
+}
+
+// Supabase -> Sheet. Giữ nguyên thời điểm gốc ở cột CẬP NHẬT; nếu dòng trên Sheet mới hơn thì bỏ qua (Sheet thắng, lần sau sẽ được kéo về).
+function importAll(b) {
+  const rows = Array.isArray(b.rows) ? b.rows : [];
+  const dels = Array.isArray(b.deleted) ? b.deleted : [];
+  if (!rows.length && !dels.length) return { applied: [], skipped: [], invalid: [] };
+  if (rows.length + dels.length > 500) throw badReq_('Tối đa 500 mục mỗi lần');
+  return locked_(() => {
+    const s = dataSheet_();
+    const index = indexIds_();
+    const all = dataRows_(s, 1, NCOL);
+    const now = new Date();
+    const applied = [], skipped = [], invalid = [], adds = [], live = [], removeRows = [], archived = [];
+    const newer = (hit, when) => hit.stamp && !isNaN(when) && Date.parse(hit.stamp) > when.getTime();
+
+    rows.forEach(r => {
+      const id = String((r && r.id) || '').trim();
+      const user = String((r && r.user) || '').trim().toLowerCase();
+      if (!ID_RE_.test(id) || !USER_RE.test(user) || !ISO_RE.test(String(r.date || ''))) { invalid.push(id); return; }
+      const when = new Date(r.updatedAt);
+      const hit = index[id];
+      if (hit && (hit.user !== user || newer(hit, when))) { skipped.push(id); return; }
+      const vals = rowVals_(Object.assign({}, r, { user }), id, isNaN(when) ? now : when);
+      if (hit) writeRows_(hit.s, hit.row, [vals]); else adds.push(vals);
+      live.push(id);
+      applied.push(id);
+    });
+
+    dels.forEach(d => {
+      const id = String((d && d.id) || '').trim();
+      const user = String((d && d.user) || '').trim().toLowerCase();
+      const hit = index[id];
+      if (!hit) { applied.push(id); return; }
+      const when = new Date(d.deletedAt);
+      if (hit.user !== user || newer(hit, when)) { skipped.push(id); return; }
+      removeRows.push(hit.row);
+      archived.push(all[hit.row - 2].concat([isNaN(when) ? now : when]));
+      applied.push(id);
+    });
+
+    // Xóa trước (dồn dòng), ghi thêm sau.
+    if (archived.length) { archive_(archived); deleteRowsDesc_(s, removeRows); }
+    if (adds.length) writeRows_(s, nextRow_(s), adds);
+    dropFromTrash_(live);
+    return { applied, skipped, invalid };
+  });
 }

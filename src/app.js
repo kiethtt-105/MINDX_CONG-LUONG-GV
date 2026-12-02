@@ -226,7 +226,7 @@ function repairSalaries() {
   return stale.length;
 }
 
-const wire = r => ({ id: r.id, updatedAt: r.updatedAt || '', date: r.date, type: r.type, bu: r.bu, shift: r.shift, start: r.start, end: r.end, salary: r.salary, link: r.link, pct: r.pct, note: r.note, students: r.students, classCode: r.classCode || '', cancel: !!r.cancel, check: !!r.check });
+const wire = r => ({ id: r.id, updatedAt: r.updatedAt || '', date: r.date, type: r.type, bu: r.bu, shift: r.shift, start: r.start, end: r.end, salary: r.salary, link: r.link, pct: r.pct, note: r.note, students: r.students, classCode: r.classCode || '', checkouts: r.checkouts || [], cancel: !!r.cancel, check: !!r.check });
 
 let needPull = false;
 function applySaveResult(out) {
@@ -484,20 +484,36 @@ function syncTypes() {
   TYPES = [...new Set([...ranks.map(r => r.type), ...rows.map(r => r.type)].filter(Boolean))];
 }
 
+let openedId = '';
+try { openedId = sessionStorage.getItem('gv_open') || ''; } catch {}
+const isOpened = r => openedId && openedId === r.id && !r.check;
+function markOpened(id) {
+  openedId = id || '';
+  try { sessionStorage.setItem('gv_open', openedId); } catch {}
+  document.querySelectorAll('#view .it.opened, #view .rw.opened').forEach(x => x.classList.remove('opened'));
+  if (id) document.querySelectorAll('#view [data-id="' + CSS.escape(id) + '"]').forEach(x => x.classList.add('opened'));
+}
+const coStat = r => {
+  const co = r.checkouts || [], n = Number(r.students) || 0;
+  const l = co.filter(x => x && x.link).length, c = co.filter(x => x && x.crm).length;
+  return String(r.type).toUpperCase() === 'FIXED' && n && (l || c) ? 'Checkout ' + l + '/' + n + (c ? ' · CRM ' + c + '/' + n : '') : '';
+};
+
 function item(r) {
   const url = safeUrl(r.link);
   const fut = r.date > today();
   const exp = calcSalary(r);
   const warn = exp && exp !== r.salary ? `<span class="warn" title="Lương đã lưu khác đơn giá theo rank">!</span>` : '';
   const shiftTxt = r.shift && r.shift.replace(/\s/g, '') !== (r.start || '') + '-' + (r.end || '') ? r.shift : '';
-  const sub = [shiftTxt, r.classCode, r.students ? r.students + ' HV' : '', r.note].filter(Boolean).join(' · ');
-  return `<div class="it${r.cancel ? ' is-cancel' : ''}${sel.has(r.id) ? ' picked' : ''}" data-id="${esc(r.id)}" style="--th:${hue(r.type)}">
-    ${selMode ? `<span class="pick-box">${ico('check')}</span>` : ''}
+  const sub = [shiftTxt, r.classCode, r.students ? r.students + ' HV' : '', coStat(r)].filter(Boolean).join(' · ');
+  return `<div class="it${r.cancel ? ' is-cancel' : ''}${sel.has(r.id) ? ' picked' : ''}${isOpened(r) ? ' opened' : ''}" data-id="${esc(r.id)}" style="--th:${hue(r.type)}">
+    <span class="pick-box" role="checkbox" aria-checked="${sel.has(r.id)}" aria-label="Chọn ca">${ico('check')}</span>
     <div class="it-time"><b>${esc(r.start) || '—'}</b><span>${esc(r.end)}</span></div>
     <div class="it-body">
-      <div class="it-top"><span class="tag">${esc(r.type)}</span>${r.cancel ? '<span class="tag cancel">Cancel</span>' : ''}${fut ? '<span class="tag fut">Sắp tới</span>' : ''}<span class="it-bu">${esc(r.bu)}</span></div>
+      <div class="it-top"><span class="tag">${esc(r.type)}</span>${r.cancel ? '<span class="tag cancel">Cancel</span>' : ''}${fut ? '<span class="tag fut">Sắp tới</span>' : ''}${isOpened(r) ? '<span class="tag opened-tag">Vừa mở LMS</span>' : ''}<span class="it-bu">${esc(r.bu)}</span></div>
       ${sub ? `<div class="it-sub">${esc(sub)}</div>` : ''}
       ${url ? `<div class="it-sub"><a href="${esc(url)}" target="_blank" rel="noopener">LMS ↗</a></div>` : ''}
+      ${r.note ? `<div class="it-note">${esc(r.note)}</div>` : ''}
       ${rsHtml(r.id)}
     </div>
     <div class="it-side"><b>${mny(r.salary)}${warn}</b>${selMode ? '' : `<button type="button" class="chk${r.check ? ' on' : ''}" data-act="chk" aria-label="Check">${ico('check')}</button>`}</div>
@@ -578,11 +594,11 @@ function tRow(r) {
   const url = safeUrl(r.link);
   const exp = calcSalary(r);
   const warn = exp && exp !== r.salary ? `<span class="warn" title="Lương đã lưu khác đơn giá theo rank">!</span>` : '';
-  return `<tr class="rw${r.cancel ? ' is-cancel' : ''}${sel.has(r.id) ? ' picked' : ''}" data-id="${esc(r.id)}">`
-    + `<td class="c ic-c">${selMode ? `<span class="pick-box">${ico('check')}</span>` : `<span class="eye-i">${ico('eye')}</span>`}</td>`
+  return `<tr class="rw${r.cancel ? ' is-cancel' : ''}${sel.has(r.id) ? ' picked' : ''}${isOpened(r) ? ' opened' : ''}" data-id="${esc(r.id)}">`
+    + `<td class="c ic-c"><span class="pick-box" role="checkbox" aria-checked="${sel.has(r.id)}" aria-label="Chọn ca">${ico('check')}</span></td>`
     + `<td class="tm">${esc(r.start) || '—'} ${fmtFull(r.date)}${rsHtml(r.id)}</td>`
     + `<td>${kindOf(r)}</td><td>${esc(roleOf(r))}</td>`
-    + `<td>${esc(ohOf(r))}${url ? ` <a href="${esc(url)}" target="_blank" rel="noopener">LMS ↗</a>` : ''}</td>`
+    + `<td>${esc(ohOf(r))}${url ? ` <a href="${esc(url)}" target="_blank" rel="noopener">LMS ↗</a>` : ''}${coStat(r) ? `<small class="rw-note">${esc(coStat(r))}</small>` : ''}${r.note ? `<small class="rw-note">${esc(r.note)}</small>` : ''}</td>`
     + `<td>${esc(r.bu) || '—'}</td><td class="c">${r.cancel ? 0 : Number(r.students) || 0}</td><td class="c">${congOf(r)}</td>`
     + `<td class="sal">${mny(r.salary)}${warn}</td>`
     + `<td class="c"><button type="button" class="st-pill ${r.check ? 'ok' : 'no'}" data-act="chk" aria-pressed="${r.check ? 'true' : 'false'}">${r.check ? 'Checked' : 'Unchecked'}</button>${r.cancel ? ' <span class="tag cancel">Cancel</span>' : ''}</td></tr>`;
@@ -1143,6 +1159,7 @@ function toggleTypeFields() {
   $('cancelWrap').style.display = formType === 'FIXED' ? 'inline-flex' : 'none';
   if (formType !== 'FIXED') $('fCancelled').checked = false;
   syncStepper();
+  renderCo();
   updateSalaryPreview();
 }
 
@@ -1153,6 +1170,7 @@ function syncStepper() {
 
 function stepStudents(d) {
   $('fStudents').value = Math.min(MAX_STUDENTS, Math.max(0, (Number($('fStudents').value) || 0) + d));
+  renderCo();
   updateSalaryPreview();
 }
 
@@ -1162,6 +1180,42 @@ function onShiftChange() {
   const m = String((found && found.time) || v || '').match(/(\d{1,2}):(\d{2})\s*[-–]\s*(\d{1,2}):(\d{2})/);
   $('fStart').value = m ? pad(m[1]) + ':' + m[2] : '';
   $('fEnd').value = m ? pad(m[3]) + ':' + m[4] : '';
+}
+
+let coVals = [];
+const coCount = () => (formType === 'FIXED' && !$('fCancelled').checked ? Math.min(MAX_STUDENTS, Math.max(0, Number($('fStudents').value) || 0)) : 0);
+function coRead() {
+  document.querySelectorAll('#coList .co-row').forEach((row, i) => {
+    coVals[i] = { link: row.querySelector('.co-link').value.trim(), crm: row.querySelector('.co-crm').value.trim() };
+  });
+}
+function renderCo() {
+  coRead();
+  const box = $('coBox');
+  box.hidden = formType !== 'FIXED';
+  if (box.hidden) { $('coList').innerHTML = ''; return; }
+  const n = coCount();
+  $('coHint').textContent = n ? n + ' học viên · mỗi học viên 1 link checkout và 1 mã CRM, không bắt buộc' : 'Nhập số học viên để hiện ô nhập link checkout và CRM';
+  let h = '';
+  for (let i = 0; i < n; i++) {
+    const v = coVals[i] || { link: '', crm: '' }, u = safeUrl(v.link);
+    h += `<div class="co-row"><b class="co-n">HV ${i + 1}</b><div class="co-f"><div class="lnk-row"><input type="url" class="co-link" inputmode="url" autocomplete="off" placeholder="Link checkout" value="${esc(v.link)}" /><a class="btn sm co-open" target="_blank" rel="noopener"${u ? ` href="${esc(u)}"` : ' hidden'}>Mở ↗</a></div><input type="text" class="co-crm" autocomplete="off" placeholder="Mã / link CRM" value="${esc(v.crm)}" /></div></div>`;
+  }
+  $('coList').innerHTML = h;
+}
+function coOut() {
+  const n = coCount();
+  if (!n) return [];
+  coRead();
+  const out = [];
+  for (let i = 0; i < n; i++) out.push({ link: (coVals[i] && coVals[i].link) || '', crm: (coVals[i] && coVals[i].crm) || '' });
+  while (out.length && !out[out.length - 1].link && !out[out.length - 1].crm) out.pop();
+  return out;
+}
+function syncOpen() {
+  const u = safeUrl($('fLink').value.trim());
+  $('fOpen').hidden = !u;
+  if (u) $('fOpen').href = u;
 }
 
 function readForm() {
@@ -1181,7 +1235,8 @@ function readForm() {
     classCode: needClass(type) ? $('fClass').value.trim() : '',
     link: $('fLink').value.trim(),
     note: $('fNote').value.trim(),
-    check: old ? !!old.check : false,
+    checkouts: coOut(),
+    check: old ? $('fCheck').checked : false,
     pct: old ? old.pct : '',
     salary: 0
   };
@@ -1256,7 +1311,7 @@ function applyMail() {
     const t = TYPES.find(x => x.toLowerCase() === p.type.toLowerCase());
     if (t) { setType(t); got.push(t); } else miss.push('loại ' + p.type);
   }
-  if (p.link) { $('fLink').value = p.link; got.push('link LMS'); }
+  if (p.link) { $('fLink').value = p.link; syncOpen(); got.push('link LMS'); }
   updateSalaryPreview();
   if (!got.length && !miss.length) { box.classList.add('bad'); box.textContent = 'Không nhận ra nội dung mail'; return; }
   box.textContent = 'Đã điền: ' + got.join(' · ') + (miss.length ? ' · Chưa có ' + miss.join(', ') : '');
@@ -1346,7 +1401,11 @@ function openForm(id = null, preset = null, isDup = false) {
   $('fStudents').value = r.students || 0;
   $('fClass').value = r.classCode || '';
   $('fLink').value = r.link || '';
+  syncOpen();
   $('fNote').value = r.note || '';
+  $('fCheck').checked = !!(id && r.check);
+  $('chkWrap').hidden = !id;
+  coVals = (r.checkouts || []).map(x => ({ link: x.link || '', crm: x.crm || '' }));
   $('fDel').hidden = !id;
   $('fDup').hidden = !id;
   $('fNext').hidden = !!id;
@@ -1363,6 +1422,7 @@ function openForm(id = null, preset = null, isDup = false) {
   clearInvalid();
   renderQuick();
   setType(r.type);
+  renderCo();
   if (!$('dlg').open) $('dlg').showModal();
   $('dlg').querySelector('.sh-body').scrollTop = 0;
 }
@@ -1381,6 +1441,8 @@ async function saveForm(next = false) {
   if ($('fEnd').value <= $('fStart').value) return toast('Giờ kết thúc phải sau giờ bắt đầu');
   const link = $('fLink').value.trim();
   if (link && !safeUrl(link)) return toast('Link LMS không hợp lệ');
+  const badCo = coOut().findIndex(x => x.link && !safeUrl(x.link));
+  if (badCo >= 0) return toast('Link checkout của HV ' + (badCo + 1) + ' không hợp lệ');
 
   const old = editId ? findRow(editId) : null;
   let list;
@@ -1460,6 +1522,7 @@ function bulkCheck() {
 function toggleSel(id) {
   if (sel.has(id)) sel.delete(id);
   else sel.add(id);
+  selMode = sel.size > 0;
   renderAll();
 }
 
@@ -1778,9 +1841,19 @@ document.addEventListener('click', e => {
   if (lpFired) { lpFired = false; e.preventDefault(); return; }
   const ae = document.activeElement;
   if (ae && ae !== e.target && $('view').contains(ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && !e.target.closest('input,textarea,select,label')) ae.blur();
+  const pk = e.target.closest('#view .pick-box');
+  if (pk) {
+    const row = pk.closest('[data-id]');
+    if (row) { toggleSel(row.dataset.id); return; }
+  }
   const b = e.target.closest('[data-act]');
   if (b && ACT[b.dataset.act]) { trackBtn(b, ACT[b.dataset.act](b, e)); return; }
-  if (e.target.closest('a')) return;
+  const lk = e.target.closest('a');
+  if (lk) {
+    const row = lk.closest('#view [data-id]');
+    if (row) markOpened(row.dataset.id);
+    return;
+  }
   const it = e.target.closest('#view .it, #view .rw');
   if (it) {
     if (selMode) toggleSel(it.dataset.id);
@@ -1887,6 +1960,21 @@ $('quickChips').onclick = e => {
 };
 $('fShift').addEventListener('change', onShiftChange);
 $('fMail').addEventListener('input', applyMail);
+$('fLink').addEventListener('input', syncOpen);
+$('fOpen').addEventListener('click', () => { if (editId) markOpened(editId); });
+$('fStudents').addEventListener('input', renderCo);
+$('fCancelled').addEventListener('change', renderCo);
+$('coList').addEventListener('input', e => {
+  if (!e.target.classList.contains('co-link')) return;
+  const u = safeUrl(e.target.value.trim()), a = e.target.closest('.co-row').querySelector('.co-open');
+  a.hidden = !u;
+  if (u) a.href = u;
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible' || !openedId) return;
+  const el = document.querySelector('#view [data-id="' + CSS.escape(openedId) + '"]');
+  if (el && !$('dlg').open) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+});
 $('fMinus').onclick = () => stepStudents(-1);
 $('fPlus').onclick = () => stepStudents(1);
 $('fCancelled').addEventListener('change', () => { syncStepper(); updateSalaryPreview(); });
