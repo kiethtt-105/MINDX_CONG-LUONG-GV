@@ -643,6 +643,34 @@ function refreshFlt() {
 
 const noRankHtml = () => (booting || !ranks.length || rankAt(today()) ? '' : '<section class="card"><div class="head"><h3>Chưa chọn rank</h3></div><p class="hint">Tài khoản này chưa có rank nên lương các ca TA / LEC / MAKEUP đang tính = 0 đ. Vào Hồ sơ để chọn rank và ngày hiệu lực.</p><button type="button" class="btn primary block" data-act="goProfile">Mở Hồ sơ</button></section>');
 
+// Cảnh báo tự động ở Tổng quan: những ca cần xử lý trong tháng đang xem
+function monthIssues() {
+  const t = today(), list = monthRows().filter(r => !r.cancel);
+  const nolink = list.filter(r => !r.link).length;
+  const diff = list.filter(r => { const e = calcSalary(r); return e && e !== r.salary; }).length;
+  const late = list.filter(r => r.date < t && !r.check).length;
+  const by = {};
+  list.forEach(r => { if (r.start && r.end) (by[r.date] = by[r.date] || []).push(r); });
+  const dup = [];
+  Object.keys(by).sort().forEach(d => {
+    const a = by[d].slice().sort((x, y) => (x.start < y.start ? -1 : 1));
+    for (let i = 1; i < a.length; i++) if (a[i].start < a[i - 1].end) { dup.push(d); break; }
+  });
+  return { nolink, diff, late, dup };
+}
+function alertsHtml() {
+  const s = monthIssues();
+  const chips = [];
+  if (s.late) chips.push(['late', 'up', s.late + ' ca đã qua chưa check']);
+  if (s.diff) chips.push(['diff', 'alert', s.diff + ' ca lương lệch đơn giá']);
+  if (s.nolink) chips.push(['nolink', 'info', s.nolink + ' ca thiếu link LMS']);
+  if (s.dup.length) chips.push(['dup', 'alert', 'Trùng giờ ngày ' + s.dup.map(d => d.slice(8) + '/' + d.slice(5, 7)).slice(0, 3).join(', ')]);
+  if (!chips.length) return '';
+  return '<section class="alerts" aria-label="Cần xử lý"><b>Cần xử lý</b>'
+    + chips.map(([k, ic, tx]) => `<button type="button" class="al-chip al-${k}" data-act="alr" data-v="${k}">${ico(ic)}<span>${esc(tx)}</span></button>`).join('')
+    + '</section>';
+}
+
 function vHome() {
   const nm = cfg.hoTen || 'Giáo viên';
   const seg = [['', 'All'], ['da', 'Checked'], ['chua', 'Unchecked']]
@@ -655,6 +683,7 @@ function vHome() {
     + periodBar(monthLabel(month), { today: 'Tháng này' }).replace('class="period"', 'class="period pf-period"') + '</div></section>'
     + '<section class="next" id="nx" hidden></section>'
     + noRankHtml()
+    + alertsHtml()
     + `<section class="tps-card"><div class="tps-head"><div><h2>Công đã check của bạn</h2><p>${flt.all ? 'Tất cả các tháng' : esc(monthLabel(month))}</p></div>`
     + `<div class="tps-ctl"><div class="seg">${seg}</div><select id="typeSel" aria-label="Loại dữ liệu">${typeOpts}</select></div></div>`
     + '<div id="hStats"></div>'
@@ -1601,6 +1630,13 @@ const ACT = {
   addDate: () => openForm(null, { date: calSel }),
   copyPrev: copyPrevMonth,
   fst: b => { flt.st = b.dataset.v; renderAll(); },
+  alr: b => {
+    const k = b.dataset.v;
+    if (k === 'late') { flt.st = 'chua'; renderAll(); }
+    else if (k === 'dup') { calSel = monthIssues().dup[0] || calSel; go('cal'); }
+    else { flt[k] = true; renderAll(); }
+    const l = $('hList'); if (l && k !== 'dup') l.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  },
   ftype: b => { flt.type = flt.type === b.dataset.v ? '' : b.dataset.v; renderAll(); },
   openFlt,
   fscope: b => { flt.all = b.dataset.v === 'a'; refreshFlt(); },

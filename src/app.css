@@ -1181,3 +1181,11 @@ html.is-busy::after{opacity:1;transition-delay:.12s;animation:busybar 1s linear 
   .btn:active,.it:active{transform:scale(.985)}
   .btn,.it{transition:transform .12s var(--ease,ease-out),background .15s,border-color .15s,box-shadow .15s}
 }
+
+/* Cảnh báo tự động ở Tổng quan */
+.alerts{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:0 0 14px;padding:12px 14px;background:var(--warn-bg,rgba(245,158,11,.1));border:1px solid var(--line);border-radius:16px}
+.alerts>b{font-size:calc(13px*var(--fs,1));font-weight:700;color:var(--mut);margin-right:4px}
+.al-chip{display:inline-flex;align-items:center;gap:7px;min-height:34px;padding:0 12px;border:1px solid var(--line-hi,var(--line));border-radius:99px;background:var(--card);color:var(--ink);font-size:calc(13.5px*var(--fs,1));font-weight:600;cursor:pointer;transition:background .15s,border-color .15s,transform .12s}
+.al-chip .ic{width:16px;height:16px;color:var(--pri)}
+.al-chip:hover{background:var(--tint);border-color:var(--pri)}
+.al-chip:active{transform:scale(.97)}
