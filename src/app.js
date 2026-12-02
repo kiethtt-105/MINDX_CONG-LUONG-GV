@@ -48,6 +48,12 @@ const needClass = t => CLASS_TYPES.includes(String(t || '').trim().toUpperCase()
 
 let rows = [], ranks = [], BUS = [], shifts = [], TYPES = [];
 let queue = [], flushing = false, lastSig = '';
+// Cờ trạng thái từng ca: conf = xung đột chờ người dùng chọn, rej = bị server từ chối (id -> lý do), qIds = đang chờ gửi
+const conf = new Set();
+let rej = {}, qIds = new Set(), confBusy = false, confSnooze = false;
+const loadFlags = () => { try { const f = JSON.parse(lsGet(FLAG_KEY) || '{}'); (f.conf || []).forEach(id => conf.add(id)); rej = f.rej && typeof f.rej === 'object' ? f.rej : {}; } catch {} };
+const saveFlags = () => lsSet(FLAG_KEY, JSON.stringify({ conf: [...conf], rej }));
+const rebuildQ = () => { qIds = new Set(); queue.forEach(o => { if (o.k === 'save') o.rows.forEach(x => qIds.add(x.id)); }); };
 let lastSyncAt = 0, lastPullAt = 0, syncTotal = 0, flushFails = 0, flushTimer = 0, lastPing = 0;
 let showSal = false;
 try { showSal = sessionStorage.getItem(SAL_KEY) === '1'; } catch {}
@@ -86,11 +92,14 @@ const clearCache = () => localStorage.removeItem(CACHE_KEY);
 
 function loadQueue() {
   queue = readQueue();
+  rebuildQ();
 }
 const saveQueue = () => {
   try {
     localStorage.setItem(QUEUE_KEY, JSON.stringify(queue));
   } catch {}
+  rebuildQ();
+  paintRowStates();
   setSync($('sync').dataset.s);
 };
 const enqueue = op => {
@@ -133,10 +142,17 @@ async function flush() {
     else if (e.code !== 'SESSION_EXPIRED') {
       const permanent = e.status >= 400 && e.status < 500 && ![401, 408, 429].includes(e.status);
       if (permanent) {
-        queue.shift();
+        const bad = queue.shift();
         saveQueue();
         flushFails = 0;
-        toast('Máy chủ từ chối một thay đổi: ' + e.message, { ms: 6000 });
+        if (bad && bad.k === 'save') {
+          const why = String(e.message || 'Lỗi ' + e.status).slice(0, 200);
+          bad.rows.forEach(x => { rej[x.id] = why; });
+          saveFlags();
+          paintRowStates();
+          toast('Máy chủ từ chối ' + bad.rows.length + ' ca: ' + why + ' · xem nhãn đỏ trên ca', { ms: 6000 });
+        } else toast('Máy chủ từ chối một thay đổi: ' + e.message, { ms: 6000 });
+        if (queue.length) setTimeout(flush, 300);
       } else {
         flushFails++;
         if (flushFails === 1) toast('Chưa đồng bộ được, app sẽ tự thử lại', { ms: 4500 });
@@ -154,6 +170,7 @@ async function flush() {
   syncTotal = 0;
   if (sent) { lastSyncAt = Date.now(); saveCache(); }
   setSync('ok');
+  if (conf.size && !confSnooze) setTimeout(openConflicts, 300);
   if (needPull) {
     needPull = false;
     lastSig = '';
@@ -205,14 +222,17 @@ function applySaveResult(out) {
     if (r) r.updatedAt = st[id];
     queue.forEach(o => { if (o.k === 'save') o.rows.forEach(x => { if (x.id === id) x.updatedAt = st[id]; }); });
   });
-  const lost = (out.conflicts || []).length, dup = (out.skipped || []).length;
-  if (lost || dup) {
-    needPull = true;
-    const parts = [];
-    if (lost) parts.push(lost + ' ca đã bị thay đổi ở nơi khác');
-    if (dup) parts.push(dup + ' ca bị trùng với ca đã có');
-    toast('Chưa lưu: ' + parts.join(', ') + '. Đang tải lại dữ liệu', { kind: 'err', ms: 6000 });
-  }
+  const cl = out.conflicts || [], dup = (out.skipped || []).length;
+  let lost = 0;
+  cl.forEach(c => { const id = c && typeof c === 'object' ? c.id : c; if (id != null && id !== '') { conf.add(String(id)); lost++; } });
+  if (lost) { confSnooze = false; saveFlags(); paintRowStates(); }
+  const unk = cl.length - lost;
+  if (unk || dup) needPull = true;
+  const parts = [];
+  if (lost) parts.push(lost + ' ca bị sửa ở nơi khác, cần bạn chọn bản giữ');
+  if (unk) parts.push(unk + ' ca đã bị thay đổi ở nơi khác');
+  if (dup) parts.push(dup + ' ca bị trùng với ca đã có');
+  if (parts.length) toast('Chưa lưu: ' + parts.join(', ') + (needPull ? '. Đang tải lại dữ liệu' : ''), { kind: 'err', ms: 6000 });
 }
 
 async function pull() {
@@ -227,7 +247,11 @@ async function pull() {
     lastPullAt = lastSyncAt = Date.now();
     if (sig === lastSig && !queue.length) { setSync('ok'); return true; }
     lastSig = sig;
-    if (!queue.length) rows = (d.rows || []).filter(r => !hiding.has(r.id));
+    if (!queue.length) {
+      const keep = rows.filter(r => conf.has(r.id) || rej[r.id]);
+      rows = (d.rows || []).filter(r => !hiding.has(r.id));
+      putLocal(keep);
+    }
     ranks = d.ranks || [];
     cfg = d.cfg || {};
     BUS = d.bus || [];
@@ -280,10 +304,13 @@ function putLocal(list) {
 }
 function dropLocal(ids) {
   rows = rows.filter(r => !ids.includes(r.id));
-  ids.forEach(id => sel.delete(id));
+  ids.forEach(id => { sel.delete(id); conf.delete(id); delete rej[id]; });
+  saveFlags();
 }
 
 function commitRows(list, msg) {
+  list.forEach(r => { delete rej[r.id]; });
+  saveFlags();
   putLocal(list);
   chunk(list, 100).forEach(c => enqueue({ k: 'save', rows: c.map(wire) }));
   saveCache();
@@ -439,6 +466,7 @@ function item(r) {
       <div class="it-top"><span class="tag">${esc(r.type)}</span>${r.cancel ? '<span class="tag cancel">Cancel</span>' : ''}${fut ? '<span class="tag fut">Sắp tới</span>' : ''}<span class="it-bu">${esc(r.bu)}</span></div>
       ${sub ? `<div class="it-sub">${esc(sub)}</div>` : ''}
       ${url ? `<div class="it-sub"><a href="${esc(url)}" target="_blank" rel="noopener">LMS ↗</a></div>` : ''}
+      ${rsHtml(r.id)}
     </div>
     <div class="it-side"><b>${mny(r.salary)}${warn}</b>${selMode ? '' : `<button type="button" class="chk${r.check ? ' on' : ''}" data-act="chk" aria-label="Check">${ico('check')}</button>`}</div>
   </div>`;
@@ -520,7 +548,7 @@ function tRow(r) {
   const warn = exp && exp !== r.salary ? `<span class="warn" title="Lương đã lưu khác đơn giá theo rank">!</span>` : '';
   return `<tr class="rw${r.cancel ? ' is-cancel' : ''}${sel.has(r.id) ? ' picked' : ''}" data-id="${esc(r.id)}">`
     + `<td class="c ic-c">${selMode ? `<span class="pick-box">${ico('check')}</span>` : `<span class="eye-i">${ico('eye')}</span>`}</td>`
-    + `<td class="tm">${esc(r.start) || '—'} ${fmtFull(r.date)}</td>`
+    + `<td class="tm">${esc(r.start) || '—'} ${fmtFull(r.date)}${rsHtml(r.id)}</td>`
     + `<td>${kindOf(r)}</td><td>${esc(roleOf(r))}</td>`
     + `<td>${esc(ohOf(r))}${url ? ` <a href="${esc(url)}" target="_blank" rel="noopener">LMS ↗</a>` : ''}</td>`
     + `<td>${esc(r.bu) || '—'}</td><td class="c">${r.cancel ? 0 : Number(r.students) || 0}</td><td class="c">${congOf(r)}</td>`
@@ -569,7 +597,8 @@ function fltHtml() {
   const bus = [...new Set([...BUS.map(b => b.bu), ...rows.map(r => r.bu)].filter(Boolean))];
   return `<div class="f"><span>Phạm vi</span><div class="chips">${chip('fscope', 'm', 'Tháng đang xem', !flt.all)}${chip('fscope', 'a', 'Tất cả các tháng', flt.all)}</div></div>`
     + (bus.length ? `<div class="f"><span>Cơ sở</span><div class="chips">${chip('fbu', '', 'Tất cả', !flt.bu)}${bus.map(b => chip('fbu', b, b, flt.bu === b)).join('')}</div></div>` : '')
-    + `<div class="f"><span>Cần xử lý</span><div class="chips">${chip('fflag', 'nolink', 'Thiếu link LMS', flt.nolink)}${chip('fflag', 'diff', 'Lương lệch đơn giá', flt.diff)}</div></div>`;
+    + `<div class="f"><span>Cần xử lý</span><div class="chips">${chip('fflag', 'nolink', 'Thiếu link LMS', flt.nolink)}${chip('fflag', 'diff', 'Lương lệch đơn giá', flt.diff)}</div></div>`
+    + fixBtn();
 }
 function openFlt() {
   $('fltBody').innerHTML = fltHtml();
@@ -590,7 +619,7 @@ function vHome() {
   const typeOpts = '<option value="">Tất cả dữ liệu</option>' + TYPES.map(t => `<option value="${esc(t)}"${flt.type === t ? ' selected' : ''}>${esc(t)}</option>`).join('');
   const tab = (act, v, ic, label, on) => `<button type="button" class="ptab${on ? ' on' : ''}" data-act="${act}"${v ? ` data-v="${v}"` : ''}>${ico(ic)}${label}</button>`;
   return '<div class="tps">'
-    + `<section class="pf-card"><div class="pf-ban"><span class="pf-av">${esc(String(nm).trim().charAt(0).toUpperCase() || 'G')}</span><div class="pf-nm"><b>${esc(nm.toUpperCase())}</b><span>${esc(cfg.username || cfg.maLms || UID)}</span></div><button type="button" class="btn sm pf-up" data-act="rkReload">Cập nhật</button></div>`
+    + `<section class="pf-card"><div class="pf-ban"><span class="pf-av">${esc(String(nm).trim().charAt(0).toUpperCase() || 'G')}</span><div class="pf-nm"><b>${esc(nm.toUpperCase())}</b><span>${esc(cfg.username || cfg.maLms || UID)}</span></div><button type="button" class="btn sm pf-up" data-act="rkReload">Cập nhật</button><button type="button" class="btn sm pf-up" data-act="syncNow">Đồng bộ Sheet</button></div>`
     + `<div class="pf-bar"><div class="pf-tabs">${tab('', '', 'recon', 'Kiểm tra công &amp; lương', true)}</div>`
     + periodBar(monthLabel(month), { today: 'Tháng này' }).replace('class="period"', 'class="period pf-period"') + '</div></section>'
     + '<section class="next" id="nx" hidden></section>'
@@ -599,6 +628,7 @@ function vHome() {
     + `<div class="tps-ctl"><div class="seg">${seg}</div><select id="typeSel" aria-label="Loại dữ liệu">${typeOpts}</select></div></div>`
     + '<div id="hStats"></div>'
     + `<div class="tools"><label class="search">${ico('search')}<input type="search" id="q" placeholder="Tìm ca" value="${esc(flt.q)}" autocomplete="off" /></label><button type="button" class="btn sm${fltCount() ? ' primary' : ''}" data-act="openFlt">${ico('filter')}Lọc${fltCount() ? ' · ' + fltCount() : ''}</button><button type="button" class="btn sm${selMode ? ' primary' : ''}" data-act="selMode">Chọn</button></div>`
+    + (flt.diff ? fixBtn() : '')
     + '<div class="tps-scroll" id="hList"></div></section>'
     + typeCard(monthRows()) + '</div>';
 }
@@ -776,6 +806,51 @@ function compareTps(list) {
 
 const rcOkIds = () => rcResult.filter(x => x.s === 'ok' && x.m && findRow(x.m.id) && !findRow(x.m.id).check).map(x => x.m.id);
 
+// Tổng tiền: TPS - sổ. Ca khớp mà TPS không ghi lương thì bỏ qua cả hai phía để khỏi tính lệch giả.
+function rcMoney() {
+  let tps = 0, mine = 0;
+  rcResult.forEach(x => {
+    if (x.s === 'hr') tps += x.h.salary || 0;
+    else if (x.s === 'mine') mine += (x.m && x.m.salary) || 0;
+    else if (x.h.salary) { tps += x.h.salary; mine += (x.m && x.m.salary) || 0; }
+  });
+  return { tps, mine, d: tps - mine };
+}
+const RC_LABEL = { role: 'Vai trò', bu: 'Cơ sở', lop: 'Mã lớp', students: 'Số học viên', cong: 'Công', salary: 'Lương' };
+const csvCell = v => {
+  let s = String(v == null ? '' : v);
+  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+  return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+};
+function rcCsv() {
+  const bad = rcResult.filter(x => x.s && x.s !== 'ok');
+  if (!bad.length) return toast('Không có dòng lệch nào để xuất', { kind: 'info' });
+  const head = ['Ngày', 'Bắt đầu', 'Kết thúc', 'Loại', 'Vai trò', 'Lớp/OH', 'Cơ sở', 'Số học viên', 'Công', 'Lương TPS', 'Lương sổ', 'Chênh lệch (TPS - sổ)', 'Kết quả', 'Giá trị trong sổ', 'Chi tiết'];
+  const lines = bad.map(x => {
+    const h = x.h, m = x.m;
+    const ts = x.s === 'mine' ? 0 : h.salary || 0, ms = m ? m.salary || 0 : 0;
+    const comparable = x.s === 'hr' || x.s === 'mine' || h.salary;
+    return [fmtFull(h.date), h.start, h.end || '', h.kind, h.role, h.lop, h.bu, h.students, String(h.cong == null ? '' : h.cong).replace('.', ','),
+      x.s === 'mine' ? '' : h.salary || '', m ? ms : '', comparable ? ts - ms : '', RC_BADGE[x.s][1],
+      Object.keys(x.bad || {}).map(k => RC_LABEL[k] + ': ' + x.alt[k]).join('; '), x.why.join('; ')];
+  });
+  const t = rcMoney();
+  lines.push([]);
+  lines.push(['Tổng TPS', '', '', '', '', '', '', '', '', t.tps, '', '', '', '', '']);
+  lines.push(['Tổng sổ', '', '', '', '', '', '', '', '', '', t.mine, '', '', '', '']);
+  lines.push(['Chênh lệch (TPS - sổ)', '', '', '', '', '', '', '', '', '', '', t.d, '', '', '']);
+  const csv = '\ufeff' + [head, ...lines].map(r => r.map(csvCell).join(',')).join('\r\n');
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'doi-soat-' + (rcMonths().join('_') || ymOf(new Date())) + '.csv';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  toast('Đã xuất ' + bad.length + ' dòng lệch');
+}
+
 const RC_BADGE = { ok: ['s-ok', 'Khớp'], diff: ['s-diff', 'Chưa khớp'], hr: ['s-hr', 'Thiếu ở sổ'], mine: ['s-mine', 'Thừa ở sổ'] };
 
 function rcRowHtml(x) {
@@ -806,9 +881,15 @@ function fillRc() {
     const all = rows.filter(r => set.has(r.date.slice(0, 7))), chk = all.filter(r => r.check).length, left = all.length - chk;
     done = `<div class="rc-done${left ? '' : ' ok'}"><div><b>${left ? 'Chưa hoàn tất' : 'Hoàn tất đối soát'}</b><span>${chk}/${all.length} ca trong sổ đã check · ${ms.map(monthLabel).join(', ')}</span></div>${left ? `<button type="button" class="btn sm primary" data-act="rcAll">Check tất cả ${left} ca còn lại</button>` : ''}</div>`;
   }
+  let money$ = '';
+  if (cmp && rcTps.length) {
+    const t = rcMoney(), sg = t.d > 0 ? '+' : t.d < 0 ? '−' : '';
+    money$ = `<div class="rc-money"><div><span>Tổng TPS</span><b>${mny(t.tps)}</b></div><div><span>Tổng sổ</span><b>${mny(t.mine)}</b></div><div class="${t.d ? 'bad' : 'ok'}"><span>Chênh lệch (TPS − sổ)</span><b>${t.d ? sg : ''}${mny(Math.abs(t.d))}</b></div>`
+      + (rcResult.some(x => x.s && x.s !== 'ok') ? '<button type="button" class="btn sm" data-act="rcCsv">Xuất CSV dòng lệch</button>' : '') + '</div>';
+  }
   const chips = cmp ? '<div class="chips">' + [['', 'Tất cả', rcResult.length], ['ok', 'Khớp', cnt('ok')], ['diff', 'Chưa khớp', cnt('diff')], ['hr', 'Thiếu ở sổ', cnt('hr')], ['mine', 'Thừa ở sổ', cnt('mine')]]
     .map(([v, l, n]) => `<button type="button" class="chip${rcFilter === v ? ' on' : ''}" data-act="rcF" data-v="${v}">${l} · ${n}</button>`).join('') + '</div>' : '';
-  el.innerHTML = `<section class="tps-card"><div class="tps-head"><div><h2>${cmp ? 'Kết quả đối soát' : 'Dữ liệu đã dán từ TPS'}</h2><p>${rcTps.length} dòng${cmp ? ' · ô đỏ là ô không khớp, "sổ" là giá trị đang có trong sổ' : ''}</p></div></div>${done}${chips}`
+  el.innerHTML = `<section class="tps-card"><div class="tps-head"><div><h2>${cmp ? 'Kết quả đối soát' : 'Dữ liệu đã dán từ TPS'}</h2><p>${rcTps.length} dòng${cmp ? ' · ô đỏ là ô không khớp, "sổ" là giá trị đang có trong sổ' : ''}</p></div></div>${done}${money$}${chips}`
     + `<div class="tps-scroll"><table class="tps-tbl rc-tbl"><thead><tr><th>Thời gian</th><th>Loại</th><th>Vai trò</th><th>Lớp/OH</th><th>Cơ sở</th><th class="c">Students</th><th class="c">Công</th><th>Lương</th><th class="c">TPS</th>${cmp ? '<th>Kết quả</th>' : ''}</tr></thead><tbody>${list.map(rcRowHtml).join('') || `<tr><td colspan="10" class="c">Không có dòng nào</td></tr>`}</tbody></table></div></section>`;
 }
 
@@ -816,7 +897,7 @@ function vRecon() {
   return '<div class="tps"><div class="rc-grid">'
     + `<section class="card"><div class="head"><h3>Dán bảng công từ TPS</h3></div>`
     + `<label class="f"><span>Dữ liệu TPS</span><textarea id="rcText" class="rc-text">${esc(hrText)}</textarea></label>`
-    + `<div class="rc-actions"><button type="button" class="btn primary lg" data-act="rcRun">So sánh &amp; check</button>${rcOkIds().length ? `<button type="button" class="btn lg" data-act="rcCheck">Check ${rcOkIds().length} ca khớp</button>` : ''}</div></section>`
+    + `<div class="rc-actions"><button type="button" class="btn lg" data-act="rcPaste">Dán từ clipboard</button><button type="button" class="btn primary lg" data-act="rcRun">So sánh &amp; check</button>${rcOkIds().length ? `<button type="button" class="btn lg" data-act="rcCheck">Check ${rcOkIds().length} ca khớp</button>` : ''}</div></section>`
     + '</div><div id="rcOut"></div></div>';
 }
 
@@ -1289,6 +1370,138 @@ function syncCfgBtn() {
 }
 
 
+// ---- Trạng thái đồng bộ từng ca ----
+function rsHtml(id) {
+  if (rej[id]) return `<div class="rs-line bad"><i></i><b>Bị từ chối</b><span>${esc(rej[id])}</span><button type="button" class="rs-btn" data-act="rsRetry">Gửi lại</button></div>`;
+  if (conf.has(id)) return `<div class="rs-line warn"><i></i><b>Xung đột</b><span>Ca đã bị sửa ở nơi khác</span><button type="button" class="rs-btn" data-act="rsConf">Xử lý</button></div>`;
+  if (qIds.has(id)) return '<div class="rs-line pend"><i></i><b>Chờ gửi</b></div>';
+  return '';
+}
+function paintRowStates() {
+  document.querySelectorAll('#view .it[data-id], #view .rw[data-id]').forEach(el => {
+    const host = el.classList.contains('it') ? el.querySelector('.it-body') : el.querySelector('td.tm');
+    if (!host) return;
+    const old = host.querySelector('.rs-line');
+    if (old) old.remove();
+    const h = rsHtml(el.dataset.id);
+    if (h) host.insertAdjacentHTML('beforeend', h);
+  });
+}
+
+// ---- Giải quyết xung đột ----
+const CF = [
+  ['Giờ', r => [r.start, r.end].filter(Boolean).join(' – ') || '—', 1],
+  ['Lương', r => money(r.salary), 1],
+  ['Cơ sở', r => r.bu || '—', 1],
+  ['Ngày', r => fmtFull(r.date) || '—'],
+  ['Loại', r => r.type || '—'],
+  ['Ca / Shift', r => r.shift || '—'],
+  ['Học viên', r => String(Number(r.students) || 0)],
+  ['Mã lớp', r => r.classCode || '—'],
+  ['Cancel', r => (r.cancel ? 'Có' : 'Không')],
+  ['Đã check', r => (r.check ? 'Có' : 'Không')],
+  ['Link LMS', r => r.link || '—'],
+  ['Ghi chú', r => r.note || '—']
+];
+function askConflict(mine, srv, i, n) {
+  return new Promise(resolve => {
+    let dlg = $('confDlg');
+    if (!dlg) {
+      dlg = document.createElement('dialog');
+      dlg.id = 'confDlg';
+      dlg.className = 'sheet';
+      dlg.innerHTML = '<div class="sh-head"><h2 id="cfTitle"></h2></div><div class="sh-body" id="cfBody"></div><div class="sh-foot"><button type="button" class="btn" id="cfTheirs"></button><button type="button" class="btn primary" id="cfMine">Giữ bản của tôi</button></div>';
+      document.body.appendChild(dlg);
+    }
+    const body = CF.map(([label, fn, always]) => {
+      const a = fn(mine), b = srv ? fn(srv) : '—', diff = a !== b;
+      if (!always && !diff) return '';
+      const sh = v => (label === 'Lương' && !showSal ? MASK : v);
+      return `<tr><td>${label}</td><td${diff ? ' class="diff"' : ''}>${esc(sh(a))}</td><td${diff ? ' class="diff"' : ''}>${esc(sh(b))}</td></tr>`;
+    }).join('');
+    $('cfTitle').textContent = 'Ca bị sửa ở nơi khác' + (n > 1 ? ` (${i}/${n})` : '');
+    $('cfBody').innerHTML = `<p class="hint">${esc(fmtFull(mine.date))} · ${esc(mine.type)}${mine.bu ? ' · ' + esc(mine.bu) : ''}. ${srv ? 'Chọn bản muốn giữ, ô tô vàng là chỗ khác nhau.' : 'Ca này đã bị xóa ở nơi khác.'}</p>`
+      + `<table class="cf-t"><thead><tr><th></th><th>Của tôi</th><th>${srv ? 'Bản mới' : 'Đã xóa'}</th></tr></thead><tbody>${body}</tbody></table>`;
+    $('cfTheirs').textContent = srv ? 'Lấy bản mới' : 'Bỏ ca này';
+    const done = v => { dlg.onclose = null; if (dlg.open) dlg.close(); resolve(v); };
+    $('cfMine').onclick = () => done('mine');
+    $('cfTheirs').onclick = () => done('theirs');
+    dlg.onclose = () => resolve(null);
+    if (!dlg.open) dlg.showModal();
+  });
+}
+async function openConflicts() {
+  if (confBusy || !conf.size || !navigator.onLine) return;
+  confBusy = true;
+  let handled = 0;
+  try {
+    const d = await Api.bootstrap('');
+    const srv = new Map((d.rows || []).map(r => [r.id, r]));
+    const ids = [...conf].filter(id => findRow(id));
+    [...conf].forEach(id => { if (!findRow(id)) conf.delete(id); });
+    for (let k = 0; k < ids.length; k++) {
+      const id = ids[k], mine = findRow(id), s = srv.get(id);
+      if (s && CF.every(([, fn]) => fn(mine) === fn(s))) { mine.updatedAt = s.updatedAt; conf.delete(id); continue; }
+      const pick = await askConflict(mine, s, k + 1, ids.length);
+      if (!pick) { confSnooze = true; break; }
+      conf.delete(id);
+      handled++;
+      if (pick === 'mine' && !s) { dropLocal([id]); commitRows([{ ...mine, id: newId(), updatedAt: '' }]); }
+      else if (pick === 'mine') { mine.updatedAt = s.updatedAt; commitRows([mine]); }
+      else if (s) putLocal([s]);
+      else dropLocal([id]);
+    }
+  } catch (e) {
+    if (e.code !== 'SESSION_EXPIRED') toast('Chưa tải được bản mới: ' + e.message);
+  } finally {
+    confBusy = false;
+    saveFlags();
+    saveCache();
+    renderAll();
+    if (handled) toast('Đã xử lý ' + handled + ' ca xung đột');
+  }
+}
+
+// ---- Sửa hàng loạt lương lệch đơn giá ----
+const diffRows = () => (flt.all ? rows : monthRows()).filter(r => { const e = calcSalary(r); return e && e !== r.salary; });
+function fixBtn() {
+  const n = diffRows().length;
+  return n ? `<button type="button" class="btn block fix-all" data-act="fixDiff">Sửa ${n} ca lương lệch đơn giá${flt.all ? '' : ' (tháng đang xem)'}</button>` : '';
+}
+async function fixDiff() {
+  const list = diffRows();
+  if (!list.length) return toast('Không có ca nào lệch đơn giá', { kind: 'info' });
+  const fixed = list.map(r => ({ ...r, salary: calcSalary(r) }));
+  const ok = await showConfirm(`Tính lại lương ${list.length} ca theo đơn giá hiện tại? Tổng lương ${mny(sumSal(list))} → ${mny(sumSal(fixed))}.`, 'Sửa lương hàng loạt');
+  if (!ok) return;
+  commitRows(fixed, 'Đã sửa lương ' + fixed.length + ' ca');
+  if ($('fltDlg').open) $('fltBody').innerHTML = fltHtml();
+}
+
+// ---- Đồng bộ ngay với Google Sheet ----
+let syncing = false;
+async function syncNow(b) {
+  if (syncing) return;
+  if (!navigator.onLine) return toast('Đang offline');
+  syncing = true;
+  if (b) b.disabled = true;
+  toast('Đang đồng bộ với Sheet, có thể mất vài chục giây', { kind: 'info', ms: 30000 });
+  try {
+    await flush();
+    if (queue.length) throw new Error('Còn ca chưa gửi được lên máy chủ');
+    const r = await Api.syncNow();
+    lastSig = '';
+    lastPullAt = 0;
+    await loadAll(true);
+    toast(r && r.skipped ? 'Vừa đồng bộ cách đây chưa tới 1 phút, đã tải dữ liệu mới nhất' : 'Đã đồng bộ với Sheet', { kind: r && r.skipped ? 'info' : 'ok' });
+  } catch (e) {
+    if (e.code !== 'SESSION_EXPIRED') toast('Chưa đồng bộ được: ' + e.message);
+  } finally {
+    syncing = false;
+    if (b) b.disabled = false;
+  }
+}
+
 const ACT = {
   prev: () => navPeriod(-1),
   next: () => navPeriod(1),
@@ -1303,6 +1516,13 @@ const ACT = {
     const r = it && findRow(it.dataset.id);
     if (r) setChecked([r.id], !r.check);
   },
+  fixDiff,
+  syncNow,
+  rsRetry: b => {
+    const it = b.closest('[data-id]'), r = it && findRow(it.dataset.id);
+    if (r) commitRows([r], 'Đã gửi lại ca');
+  },
+  rsConf: () => { confSnooze = false; openConflicts(); },
   add: () => openForm(),
   addDate: () => openForm(null, { date: calSel }),
   copyPrev: copyPrevMonth,
@@ -1356,6 +1576,14 @@ const ACT = {
     $('rcText').blur();
     renderAll();
   },
+  rcPaste: async () => {
+    let t = '';
+    try { t = await navigator.clipboard.readText(); } catch {}
+    if (!t || !t.trim()) return toast('Không đọc được clipboard, hãy dán thủ công vào ô bên trên');
+    $('rcText').value = t;
+    ACT.rcRun();
+  },
+  rcCsv,
   rcCheck: () => {
     const ids = rcOkIds();
     if (ids.length) { setChecked(ids, true); toast('Đã check ' + ids.length + ' ca khớp'); }
@@ -1607,6 +1835,7 @@ window.addEventListener('online', () => { ping(); if (!$('app').hidden) loadAll(
 
 document.addEventListener('DOMContentLoaded', async () => {
   if (!UID) { gotoLogin(); return; }
+  loadFlags();
   loadQueue();
   setSync('busy');
   fetch('/api/auth?action=warm', { cache: 'no-store' }).catch(() => {});

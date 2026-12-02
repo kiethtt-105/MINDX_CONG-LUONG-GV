@@ -8,6 +8,7 @@ const UID = lsGet('gv_uid') || '';
 const uk = k => k + ':' + UID;
 const CACHE_KEY = uk('gv_cache_v4');
 const QUEUE_KEY = uk('gv_queue_v1');
+const FLAG_KEY = uk('gv_flags_v1');
 const NAV_KEY = uk('gv_nav');
 const SAL_KEY = 'gv_sal';
 
@@ -27,6 +28,7 @@ const Auth = {
   wipe() {
     lsDel(CACHE_KEY);
     lsDel(QUEUE_KEY);
+    lsDel(FLAG_KEY);
     try { sessionStorage.removeItem(NAV_KEY); sessionStorage.removeItem(SAL_KEY); } catch {}
     lsDel('gv_uid');
     lsDel('gv_seen');
@@ -99,7 +101,8 @@ const Api = (() => {
     catalog: () => call('catalog'),
     getProfile: () => call('getProfile'),
     saveProfile: config => call('saveProfile', { config }),
-    saveKeys: keys => call('saveKeys', { keys })
+    saveKeys: keys => call('saveKeys', { keys }),
+    syncNow: () => request('POST', '/api/sync', {})
   };
 })();
 

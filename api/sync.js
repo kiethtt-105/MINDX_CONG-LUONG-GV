@@ -2,7 +2,7 @@
 // Gọi bởi Vercel Cron (GET, header Authorization: Bearer $CRON_SECRET) hoặc tay bằng curl.
 // Thứ tự: 1) tài khoản Sheet->SB  2) ca Sheet->SB (mới hơn thắng)  3) dòng bị xóa tay ở Sheet  4) ca SB->Sheet.
 const crypto = require('crypto');
-const { gas, route, HttpError } = require('./_lib');
+const { gas, route, HttpError, session } = require('./_lib');
 const sb = require('./_sb');
 
 const CHUNK = 200;
@@ -11,17 +11,30 @@ const OVERLAP_MS = 5 * 60000;
 const BUDGET_MS = 30000; // mỗi lệnh gas() có thể tới 25s, nên 30 + 25 < maxDuration 60
 
 const sha = s => crypto.createHash('sha256').update(String(s)).digest();
-function authorize(req) {
+const RUN_KEY = 'sync_run_at';
+const MANUAL_GAP_MS = 60000; // nút "Đồng bộ ngay": tối đa 1 lần/phút cho cả hệ thống
+
+// Cron / Apps Script: Bearer CRON_SECRET. Người dùng đã đăng nhập: cookie phiên (chỉ POST), có giới hạn tần suất.
+function authorize(req, res) {
   const want = process.env.CRON_SECRET;
   const got = String(req.headers.authorization || '');
-  if (!want || !crypto.timingSafeEqual(sha(got), sha('Bearer ' + want))) throw new HttpError(401, 'UNAUTHORIZED', 'Không có quyền');
+  if (want && crypto.timingSafeEqual(sha(got), sha('Bearer ' + want))) return 'cron';
+  if (req.method !== 'POST') throw new HttpError(401, 'UNAUTHORIZED', 'Không có quyền');
+  req.session = session.require(req, res);
+  return 'user';
 }
 
 const chunks = (a, n) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, (i + 1) * n));
 const isoMs = v => { const d = new Date(v); return isNaN(d) ? '' : d.toISOString(); };
 
-module.exports = route(['GET', 'POST'], async req => {
-  authorize(req);
+module.exports = route(['GET', 'POST'], async (req, res) => {
+  const who = authorize(req, res);
+  if (who === 'user') {
+    const last = Date.parse(await sb.getState(RUN_KEY)) || 0;
+    const wait = MANUAL_GAP_MS - (Date.now() - last);
+    if (wait > 0) return { skipped: true, wait: Math.ceil(wait / 1000) };
+  }
+  await sb.setState(RUN_KEY, new Date().toISOString());
   const t0 = Date.now();
   const out = { accounts: 0, pulled: 0, applied: 0, kept: 0, rejected: [], reconcile: { deleted: 0 }, pushed: 0 };
 
@@ -68,5 +81,7 @@ module.exports = route(['GET', 'POST'], async req => {
   out.rejected = out.rejected.slice(0, 50);
   if (out.rejected.length) console.warn('SYNC_REJECTED', JSON.stringify(out.rejected));
   out.ms = Date.now() - t0;
+  // Người dùng chỉ cần biết kết quả chung, không trả danh sách ca bị từ chối (có thể của tài khoản khác)
+  if (who === 'user') return { skipped: false, applied: out.applied, pushed: out.pushed, ms: out.ms };
   return out;
 }, { auth: false });

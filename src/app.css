@@ -976,3 +976,32 @@ input.pk[readonly]{background:var(--card);color:var(--ink);cursor:pointer}
 .pf-ban span.pf-rk{flex:none;margin-left:auto;padding:4px 12px;border:1px solid rgba(255,255,255,.4);border-radius:99px;background:rgba(255,255,255,.16);font-size:calc(13px*var(--fs,1));font-weight:700;opacity:1}
 .ui-lb.first{margin-top:0}
 .card .tr-it{margin-top:0}
+
+/* Trạng thái đồng bộ từng ca + giải quyết xung đột */
+.rs-line{display:flex;align-items:center;flex-wrap:wrap;gap:4px 6px;margin-top:5px;font-size:calc(12px*var(--fs,1));font-weight:600;line-height:1.35;white-space:normal;min-width:0}
+.rs-line i{width:7px;height:7px;border-radius:50%;flex:none;background:currentColor}
+.rs-line b{padding:1px 8px;border-radius:6px;font-weight:700}
+.rs-line span{min-width:0;overflow-wrap:anywhere}
+.rs-line.pend,.rs-line.warn{color:var(--warn)}
+.rs-line.pend b,.rs-line.warn b{background:var(--warn-bg)}
+.rs-line.pend i{animation:blink 1s ease-in-out infinite}
+.rs-line.bad{color:var(--bad)}
+.rs-line.bad b{background:var(--bad-bg)}
+.rs-btn{margin-left:auto;flex:none;height:26px;padding:0 11px;border-radius:99px;border:1px solid currentColor;background:transparent;color:inherit;font:inherit;font-weight:700;cursor:pointer}
+td.tm .rs-line{min-width:150px}
+.fix-all{margin:10px 0 4px}
+.cf-t{width:100%;border-collapse:collapse;font-size:calc(13.5px*var(--fs,1))}
+.cf-t th,.cf-t td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;overflow-wrap:anywhere}
+.cf-t th:first-child,.cf-t td:first-child{color:var(--mut);white-space:nowrap;width:1%}
+.cf-t td.diff{background:var(--warn-bg);color:var(--warn);font-weight:700}
+#confDlg .sh-foot{justify-content:flex-end}
+
+.pf-ban .pf-up + .pf-up{margin-left:0}
+
+.rc-money{display:flex;flex-wrap:wrap;align-items:center;gap:10px 22px;margin:10px 0;padding:12px 16px;border-radius:var(--r-md);border:1px solid var(--line);background:var(--card,transparent)}
+.rc-money>div{display:grid;gap:2px}
+.rc-money span{font-size:calc(13px*var(--fs,1));color:var(--mut)}
+.rc-money b{font-size:calc(16px*var(--fs,1));font-variant-numeric:tabular-nums}
+.rc-money .bad b{color:var(--bad)}
+.rc-money .ok b{color:var(--ok)}
+.rc-money .btn{margin-left:auto}
