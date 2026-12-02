@@ -1,0 +1,33 @@
+PASS 1 chưa đăng nhập bị chuyển sang login
+PASS 2 sai mật khẩu hiện lỗi
+PASS 3 alice thấy tên của mình
+PASS 3 cache theo tài khoản · gv_uid,gv_seen,gv_code,gv_cache_v4:alice
+PASS 3 thấy 2 ca của alice · rows=2
+PASS 4 settings hiện tên alice
+PASS 4 đổi theme tối
+PASS 4 lưu phím tắt vào cache của alice · {"home":"1","cal":"2","up":"3","profile":"4","recon":"5","se
+PASS 4 khôi phục ca cập nhật cache
+PASS 4 mật khẩu ngắn bị chặn
+PASS 4 đổi mật khẩu thành công
+PASS 5 mở đúng tab Lịch từ settings
+PASS 6 đăng xuất xóa cache + uid · gv_seen,gv_code
+PASS 7 bob thấy tên bob
+PASS 7 bob chỉ thấy 1 ca · rows=1
+PASS 8 phiên lệch tài khoản bị chuyển về login · http://localhost:8099/login.html?r=expired
+PASS 9 mã GV quá ngắn bị chặn
+PASS 9 nhập lại không khớp
+PASS 9 mã mời sai báo lỗi
+PASS 9 đăng ký xong vào Hồ sơ · Hồ sơ & Rank
+FAIL 9 cache riêng cho carol · gv_cache_v4:bob,gv_uid,gv_seen,gv_code,gv_cache_v4:carol
+PASS 9 tài khoản mới thấy nhắc chọn rank
+PASS 9 tài khoản mới không có ca
+PASS 10 hết phiên báo đúng
+FAIL 11 khóa chuyển sang login kèm next · http://localhost:8099/settings.html
+CRASH page.textContent: Timeout 30000ms exceeded.
+Call log:
+  - waiting for locator('#loginError')
+
+    at /home/claude/gv/test/run.js:154:61 {
+  log: [ "  - waiting for locator('#loginError')" ],
+  name: 'TimeoutError'
+}

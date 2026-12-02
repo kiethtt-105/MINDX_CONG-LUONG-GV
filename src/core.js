@@ -1,0 +1,594 @@
+/* core.js · dùng chung cho index.html, settings.html, login.html
+   - Mọi dữ liệu trên máy (cache, hàng đợi, trạng thái điều hướng) lưu RIÊNG theo tài khoản đang đăng nhập (gv_uid). */
+const lsGet = k => { try { return localStorage.getItem(k); } catch { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+const lsDel = k => { try { localStorage.removeItem(k); } catch {} };
+
+const UID = lsGet('gv_uid') || '';
+const uk = k => k + ':' + UID;
+const CACHE_KEY = uk('gv_cache_v4');
+const QUEUE_KEY = uk('gv_queue_v1');
+const NAV_KEY = uk('gv_nav');
+const SAL_KEY = 'gv_sal';
+
+const readCache = () => { try { return JSON.parse(lsGet(CACHE_KEY) || 'null'); } catch { return null; } };
+const writeCache = d => lsSet(CACHE_KEY, JSON.stringify(d));
+const patchCache = p => { const d = readCache(); if (d) writeCache({ ...d, ...p }); };
+const readQueue = () => { try { const q = JSON.parse(lsGet(QUEUE_KEY) || '[]'); return Array.isArray(q) ? q : []; } catch { return []; } };
+
+const Auth = {
+  login(uid) {
+    const prev = lsGet('gv_uid');
+    if (prev && prev !== uid) lsDel('gv_cache_v4:' + prev);
+    ['gv_cache_v4', 'gv_queue_v1', 'gv_tab'].forEach(lsDel);
+    lsSet('gv_uid', uid);
+    lsSet('gv_code', uid);
+  },
+  wipe() {
+    lsDel(CACHE_KEY);
+    lsDel(QUEUE_KEY);
+    try { sessionStorage.removeItem(NAV_KEY); sessionStorage.removeItem(SAL_KEY); } catch {}
+    lsDel('gv_uid');
+    lsDel('gv_seen');
+  }
+};
+
+function gotoLogin(reason = '', msg = '') {
+  try { sessionStorage.removeItem(SAL_KEY); } catch {}
+  const q = new URLSearchParams();
+  if (reason) q.set('r', reason);
+  if (msg) q.set('m', msg);
+  if (/settings\.html$/.test(location.pathname)) q.set('next', 'settings.html');
+  location.replace('login.html' + (q.toString() ? '?' + q : ''));
+}
+
+const Api = (() => {
+  class ApiError extends Error {
+    constructor(message, code, status) {
+      super(message);
+      this.code = code;
+      this.status = status;
+    }
+  }
+
+  let expiredHandler = () => {};
+
+  async function request(method, url, body, { silent = false } = {}) {
+    let res;
+    try {
+      res = await fetch(url, {
+        method,
+        credentials: 'same-origin',
+        headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+        body: body === undefined ? undefined : JSON.stringify(body)
+      });
+    } catch {
+      throw new ApiError('Không kết nối được máy chủ', 'NETWORK', 0);
+    }
+
+    let json = null;
+    try {
+      json = await res.json();
+    } catch {}
+
+    if (!json) throw new ApiError('Phản hồi không hợp lệ từ máy chủ', 'BAD_RESPONSE', res.status);
+
+    if (!json.ok) {
+      const err = new ApiError(json.error || 'Lỗi không xác định', json.code || 'ERROR', res.status);
+      if (err.code === 'SESSION_EXPIRED' && !silent) expiredHandler(err.message);
+      throw err;
+    }
+    return json.data;
+  }
+
+  const call = (action, body = {}) => request('POST', '/api/data', { action, ...body });
+
+  return {
+    ApiError,
+    onExpired: fn => { expiredHandler = fn; },
+    login: (code, pin) => request('POST', '/api/auth?action=login', { code, pin }),
+    register: (code, pin, invite) => request('POST', '/api/auth?action=register', { code, pin, invite }),
+    password: (old, pin) => request('POST', '/api/auth?action=password', { old, pin }),
+    logout: () => request('POST', '/api/auth?action=logout', {}, { silent: true }),
+    session: (silent = false) => request('GET', '/api/auth?action=session', undefined, { silent }),
+    bootstrap: year => call('bootstrap', { year }),
+    saveShifts: rows => call('save', { rows }),
+    deleteShifts: ids => call('remove', { ids }),
+    trash: () => call('trash'),
+    restoreShifts: ids => call('restore', { ids }),
+    catalog: () => call('catalog'),
+    getProfile: () => call('getProfile'),
+    saveProfile: config => call('saveProfile', { config }),
+    saveKeys: keys => call('saveKeys', { keys })
+  };
+})();
+
+
+const IC = {
+  home: '<path d="M3 11l9-8 9 8v9a2 2 0 0 1-2 2h-4v-6H9v6H5a2 2 0 0 1-2-2z"/>',
+  cal: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  up: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  me: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>',
+  eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  eyeOff: '<path d="M3 3l18 18M10.6 6.1A9.8 9.8 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.2M6.6 6.7C3.9 8.4 2 12 2 12s3.5 7 10 7c1.6 0 3-.4 4.3-1M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
+  back: '<path d="M15 5l-7 7 7 7"/>',
+  chev: '<path d="M9 5l7 7-7 7"/>',
+  close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  check: '<path d="M5 12l4 4 10-10"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
+  caret: '<path d="M6 9l6 6 6-6"/>',
+  recon: '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 12l3 3 5-6"/>',
+  out: '<path d="M9 4H5v16h4M16 8l4 4-4 4M20 12H9"/>',
+  list: '<path d="M5 6h14M5 12h14M5 18h9"/>',
+  key: '<rect x="3" y="6" width="18" height="12" rx="3"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/>',
+  filter: '<path d="M3 5h18l-7 8v6l-4-2v-4z"/>',
+  trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+  sound: '<path d="M4 9v6h4l5 4V5L8 9zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>',
+  alert: '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.6v.01"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6v.01"/>',
+  set: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/>',
+  lock: '<rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 15v2"/>'
+};
+const ico = n => '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + IC[n] + '</svg>';
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const pad = n => String(n).padStart(2, '0');
+const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const DAYS = ['CN', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
+const parseYmd = iso => {
+  const [y, m, d] = String(iso).split('-').map(Number);
+  return new Date(y, m - 1, d);
+};
+const fmtDate = iso => {
+  const d = parseYmd(iso);
+  return DAYS[d.getDay()] + ', ' + pad(d.getDate()) + '/' + pad(d.getMonth() + 1);
+};
+const fmtFull = iso => (iso ? iso.split('-').reverse().join('/') : '');
+const addDays = (iso, n) => {
+  const d = parseYmd(iso);
+  d.setDate(d.getDate() + n);
+  return ymd(d);
+};
+const daysBetween = (a, b) => Math.round((parseYmd(b) - parseYmd(a)) / 864e5);
+const monthLabel = ym => 'Tháng ' + Number(ym.slice(5, 7)) + '/' + ym.slice(0, 4);
+const today = () => ymd(new Date());
+const ymOf = d => d.getFullYear() + '-' + pad(d.getMonth() + 1);
+const stepMonth = (ym, n) => {
+  const [y, m] = ym.split('-').map(Number);
+  return ymOf(new Date(y, m - 1 + n, 1));
+};
+const newId = () => 'c' + [...crypto.getRandomValues(new Uint8Array(4))].map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 7);
+const chunk = (a, n) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n));
+const byDateAsc = (a, b) => a.date.localeCompare(b.date) || (a.start || '').localeCompare(b.start || '');
+const byDateDesc = (a, b) => b.date.localeCompare(a.date) || (a.start || '').localeCompare(b.start || '');
+const safeUrl = u => (/^https?:\/\//i.test(u || '') ? u : '');
+const stOf = (s, e) => {
+  if (!s || !e) return 0;
+  const [a, b] = s.split(':').map(Number);
+  const [c, d] = e.split(':').map(Number);
+  return Math.max(0, ((c * 60 + d) - (a * 60 + b)) / 60);
+};
+const fmtSt = n => n.toFixed(2).replace('.', ',');
+const money = n => (n || 0).toLocaleString('vi-VN') + ' đ';
+const initials = n => String(n || '').trim().split(/\s+/).filter(Boolean).slice(-2).map(w => w[0]).join('').toUpperCase() || 'GV';
+
+let cfg = {}, KEYS = {};
+let tPend = null;
+
+const SEEN_KEY = 'gv_seen';
+const LOCK_MSG = 'Đã khóa. Nhập mật khẩu để tiếp tục';
+const lockMin = () => { const n = parseInt(GVUI.get('gv_lock'), 10); return [1, 5, 15].includes(n) ? n : 0; };
+const markSeen = () => { try { localStorage.setItem(SEEN_KEY, String(Date.now())); } catch {} };
+const lockDue = () => {
+  const m = lockMin(), t = parseInt(GVUI.get(SEEN_KEY), 10);
+  return m > 0 && t > 0 && Date.now() - t > m * 60000;
+};
+
+const FX_KEY = 'gv_fx';
+const FX_EVENTS = [['tap', 'Chạm nút', 'tick'], ['save', 'Lưu ca', 'chime'], ['check', 'Check ca', 'pop'], ['del', 'Xóa ca', 'thud'], ['err', 'Lỗi / cảnh báo', 'buzz']];
+const FX_STYLES = [['off', 'Tắt'], ['tick', 'Tích'], ['pop', 'Pop'], ['click', 'Click'], ['chime', 'Chuông ngân'], ['bell', 'Chuông'], ['thud', 'Trầm'], ['buzz', 'Cảnh báo']];
+const Sfx = (() => {
+  const def = () => ({ on: true, haptic: true, vol: 0.5, ev: Object.fromEntries(FX_EVENTS.map(([k, , s]) => [k, s])) });
+  let st = def();
+  try {
+    const d = JSON.parse(localStorage.getItem(FX_KEY) || 'null');
+    if (d && typeof d === 'object') st = { ...st, ...d, ev: { ...st.ev, ...(d.ev || {}) } };
+  } catch {}
+  let ac = null;
+  const ctx = () => {
+    const A = window.AudioContext || window.webkitAudioContext;
+    if (!A) return null;
+    if (!ac) ac = new A();
+    if (ac.state === 'suspended') ac.resume().catch(() => {});
+    return ac;
+  };
+  const note = (c, t0, f, d, type = 'sine', g = 1, f2 = 0) => {
+    const o = c.createOscillator(), a = c.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(f, t0);
+    if (f2) o.frequency.exponentialRampToValueAtTime(f2, t0 + d);
+    const v = Math.max(0.0001, g * st.vol * 0.35);
+    a.gain.setValueAtTime(0.0001, t0);
+    a.gain.exponentialRampToValueAtTime(v, t0 + 0.005);
+    a.gain.exponentialRampToValueAtTime(0.0001, t0 + d);
+    o.connect(a);
+    a.connect(c.destination);
+    o.start(t0);
+    o.stop(t0 + d + 0.02);
+  };
+  const SHAPES = {
+    tick: c => note(c, c.currentTime, 1900, 0.035, 'sine', 0.6),
+    click: c => note(c, c.currentTime, 700, 0.03, 'square', 0.35),
+    pop: c => note(c, c.currentTime, 420, 0.09, 'sine', 0.9, 760),
+    chime: c => { const t = c.currentTime; note(c, t, 784, 0.18, 'sine', 0.8); note(c, t + 0.09, 1175, 0.26, 'sine', 0.8); },
+    bell: c => { const t = c.currentTime; note(c, t, 1318, 0.5, 'sine', 0.7); note(c, t, 1976, 0.35, 'sine', 0.3); },
+    thud: c => note(c, c.currentTime, 220, 0.14, 'sine', 1, 110),
+    buzz: c => { const t = c.currentTime; note(c, t, 220, 0.09, 'sawtooth', 0.5); note(c, t + 0.11, 180, 0.12, 'sawtooth', 0.5); }
+  };
+  const HAP = { save: 14, check: 10, del: [14, 40, 14], err: [30, 50, 30] };
+  return {
+    get: () => st,
+    save() { try { localStorage.setItem(FX_KEY, JSON.stringify(st)); } catch {} },
+    unlock() { if (st.on) ctx(); },
+    play(ev) {
+      const style = st.ev[ev];
+      if (st.on && style && style !== 'off' && SHAPES[style]) {
+        const c = ctx();
+        if (c) { try { SHAPES[style](c); } catch {} }
+      }
+      if (st.haptic && HAP[ev] && navigator.vibrate) navigator.vibrate(HAP[ev]);
+    },
+    preview(style) {
+      const c = ctx();
+      if (c && SHAPES[style]) { try { SHAPES[style](c); } catch {} }
+    },
+    reset() { st = def(); this.save(); }
+  };
+})();
+
+document.addEventListener('pointerdown', () => Sfx.unlock(), { passive: true });
+document.addEventListener('click', e => {
+  if (e.target.tagName !== 'INPUT' && e.target.closest('button,.it,.chip,.pill,.cal-cell,.switch,[data-tab]') && !e.target.closest('[data-act="chk"],[data-act="selChk"],[data-act="selDel"],#fSave,#fNext,#fDel')) Sfx.play('tap');
+}, true);
+document.addEventListener('input', e => {
+  const t = e.target;
+  if (t.dataset && t.dataset.fx === 'vol') {
+    Sfx.get().vol = Number(t.value) / 100;
+    const n = $('fxVolN');
+    if (n) n.textContent = t.value + '%';
+    Sfx.save();
+  }
+});
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (!t.dataset) return;
+  if (t.dataset.fx === 'on' || t.dataset.fx === 'haptic') {
+    Sfx.get()[t.dataset.fx] = t.checked;
+    Sfx.save();
+    if (t.dataset.fx === 'on' && t.checked) { Sfx.unlock(); Sfx.preview('chime'); }
+    else if (t.dataset.fx === 'haptic' && t.checked && navigator.vibrate) navigator.vibrate(14);
+  } else if (t.dataset.fx === 'vol') {
+    const s = Sfx.get().ev.save;
+    Sfx.preview(s && s !== 'off' ? s : 'pop');
+  } else if (t.dataset.fxev) {
+    Sfx.get().ev[t.dataset.fxev] = t.value;
+    Sfx.save();
+    if (t.value !== 'off') Sfx.preview(t.value);
+  }
+});
+
+function toast(m, o = {}) {
+  const t = $('toast');
+  if (/^(Lỗi|Còn thiếu|Giờ kết thúc|Link LMS không|Chọn |Tối đa|Đang offline|Các ca)/.test(String(m))) Sfx.play('err');
+  clearTimeout(toast.h);
+  if (tPend) {
+    const p = tPend;
+    tPend = null;
+    p();
+  }
+  const ms = String(m);
+  const kind = o.kind || (/^(Lỗi|Còn thiếu|Giờ kết thúc|Link LMS không|Chọn |Tối đa|Đang offline|Các ca|Máy chủ|Chưa|Nhập|Sai|Không|Mỗi hành|Phím .* trùng|TPS)/.test(ms) ? 'err' : /^Đã |^Rank /.test(ms) ? 'ok' : 'info');
+  t.dataset.k = kind;
+  t.innerHTML = '<i class="t-ic">' + ico(kind === 'ok' ? 'check' : kind === 'err' ? 'alert' : 'info') + '</i>';
+  const sp = document.createElement('span');
+  sp.className = 't-tx';
+  sp.textContent = ms;
+  t.appendChild(sp);
+  t.style.setProperty('--dur', (o.ms || 2600) + 'ms');
+  t.classList.remove('on');
+  void t.offsetWidth;
+  if (o.label) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'toast-act';
+    b.textContent = o.label;
+    b.onclick = () => {
+      if (!tPend) return;
+      tPend = null;
+      clearTimeout(toast.h);
+      t.classList.remove('on');
+      if (o.onAction) o.onAction();
+    };
+    t.appendChild(b);
+  }
+  t.classList.add('on');
+  tPend = o.onEnd || (o.label ? () => {} : null);
+  toast.h = setTimeout(() => {
+    t.classList.remove('on');
+    if (tPend) {
+      const p = tPend;
+      tPend = null;
+      p();
+    }
+  }, o.ms || 2600);
+}
+
+function showConfirm(msg, title = 'Xác nhận') {
+  return new Promise(resolve => {
+    $('confirmTitle').textContent = title;
+    $('confirmMsg').textContent = msg;
+    $('confirmDlg').showModal();
+    $('confirmOk').focus();
+    const done = v => {
+      $('confirmDlg').close();
+      $('confirmOk').onclick = null;
+      $('confirmCancel').onclick = null;
+      resolve(v);
+    };
+    $('confirmOk').onclick = () => done(true);
+    $('confirmCancel').onclick = () => done(false);
+  });
+}
+
+function parseHist() {
+  try {
+    const a = JSON.parse(cfg.rankHistory || '[]');
+    return Array.isArray(a) ? a.filter(x => x && x.from && x.rank).sort((p, q) => p.from.localeCompare(q.from)) : [];
+  } catch {
+    return [];
+  }
+}
+function rankIn(h, date) {
+  if (!h.length) return '';
+  let r = h[0].rank;
+  for (const x of h) {
+    if (x.from <= date) r = x.rank;
+    else break;
+  }
+  return r;
+}
+function rankAt(date) {
+  const h = parseHist();
+  return h.length ? rankIn(h, date) : (cfg.rank || '');
+}
+
+const DEFAULT_KEYS = [
+  ['home', 'Tổng quan', '1'], ['cal', 'Lịch', '2'], ['up', 'Sắp tới', '3'], ['profile', 'Hồ sơ', '4'], ['recon', 'Đối soát', '5'], ['set', 'Cài đặt', '6'],
+  ['add', 'Thêm ca', 'N'], ['prev', 'Tháng / năm trước', '←'], ['next', 'Tháng / năm sau', '→'], ['sal', 'Xem / ẩn lương', 'S'], ['find', 'Tìm kiếm', 'F'],
+  ['all', 'Chọn tất cả', 'A'], ['check', 'Check / bỏ check', 'C'], ['dup', 'Nhân đôi', 'D'], ['del', 'Xóa', 'Del']
+];
+const keysOk = () => DEFAULT_KEYS.every(([id]) => KEYS[id]);
+const keyOf = id => (keysOk() && KEYS[id]) || (DEFAULT_KEYS.find(x => x[0] === id) || [])[2] || '';
+const normKey = e => {
+  if (e.key === 'ArrowLeft') return '←';
+  if (e.key === 'ArrowRight') return '→';
+  if (e.key === 'Delete' || e.key === 'Backspace') return 'Del';
+  return e.key.length === 1 ? e.key.toUpperCase() : '';
+};
+
+/* ===== trình thả xuống tùy biến (thay danh sách mặc định của trình duyệt) ===== */
+const Dd = (() => {
+  let menu = null, cur = null;
+  const fine = () => true;
+  const close = () => { if (menu) menu.remove(); menu = null; cur = null; };
+  function place() {
+    if (!menu || !cur) return;
+    const r = cur.getBoundingClientRect();
+    const below = window.innerHeight - r.bottom - 12, above = r.top - 12;
+    const up = below < 200 && above > below;
+    const max = Math.max(140, Math.min(320, up ? above : below));
+    menu.style.maxHeight = max + 'px';
+    menu.style.minWidth = Math.max(r.width, 140) + 'px';
+    menu.style.left = Math.min(r.left, window.innerWidth - menu.offsetWidth - 8) + 'px';
+    menu.style.top = up ? Math.max(8, r.top - 6 - Math.min(menu.scrollHeight + 12, max)) + 'px' : r.bottom + 6 + 'px';
+  }
+  function open(sel) {
+    close();
+    cur = sel;
+    menu = document.createElement('div');
+    menu.className = 'dd';
+    menu.setAttribute('role', 'listbox');
+    [...sel.options].forEach((o, i) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'dd-o' + (o.selected ? ' on' : '');
+      b.dataset.i = i;
+      b.disabled = o.disabled;
+      b.setAttribute('role', 'option');
+      b.textContent = o.textContent;
+      menu.appendChild(b);
+    });
+    (sel.closest('dialog[open]') || document.body).appendChild(menu);
+    place();
+    const on = menu.querySelector('.on') || menu.firstChild;
+    if (on) { on.focus({ preventScroll: true }); on.scrollIntoView({ block: 'nearest' }); }
+  }
+  function pick(i) {
+    const sel = cur;
+    close();
+    if (!sel || sel.selectedIndex === i) { if (sel) sel.blur(); return; }
+    sel.selectedIndex = i;
+    sel.dispatchEvent(new Event('input', { bubbles: true }));
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+    sel.blur();
+  }
+  document.addEventListener('mousedown', e => {
+    const s = e.target.closest && e.target.closest('select');
+    if (s) { if (!s.disabled) e.preventDefault(); }
+    else if (menu && !e.target.closest('.dd')) close();
+  }, true);
+  document.addEventListener('click', e => {
+    const s = e.target.closest && e.target.closest('select');
+    if (!s || s.disabled) return;
+    e.preventDefault();
+    if (menu && cur === s) close(); else { s.focus(); open(s); }
+  }, true);
+  document.addEventListener('keydown', e => {
+    if (menu) {
+      const opts = [...menu.querySelectorAll('.dd-o:not(:disabled)')], i = opts.indexOf(document.activeElement);
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); const s = cur; close(); if (s) s.focus(); }
+      else if (e.key === 'ArrowDown') { e.preventDefault(); (opts[i + 1] || opts[0]).focus(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); (opts[i - 1] || opts[opts.length - 1]).focus(); }
+      else if (e.key === 'Tab') close();
+      return;
+    }
+    const s = e.target;
+    if (s && s.tagName === 'SELECT' && fine() && ['ArrowDown', 'Enter', ' '].includes(e.key)) { e.preventDefault(); open(s); }
+  }, true);
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('.dd-o');
+    if (b && menu) pick(Number(b.dataset.i));
+  });
+  window.addEventListener('resize', close);
+  window.addEventListener('scroll', e => { if (menu && !(e.target.closest && e.target.closest('.dd'))) close(); }, true);
+  return { close };
+})();
+
+/* ===== chọn ngày / giờ tự vẽ (thay date/time gốc của trình duyệt) ===== */
+const Pk = (() => {
+  const desc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+  let pop = null, cur = null;
+  const kind = el => el.dataset.pk;
+  const disp = el => { const v = el._v || ''; desc.set.call(el, v ? (kind(el) === 'date' ? fmtFull(v) : v) : ''); };
+  function init(root = document) {
+    root.querySelectorAll('input[data-pk]').forEach(el => {
+      if (el._pk) return;
+      el._pk = true;
+      let v = el.getAttribute('value') || '';
+      if (kind(el) === 'date') v = /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : '';
+      el._v = v;
+      el.readOnly = true;
+      el.classList.add('pk');
+      el.setAttribute('inputmode', 'none');
+      el.placeholder = kind(el) === 'date' ? 'dd/mm/yyyy' : '--:--';
+      Object.defineProperty(el, 'value', { configurable: true, get() { return this._v; }, set(x) { this._v = String(x == null ? '' : x); disp(this); } });
+      disp(el);
+    });
+  }
+  const close = () => { if (pop) pop.remove(); pop = null; cur = null; };
+  function place() {
+    if (!pop || !cur) return;
+    const r = cur.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
+    const below = window.innerHeight - r.bottom - 8, above = r.top - 8;
+    const top = below >= h || below >= above ? Math.min(r.bottom + 6, window.innerHeight - h - 8) : r.top - 6 - h;
+    pop.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + 'px';
+    pop.style.top = Math.max(8, top) + 'px';
+  }
+  function commit(v) {
+    const el = cur;
+    if (!el) return;
+    close();
+    if (el._v !== v) {
+      el.value = v;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    el.blur();
+  }
+  function drawDate(vm) {
+    const sel = cur._v, t = today();
+    const lead = (new Date(Number(vm.slice(0, 4)), Number(vm.slice(5, 7)) - 1, 1).getDay() + 6) % 7;
+    const start = addDays(vm + '-01', -lead);
+    let g = '';
+    for (let i = 0; i < 42; i++) {
+      const d = addDays(start, i);
+      g += `<button type="button" class="pk-d${d.startsWith(vm) ? '' : ' out'}${d === t ? ' today' : ''}${d === sel ? ' on' : ''}" data-d="${d}">${Number(d.slice(8))}</button>`;
+    }
+    pop.dataset.vm = vm;
+    pop.innerHTML = `<div class="pk-h"><button type="button" class="pk-nav" data-n="-1" aria-label="Tháng trước">${ico('back')}</button><b>${monthLabel(vm)}</b><button type="button" class="pk-nav" data-n="1" aria-label="Tháng sau">${ico('chev')}</button></div>`
+      + `<div class="pk-wd">${['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map(x => `<span>${x}</span>`).join('')}</div><div class="pk-g">${g}</div>`
+      + '<div class="pk-f"><button type="button" data-clear>Xóa</button><button type="button" data-today>Hôm nay</button></div>';
+    place();
+  }
+  function drawTime(h, mi) {
+    pop.dataset.h = h;
+    pop.dataset.mi = mi;
+    const mins = [...new Set([...Array.from({ length: 12 }, (_, i) => i * 5), mi])].sort((a, b) => a - b);
+    const c = (n, on, k) => `<button type="button" class="pk-c${on ? ' on' : ''}" data-${k}="${n}">${pad(n)}</button>`;
+    pop.innerHTML = `<div class="pk-t"><div><h4>Giờ</h4><div class="pk-hs">${Array.from({ length: 24 }, (_, i) => c(i, i === h, 'h')).join('')}</div></div>`
+      + `<div><h4>Phút</h4><div class="pk-ms">${mins.map(i => c(i, i === mi, 'm')).join('')}</div></div></div>`
+      + `<div class="pk-f"><button type="button" data-clear>Xóa</button><button type="button" data-ok>Xong · ${pad(h)}:${pad(mi)}</button></div>`;
+    place();
+  }
+  function open(el) {
+    close();
+    cur = el;
+    pop = document.createElement('div');
+    pop.className = 'pk-pop' + (kind(el) === 'time' ? ' time' : '');
+    (el.closest('dialog[open]') || document.body).appendChild(pop);
+    if (kind(el) === 'date') drawDate((/^\d{4}-\d{2}/.test(el._v) ? el._v : today()).slice(0, 7));
+    else { const m = /^(\d{2}):(\d{2})$/.exec(el._v); drawTime(m ? +m[1] : 8, m ? +m[2] : 0); }
+  }
+  document.addEventListener('mousedown', e => {
+    if (pop && !e.target.closest('.pk-pop') && e.target !== cur) close();
+  }, true);
+  document.addEventListener('click', e => {
+    const i = e.target.closest && e.target.closest('input[data-pk]');
+    if (i) { if (pop && cur === i) close(); else open(i); return; }
+    const b = pop && e.target.closest && e.target.closest('.pk-pop button');
+    if (!b) return;
+    const d = b.dataset;
+    if (d.d) commit(d.d);
+    else if (d.n) drawDate(stepMonth(pop.dataset.vm, Number(d.n)));
+    else if ('today' in d) commit(today());
+    else if ('clear' in d) commit('');
+    else if (d.h !== undefined) drawTime(Number(d.h), Number(pop.dataset.mi));
+    else if (d.m !== undefined) drawTime(Number(pop.dataset.h), Number(d.m));
+    else if ('ok' in d) commit(pad(Number(pop.dataset.h)) + ':' + pad(Number(pop.dataset.mi)));
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && pop) { e.preventDefault(); e.stopPropagation(); const el = cur; close(); if (el) el.focus(); return; }
+    const t = e.target;
+    if (t && t.matches && t.matches('input[data-pk]') && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open(t); }
+  }, true);
+  window.addEventListener('resize', close);
+  window.addEventListener('scroll', e => { if (pop && !(e.target.closest && e.target.closest('.pk-pop'))) close(); }, true);
+  init(document);
+  return { init, close };
+})();
+
+let netBar;
+function netState() {
+  if (!navigator.onLine) {
+    if (!netBar) {
+      netBar = document.createElement('div');
+      netBar.className = 'net-bar';
+      netBar.textContent = 'Đang offline';
+      document.body.appendChild(netBar);
+    }
+  } else if (netBar) {
+    netBar.remove();
+    netBar = null;
+  }
+}
+window.addEventListener('online', netState);
+window.addEventListener('offline', netState);
+netState();
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch(() => {});
+  navigator.serviceWorker.addEventListener('message', e => {
+    if (e.data && e.data.type === 'UPDATED' && !document.querySelector('.upd-bar')) {
+      const d = document.createElement('div');
+      d.className = 'upd-bar';
+      d.innerHTML = '<span>Có bản mới</span><button type="button">Cập nhật</button>';
+      d.querySelector('button').onclick = () => location.reload();
+      document.body.appendChild(d);
+    }
+  });
+}
+
+document.querySelectorAll('[data-ic]').forEach(el => { el.innerHTML = ico(el.dataset.ic); });

@@ -8,26 +8,8 @@
   <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
   <meta name="theme-color" content="#150e11" media="(prefers-color-scheme: dark)" />
   <meta name="color-scheme" content="light dark" />
-  <script>try{var t=localStorage.getItem("gv_theme");if(t==="dark"||t==="light")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
-  <script>window.GVUI=(function(){
-  var SANS=",system-ui,-apple-system,'Segoe UI',Roboto,sans-serif";
-  var A=["red","blue","teal","violet"];
-  var S=[[90,"Nhỏ"],[100,"Vừa"],[115,"Lớn"],[130,"Rất lớn"]];
-  var F=[["default","Mặc định","'Lexend'"+SANS,""],["system","Hệ thống","'Segoe UI'"+SANS,""],["be","Dễ đọc","'Be Vietnam Pro'"+SANS,"Be+Vietnam+Pro:wght@400;500;600;700;800"],["serif","Serif","'Noto Serif',Georgia,serif","Noto+Serif:wght@400;500;600;700;800"]];
-  function get(k){try{return localStorage.getItem(k)}catch(e){return null}}
-  function apply(){
-    var r=document.documentElement,s=parseInt(get("gv_fs"),10),id=get("gv_ff"),f=F.filter(function(x){return x[0]===id})[0]||F[0];
-    if(!S.some(function(x){return x[0]===s}))s=100;
-    if(s===100)r.style.removeProperty("--fs");else r.style.setProperty("--fs",String(s/100));
-    var a=get("gv_ac"),d=get("gv_dens");
-    if(A.indexOf(a)>0)r.setAttribute("data-accent",a);else r.removeAttribute("data-accent");
-    if(d==="compact"||d==="roomy")r.setAttribute("data-dens",d);else r.removeAttribute("data-dens");
-    if(f===F[0])r.style.removeProperty("--ff");else r.style.setProperty("--ff",f[2]);
-    if(f[3]&&!document.getElementById("gvf-"+f[0])){var l=document.createElement("link");l.id="gvf-"+f[0];l.rel="stylesheet";l.href="https://fonts.googleapis.com/css2?family="+f[3]+"&display=swap";document.head.appendChild(l)}
-  }
-  apply();
-  return {S:S,F:F,A:A,get:get,apply:apply};
-})();</script>
+  <script>try{if(!localStorage.getItem("gv_uid"))location.replace("login.html")}catch(e){}</script>
+  <script src="ui.js"></script>
   <meta name="apple-mobile-web-app-title" content="BCC" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
@@ -47,21 +29,9 @@
 <body>
   <div id="boot" class="boot"><div class="boot-mark"><img src="img/logo.svg" alt="" /></div></div>
 
-  <main id="login" class="login" hidden>
-    <form class="login-card" id="loginForm" novalidate>
-      <img src="img/logo.svg" alt="" class="login-logo" />
-      <h1>Bảng Công Giáo Viên</h1>
-      <label class="f"><span>Mã GV hoặc mã LMS</span><input type="text" id="codeInput" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="40" /></label>
-      <label class="f"><span>Mật khẩu</span><div class="pw"><input type="password" id="pinInput" autocomplete="current-password" /><button type="button" class="pw-eye" id="pwEye" aria-label="Hiện mật khẩu"></button></div></label>
-      <p id="loginError" class="login-error" hidden></p>
-      <button type="submit" class="btn primary block" id="btnLogin">Đăng nhập</button>
-      <p class="by">Design by <b>Tuấn Kiệt</b></p>
-    </form>
-  </main>
-
   <div id="app" hidden>
     <header class="appbar">
-      <button type="button" class="icon-btn" id="back" aria-label="Quay lại" hidden></button>
+      <button type="button" class="icon-btn" id="back" data-ic="back" aria-label="Quay lại" hidden></button>
       <h1 id="abTitle">Tổng quan</h1>
       <span class="grow"></span>
       <button type="button" class="sync" id="sync" data-s="ok"><i></i><span id="syncTxt"></span></button>
@@ -91,7 +61,7 @@
 
   <dialog id="dlg" class="sheet" aria-labelledby="dTitle">
     <form id="f" novalidate>
-      <div class="sh-head"><h2 id="dTitle">Thêm ca</h2><button type="button" class="icon-btn" id="fClose" aria-label="Đóng"></button></div>
+      <div class="sh-head"><h2 id="dTitle">Thêm ca</h2><button type="button" class="icon-btn" id="fClose" data-ic="close" aria-label="Đóng"></button></div>
       <div class="sh-body">
         <div class="sal-strip"><span>Lương dự kiến</span><strong id="fSal"></strong></div>
         <div class="f" id="mailBox"><span>Dán mail Office Hour</span><textarea id="fMail" rows="3"></textarea><em class="mail-msg" id="mailMsg"></em></div>
@@ -143,13 +113,13 @@
   </dialog>
 
   <dialog id="monthDlg" class="sheet small" aria-label="Chọn tháng">
-    <div class="sh-head"><button type="button" class="icon-btn" id="mdPrev" aria-label="Năm trước"></button><h2 id="mdYear"></h2><button type="button" class="icon-btn" id="mdNext" aria-label="Năm sau"></button></div>
+    <div class="sh-head"><button type="button" class="icon-btn" id="mdPrev" data-ic="back" aria-label="Năm trước"></button><h2 id="mdYear"></h2><button type="button" class="icon-btn" id="mdNext" data-ic="chev" aria-label="Năm sau"></button></div>
     <div class="sh-body"><div class="months" id="mdGrid"></div></div>
   </dialog>
 
   <dialog id="dupDlg" class="sheet small" aria-labelledby="dupTitle">
     <form id="dupForm" novalidate>
-      <div class="sh-head"><h2 id="dupTitle">Nhân đôi ca</h2><button type="button" class="icon-btn" id="dupClose" aria-label="Đóng"></button></div>
+      <div class="sh-head"><h2 id="dupTitle">Nhân đôi ca</h2><button type="button" class="icon-btn" id="dupClose" data-ic="close" aria-label="Đóng"></button></div>
       <div class="sh-body"><label class="f"><span>Ngày bắt đầu</span><input type="text" data-pk="date" id="dupFrom" /></label></div>
       <div class="sh-foot end"><button type="submit" class="btn primary">Nhân đôi</button></div>
     </form>
@@ -162,12 +132,13 @@
   </dialog>
 
   <dialog id="fltDlg" class="sheet" aria-labelledby="fltTitle">
-    <div class="sh-head"><h2 id="fltTitle">Bộ lọc</h2><button type="button" class="icon-btn" id="fltClose" aria-label="Đóng"></button></div>
+    <div class="sh-head"><h2 id="fltTitle">Bộ lọc</h2><button type="button" class="icon-btn" id="fltClose" data-ic="close" aria-label="Đóng"></button></div>
     <div class="sh-body" id="fltBody"></div>
     <div class="sh-foot"><button type="button" class="btn" id="fltReset">Xóa lọc</button><button type="button" class="btn primary" id="fltOk">Xong</button></div>
   </dialog>
 
   <div id="toast" role="status" aria-live="polite"></div>
+  <script src="core.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

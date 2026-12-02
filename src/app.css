@@ -1013,3 +1013,8 @@ input.pk[readonly]{background:var(--card);color:var(--ink);cursor:pointer}
 .sync-ok{color:var(--ok-ink,var(--ok))}
 .sync-list{margin:8px 0 0 18px;font-size:calc(13.5px*var(--fs,1));line-height:1.6}
 .sync-btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+
+/* tách trang: login (đăng nhập / đăng ký) */
+.login-card .hint{text-align:left}
+.login-card .seg.wide{margin:2px 0 0}
+.login-card .f[hidden]{display:none}

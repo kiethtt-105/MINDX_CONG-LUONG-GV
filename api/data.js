@@ -23,7 +23,7 @@ const ACTIONS = {
       gas('bootstrap', { noRows: true }, uid)
     ]);
     catBox = { at: Date.now(), v: { ranks: meta.ranks, bus: meta.bus, shifts: meta.shifts } };
-    return { ...meta, rows };
+    return { ...meta, rows, uid };
   },
   catalog: () => catalog(true),
   list: (b, uid) => sb.sbList(uid, parseYear(b.year)),

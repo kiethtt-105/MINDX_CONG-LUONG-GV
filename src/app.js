@@ -1,131 +1,5 @@
-const Api = (() => {
-  class ApiError extends Error {
-    constructor(message, code, status) {
-      super(message);
-      this.code = code;
-      this.status = status;
-    }
-  }
+/* app.js · trang chính (Tổng quan, Lịch, Sắp tới, Hồ sơ, Đối soát). Cần core.js. */
 
-  let expiredHandler = () => {};
-
-  async function request(method, url, body, { silent = false } = {}) {
-    let res;
-    try {
-      res = await fetch(url, {
-        method,
-        credentials: 'same-origin',
-        headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
-        body: body === undefined ? undefined : JSON.stringify(body)
-      });
-    } catch {
-      throw new ApiError('Không kết nối được máy chủ', 'NETWORK', 0);
-    }
-
-    let json = null;
-    try {
-      json = await res.json();
-    } catch {}
-
-    if (!json) throw new ApiError('Phản hồi không hợp lệ từ máy chủ', 'BAD_RESPONSE', res.status);
-
-    if (!json.ok) {
-      const err = new ApiError(json.error || 'Lỗi không xác định', json.code || 'ERROR', res.status);
-      if (err.code === 'SESSION_EXPIRED' && !silent) expiredHandler(err.message);
-      throw err;
-    }
-    return json.data;
-  }
-
-  const call = (action, body = {}) => request('POST', '/api/data', { action, ...body });
-
-  return {
-    ApiError,
-    onExpired: fn => { expiredHandler = fn; },
-    login: (code, pin) => request('POST', '/api/auth?action=login', { code, pin }),
-    logout: () => request('POST', '/api/auth?action=logout', {}, { silent: true }),
-    session: (silent = false) => request('GET', '/api/auth?action=session', undefined, { silent }),
-    bootstrap: year => call('bootstrap', { year }),
-    saveShifts: rows => call('save', { rows }),
-    deleteShifts: ids => call('remove', { ids }),
-    trash: () => call('trash'),
-    restoreShifts: ids => call('restore', { ids }),
-    catalog: () => call('catalog'),
-    getProfile: () => call('getProfile'),
-    saveProfile: config => call('saveProfile', { config }),
-    saveKeys: keys => call('saveKeys', { keys })
-  };
-})();
-
-const IC = {
-  home: '<path d="M3 11l9-8 9 8v9a2 2 0 0 1-2 2h-4v-6H9v6H5a2 2 0 0 1-2-2z"/>',
-  cal: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>',
-  plus: '<path d="M12 5v14M5 12h14"/>',
-  up: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
-  me: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>',
-  eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
-  eyeOff: '<path d="M3 3l18 18M10.6 6.1A9.8 9.8 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.2M6.6 6.7C3.9 8.4 2 12 2 12s3.5 7 10 7c1.6 0 3-.4 4.3-1M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
-  back: '<path d="M15 5l-7 7 7 7"/>',
-  chev: '<path d="M9 5l7 7-7 7"/>',
-  close: '<path d="M6 6l12 12M18 6L6 18"/>',
-  check: '<path d="M5 12l4 4 10-10"/>',
-  search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
-  caret: '<path d="M6 9l6 6 6-6"/>',
-  recon: '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 12l3 3 5-6"/>',
-  out: '<path d="M9 4H5v16h4M16 8l4 4-4 4M20 12H9"/>',
-  list: '<path d="M5 6h14M5 12h14M5 18h9"/>',
-  key: '<rect x="3" y="6" width="18" height="12" rx="3"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/>',
-  filter: '<path d="M3 5h18l-7 8v6l-4-2v-4z"/>',
-  trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
-  sound: '<path d="M4 9v6h4l5 4V5L8 9zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>',
-  alert: '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.6v.01"/>',
-  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6v.01"/>',
-  set: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
-  moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/>'
-};
-const ico = n => '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + IC[n] + '</svg>';
-
-const $ = id => document.getElementById(id);
-const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const pad = n => String(n).padStart(2, '0');
-const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
-const DAYS = ['CN', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
-const parseYmd = iso => {
-  const [y, m, d] = String(iso).split('-').map(Number);
-  return new Date(y, m - 1, d);
-};
-const fmtDate = iso => {
-  const d = parseYmd(iso);
-  return DAYS[d.getDay()] + ', ' + pad(d.getDate()) + '/' + pad(d.getMonth() + 1);
-};
-const fmtFull = iso => (iso ? iso.split('-').reverse().join('/') : '');
-const addDays = (iso, n) => {
-  const d = parseYmd(iso);
-  d.setDate(d.getDate() + n);
-  return ymd(d);
-};
-const daysBetween = (a, b) => Math.round((parseYmd(b) - parseYmd(a)) / 864e5);
-const monthLabel = ym => 'Tháng ' + Number(ym.slice(5, 7)) + '/' + ym.slice(0, 4);
-const today = () => ymd(new Date());
-const ymOf = d => d.getFullYear() + '-' + pad(d.getMonth() + 1);
-const stepMonth = (ym, n) => {
-  const [y, m] = ym.split('-').map(Number);
-  return ymOf(new Date(y, m - 1 + n, 1));
-};
-const newId = () => 'c' + [...crypto.getRandomValues(new Uint8Array(4))].map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 7);
-const chunk = (a, n) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n));
-const byDateAsc = (a, b) => a.date.localeCompare(b.date) || (a.start || '').localeCompare(b.start || '');
-const byDateDesc = (a, b) => b.date.localeCompare(a.date) || (a.start || '').localeCompare(b.start || '');
-const safeUrl = u => (/^https?:\/\//i.test(u || '') ? u : '');
-const stOf = (s, e) => {
-  if (!s || !e) return 0;
-  const [a, b] = s.split(':').map(Number);
-  const [c, d] = e.split(':').map(Number);
-  return Math.max(0, ((c * 60 + d) - (a * 60 + b)) / 60);
-};
-const fmtSt = n => n.toFixed(2).replace('.', ',');
-const money = n => (n || 0).toLocaleString('vi-VN') + ' đ';
-const initials = n => String(n || '').trim().split(/\s+/).filter(Boolean).slice(-2).map(w => w[0]).join('').toUpperCase() || 'GV';
 
 const CONFIG = {
   TYPE_HUES: { FIXED: 215, MAKEUP: 28 },
@@ -152,10 +26,6 @@ const CONFIG = {
 const PAY = CONFIG.PAY;
 const hue = t => CONFIG.TYPE_HUES[t] ?? CONFIG.HUE_POOL[[...String(t || '')].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 997, 7) % CONFIG.HUE_POOL.length];
 
-const CACHE_KEY = 'gv_cache_v4';
-const QUEUE_KEY = 'gv_queue_v1';
-const TAB_KEY = 'gv_tab';
-const SAL_KEY = 'gv_sal';
 const SEED_FROM = '2000-01-01';
 const MAX_REPEAT = 120;
 const MAX_STUDENTS = 30;
@@ -176,164 +46,28 @@ const FIELDS = [
 const LOCK_KEYS = ['maLms', 'username', 'emailMindx', 'maHr'];
 const needClass = t => CLASS_TYPES.includes(String(t || '').trim().toUpperCase());
 
-let rows = [], ranks = [], cfg = {}, BUS = [], shifts = [], TYPES = [], KEYS = {};
+let rows = [], ranks = [], BUS = [], shifts = [], TYPES = [];
 let queue = [], flushing = false, lastSig = '';
 let lastSyncAt = 0, lastPullAt = 0, syncTotal = 0, flushFails = 0, flushTimer = 0, lastPing = 0;
-let tPend = null;
 let showSal = false;
 try { showSal = sessionStorage.getItem(SAL_KEY) === '1'; } catch {}
 const saveSal = () => { try { sessionStorage.setItem(SAL_KEY, showSal ? '1' : '0'); } catch {} };
-const weekStart = () => (GVUI.get('gv_ws') === 'sun' ? 0 : 1);
-const homeTab = () => { const t = GVUI.get('gv_home'); return t === 'cal' || t === 'up' ? t : 'home'; };
-const SEEN_KEY = 'gv_seen';
-const LOCK_MSG = 'Đã khóa. Nhập mật khẩu để tiếp tục';
-const lockMin = () => { const n = parseInt(GVUI.get('gv_lock'), 10); return [1, 5, 15].includes(n) ? n : 0; };
-const markSeen = () => { try { localStorage.setItem(SEEN_KEY, String(Date.now())); } catch {} };
-const lockDue = () => {
-  const m = lockMin(), t = parseInt(GVUI.get(SEEN_KEY), 10);
-  return m > 0 && t > 0 && Date.now() - t > m * 60000;
-};
 const hiding = new Set();
 const findRow = id => rows.find(r => r.id === id);
 const hhmm = t => new Date(t).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
 const MASK = '••••••';
 const mny = n => (showSal ? money(n) : MASK);
 
-const FX_KEY = 'gv_fx';
-const FX_EVENTS = [['tap', 'Chạm nút', 'tick'], ['save', 'Lưu ca', 'chime'], ['check', 'Check ca', 'pop'], ['del', 'Xóa ca', 'thud'], ['err', 'Lỗi / cảnh báo', 'buzz']];
-const FX_STYLES = [['off', 'Tắt'], ['tick', 'Tích'], ['pop', 'Pop'], ['click', 'Click'], ['chime', 'Chuông ngân'], ['bell', 'Chuông'], ['thud', 'Trầm'], ['buzz', 'Cảnh báo']];
-const Sfx = (() => {
-  const def = () => ({ on: true, haptic: true, vol: 0.5, ev: Object.fromEntries(FX_EVENTS.map(([k, , s]) => [k, s])) });
-  let st = def();
-  try {
-    const d = JSON.parse(localStorage.getItem(FX_KEY) || 'null');
-    if (d && typeof d === 'object') st = { ...st, ...d, ev: { ...st.ev, ...(d.ev || {}) } };
-  } catch {}
-  let ac = null;
-  const ctx = () => {
-    const A = window.AudioContext || window.webkitAudioContext;
-    if (!A) return null;
-    if (!ac) ac = new A();
-    if (ac.state === 'suspended') ac.resume().catch(() => {});
-    return ac;
-  };
-  const note = (c, t0, f, d, type = 'sine', g = 1, f2 = 0) => {
-    const o = c.createOscillator(), a = c.createGain();
-    o.type = type;
-    o.frequency.setValueAtTime(f, t0);
-    if (f2) o.frequency.exponentialRampToValueAtTime(f2, t0 + d);
-    const v = Math.max(0.0001, g * st.vol * 0.35);
-    a.gain.setValueAtTime(0.0001, t0);
-    a.gain.exponentialRampToValueAtTime(v, t0 + 0.005);
-    a.gain.exponentialRampToValueAtTime(0.0001, t0 + d);
-    o.connect(a);
-    a.connect(c.destination);
-    o.start(t0);
-    o.stop(t0 + d + 0.02);
-  };
-  const SHAPES = {
-    tick: c => note(c, c.currentTime, 1900, 0.035, 'sine', 0.6),
-    click: c => note(c, c.currentTime, 700, 0.03, 'square', 0.35),
-    pop: c => note(c, c.currentTime, 420, 0.09, 'sine', 0.9, 760),
-    chime: c => { const t = c.currentTime; note(c, t, 784, 0.18, 'sine', 0.8); note(c, t + 0.09, 1175, 0.26, 'sine', 0.8); },
-    bell: c => { const t = c.currentTime; note(c, t, 1318, 0.5, 'sine', 0.7); note(c, t, 1976, 0.35, 'sine', 0.3); },
-    thud: c => note(c, c.currentTime, 220, 0.14, 'sine', 1, 110),
-    buzz: c => { const t = c.currentTime; note(c, t, 220, 0.09, 'sawtooth', 0.5); note(c, t + 0.11, 180, 0.12, 'sawtooth', 0.5); }
-  };
-  const HAP = { save: 14, check: 10, del: [14, 40, 14], err: [30, 50, 30] };
-  return {
-    get: () => st,
-    save() { try { localStorage.setItem(FX_KEY, JSON.stringify(st)); } catch {} },
-    unlock() { if (st.on) ctx(); },
-    play(ev) {
-      const style = st.ev[ev];
-      if (st.on && style && style !== 'off' && SHAPES[style]) {
-        const c = ctx();
-        if (c) { try { SHAPES[style](c); } catch {} }
-      }
-      if (st.haptic && HAP[ev] && navigator.vibrate) navigator.vibrate(HAP[ev]);
-    },
-    preview(style) {
-      const c = ctx();
-      if (c && SHAPES[style]) { try { SHAPES[style](c); } catch {} }
-    },
-    reset() { st = def(); this.save(); }
-  };
-})();
 
-function toast(m, o = {}) {
-  const t = $('toast');
-  if (/^(Lỗi|Còn thiếu|Giờ kết thúc|Link LMS không|Chọn |Tối đa|Đang offline|Các ca)/.test(String(m))) Sfx.play('err');
-  clearTimeout(toast.h);
-  if (tPend) {
-    const p = tPend;
-    tPend = null;
-    p();
-  }
-  const ms = String(m);
-  const kind = o.kind || (/^(Lỗi|Còn thiếu|Giờ kết thúc|Link LMS không|Chọn |Tối đa|Đang offline|Các ca|Máy chủ|Chưa|Nhập|Sai|Không|Mỗi hành|Phím .* trùng|TPS)/.test(ms) ? 'err' : /^Đã |^Rank /.test(ms) ? 'ok' : 'info');
-  t.dataset.k = kind;
-  t.innerHTML = '<i class="t-ic">' + ico(kind === 'ok' ? 'check' : kind === 'err' ? 'alert' : 'info') + '</i>';
-  const sp = document.createElement('span');
-  sp.className = 't-tx';
-  sp.textContent = ms;
-  t.appendChild(sp);
-  t.style.setProperty('--dur', (o.ms || 2600) + 'ms');
-  t.classList.remove('on');
-  void t.offsetWidth;
-  if (o.label) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'toast-act';
-    b.textContent = o.label;
-    b.onclick = () => {
-      if (!tPend) return;
-      tPend = null;
-      clearTimeout(toast.h);
-      t.classList.remove('on');
-      if (o.onAction) o.onAction();
-    };
-    t.appendChild(b);
-  }
-  t.classList.add('on');
-  tPend = o.onEnd || (o.label ? () => {} : null);
-  toast.h = setTimeout(() => {
-    t.classList.remove('on');
-    if (tPend) {
-      const p = tPend;
-      tPend = null;
-      p();
-    }
-  }, o.ms || 2600);
-}
-
-function showConfirm(msg, title = 'Xác nhận') {
-  return new Promise(resolve => {
-    $('confirmTitle').textContent = title;
-    $('confirmMsg').textContent = msg;
-    $('confirmDlg').showModal();
-    $('confirmOk').focus();
-    const done = v => {
-      $('confirmDlg').close();
-      $('confirmOk').onclick = null;
-      $('confirmCancel').onclick = null;
-      resolve(v);
-    };
-    $('confirmOk').onclick = () => done(true);
-    $('confirmCancel').onclick = () => done(false);
-  });
-}
 
 function saveCache() {
-  try {
-    localStorage.setItem(CACHE_KEY, JSON.stringify({ rows, ranks, cfg, BUS, shifts, sig: lastSig, keys: KEYS, savedAt: Date.now() }));
-  } catch {}
+  writeCache({ uid: UID, rows, ranks, cfg, BUS, shifts, sig: lastSig, keys: KEYS, savedAt: Date.now() });
 }
 
 function loadCache() {
   try {
-    const d = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
-    if (!d) return false;
+    const d = readCache();
+    if (!d || (d.uid && d.uid !== UID)) return false;
     rows = d.rows || [];
     ranks = d.ranks || [];
     cfg = d.cfg || {};
@@ -351,11 +85,7 @@ function loadCache() {
 const clearCache = () => localStorage.removeItem(CACHE_KEY);
 
 function loadQueue() {
-  try {
-    queue = JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]') || [];
-  } catch {
-    queue = [];
-  }
+  queue = readQueue();
 }
 const saveQueue = () => {
   try {
@@ -378,16 +108,9 @@ function setSync(st) {
   if (st === 'busy') txt = n ? 'Đang gửi ' + Math.min(total, total - n + 1) + '/' + total : 'Đang cập nhật';
   else if (st === 'ok') txt = 'Đã đồng bộ' + (lastSyncAt ? ' · ' + hhmm(lastSyncAt) : '');
   else if (st === 'off') txt = 'Offline' + (n ? ' · ' + n + ' chờ gửi' : '');
-  else txt = n ? 'Lỗi · ' + n + ' chưa gửi' : 'Lỗi · thử lại';
+  else txt = 'Lỗi · thử lại';
   $('syncTxt').textContent = txt;
   e.title = txt;
-}
-
-function dropDup(ids) {
-  dropLocal(ids);
-  saveCache();
-  renderAll();
-  toast('Bỏ qua ' + ids.length + ' ca trùng với ca đã có trên Sheet', { ms: 5000 });
 }
 
 async function flush() {
@@ -399,10 +122,8 @@ async function flush() {
   try {
     while (queue.length) {
       const op = queue[0];
-      if (op.k === 'save') {
-        const res = await Api.saveShifts(op.rows);
-        if (res && Array.isArray(res.skipped) && res.skipped.length) dropDup(res.skipped);
-      } else await Api.deleteShifts(op.ids);
+      if (op.k === 'save') await Api.saveShifts(op.rows);
+      else await Api.deleteShifts(op.ids);
       queue.shift();
       saveQueue();
       sent = true;
@@ -441,27 +162,6 @@ function ping() {
   Api.session().catch(() => {});
 }
 
-function parseHist() {
-  try {
-    const a = JSON.parse(cfg.rankHistory || '[]');
-    return Array.isArray(a) ? a.filter(x => x && x.from && x.rank).sort((p, q) => p.from.localeCompare(q.from)) : [];
-  } catch {
-    return [];
-  }
-}
-function rankIn(h, date) {
-  if (!h.length) return '';
-  let r = h[0].rank;
-  for (const x of h) {
-    if (x.from <= date) r = x.rank;
-    else break;
-  }
-  return r;
-}
-function rankAt(date) {
-  const h = parseHist();
-  return h.length ? rankIn(h, date) : (cfg.rank || '');
-}
 
 const isMakeupFull = r => (Number(r.students) || 0) > PAY.MAKEUP.moreThan;
 const pctOf = r => (r.type === 'MAKEUP' ? (isMakeupFull(r) ? PAY.MAKEUP.fullPct : PAY.MAKEUP.partialPct) : (r.pct === '' || r.pct == null ? '' : r.pct));
@@ -493,6 +193,10 @@ async function pull() {
   setSync('busy');
   try {
     const d = await Api.bootstrap('');
+    if (d.uid && d.uid !== UID) {
+      gotoLogin('expired');
+      throw new Api.ApiError('Phiên thuộc tài khoản khác', 'SESSION_EXPIRED', 401);
+    }
     const sig = JSON.stringify([d.rows, d.ranks, d.cfg, d.bus, d.shifts, d.keys]);
     lastPullAt = lastSyncAt = Date.now();
     if (sig === lastSig && !queue.length) { setSync('ok'); return true; }
@@ -640,7 +344,6 @@ let cur = 'home', month = ymOf(new Date()), calSel = today(), rcYm = month;
 let selMode = false;
 const sel = new Set();
 const flt = { q: '', type: '', st: '', bu: '', nolink: false, diff: false, all: false };
-const NAV_KEY = 'gv_nav';
 const fltCount = () => (flt.all ? 1 : 0) + (flt.bu ? 1 : 0) + (flt.nolink ? 1 : 0) + (flt.diff ? 1 : 0);
 const resetFlt = () => Object.assign(flt, { q: '', type: '', st: '', bu: '', nolink: false, diff: false, all: false });
 const saveNav = () => { try { sessionStorage.setItem(NAV_KEY, JSON.stringify({ cur, month, calSel, rcYm, flt })); } catch {} };
@@ -648,10 +351,9 @@ let editId = null, formType = '', repeatDows = new Set();
 let hrText = '', rcTps = [], rcFilter = '', rcResult = [], lastViewKey = '', lpT = 0, lpFired = false, booting = false;
 const skBlock = (h, w = '100%') => `<div class="sk" style="height:${h}px;width:${w}"></div>`;
 const skeleton = () => '<div class="col-a">' + skBlock(40) + skBlock(138) + skBlock(76) + '</div><div class="col-b">' + skBlock(38) + '<div class="sk-list">' + Array.from({ length: 6 }, () => skBlock(56)).join('') + '</div></div>';
-const TITLES = { home: 'Tổng quan', cal: 'Lịch', up: 'Sắp tới', set: 'Cài đặt', recon: 'Đối soát', profile: 'Hồ sơ & Rank', keys: 'Phím tắt', sound: 'Âm thanh & rung', trash: 'Thùng rác' };
-const SUB = { keys: 'set', sound: 'set', trash: 'set' };
+const TITLES = { home: 'Tổng quan', cal: 'Lịch', up: 'Sắp tới', recon: 'Đối soát', profile: 'Hồ sơ & Rank' };
+const SUB = {};
 (function restoreNav() {
-  cur = homeTab();
   try {
     const n = JSON.parse(sessionStorage.getItem(NAV_KEY) || 'null');
     if (!n || typeof n !== 'object') return;
@@ -665,6 +367,13 @@ const SUB = { keys: 'set', sound: 'set', trash: 'set' };
       if (!['', 'da', 'chua'].includes(flt.st)) flt.st = '';
     }
   } catch {}
+})();
+(function hashNav() {
+  const h = location.hash.slice(1);
+  if (Object.hasOwn(TITLES, h)) {
+    cur = h;
+    history.replaceState(null, '', location.pathname + location.search);
+  }
 })();
 const stKey = r => (r.check ? 'da' : 'chua');
 const monthRows = () => rows.filter(r => r.date.startsWith(month));
@@ -826,14 +535,7 @@ function typeCard(list) {
   list.filter(r => !r.cancel).forEach(r => { (by[r.type] = by[r.type] || []).push(r); });
   const ks = Object.keys(by).sort((p, q) => sumSal(by[q]) - sumSal(by[p]));
   if (!ks.length) return '';
-  const total = ks.reduce((s, k) => s + sumSal(by[k]), 0);
-  return `<section class="card"><div class="head"><h3>Theo loại trực</h3></div>${ks.map(k => {
-    const sal = sumSal(by[k]), hv = by[k].reduce((s, r) => s + (r.students || 0), 0);
-    const share = total > 0 ? Math.round(sal / total * 100) : 0;
-    const meta = [by[k].length + ' ca', fmtSt(sumSt(by[k])) + ' giờ', hv ? hv + ' HV' : '', showSal && total > 0 ? share + '%' : ''].filter(Boolean).join(' · ');
-    return `<div class="brk-row" style="--th:${hue(k)}"><span class="tag">${esc(k)}</span><span class="muted">${meta}</span><b>${mny(sal)}</b></div>`
-      + (showSal && total > 0 ? `<div class="brk-bar" style="--th:${hue(k)}"><i style="width:${Math.max(share, 2)}%"></i></div>` : '');
-  }).join('')}</section>`;
+  return `<section class="card"><div class="head"><h3>Theo loại trực</h3></div>${ks.map(k => `<div class="brk-row" style="--th:${hue(k)}"><span class="tag">${esc(k)}</span><span class="muted">${by[k].length} ca · ${fmtSt(sumSt(by[k]))} giờ</span><b>${mny(sumSal(by[k]))}</b></div>`).join('')}</section>`;
 }
 
 function fltHtml() {
@@ -852,16 +554,8 @@ function refreshFlt() {
   renderAll();
 }
 
-function vSound() {
-  const s = Sfx.get();
-  const sw = (k, label, on) => `<label class="switch"><input type="checkbox" data-fx="${k}"${on ? ' checked' : ''} /><i></i><span>${label}</span></label>`;
-  const opts = c => FX_STYLES.map(([v, l]) => `<option value="${v}"${c === v ? ' selected' : ''}>${l}</option>`).join('');
-  const list = FX_EVENTS.map(([k, label]) => `<div class="fx-row"><span>${label}</span><select data-fxev="${k}" aria-label="${label}">${opts(s.ev[k])}</select><button type="button" class="btn sm" data-act="fxTest" data-v="${k}">Nghe thử</button></div>`).join('');
-  return `<div class="card"><div class="head"><h3>Âm thanh &amp; rung</h3><button type="button" class="btn sm" data-act="fxReset">Mặc định</button></div>`
-    + sw('on', 'Bật âm thanh', s.on) + sw('haptic', 'Rung khi thao tác (Android)', s.haptic)
-    + `<label class="f"><span>Âm lượng · <b id="fxVolN">${Math.round(s.vol * 100)}%</b></span><input type="range" data-fx="vol" min="0" max="100" step="5" value="${Math.round(s.vol * 100)}" /></label></div>`
-    + `<div class="card"><div class="head"><h3>Kiểu âm theo sự kiện</h3></div>${list}</div>`;
-}
+
+const noRankHtml = () => (booting || !ranks.length || rankAt(today()) ? '' : '<section class="card"><div class="head"><h3>Chưa chọn rank</h3></div><p class="hint">Tài khoản này chưa có rank nên lương các ca TA / LEC / MAKEUP đang tính = 0 đ. Vào Hồ sơ để chọn rank và ngày hiệu lực.</p><button type="button" class="btn primary block" data-act="goProfile">Mở Hồ sơ</button></section>');
 
 function vHome() {
   const nm = cfg.hoTen || 'Giáo viên';
@@ -870,10 +564,11 @@ function vHome() {
   const typeOpts = '<option value="">Tất cả dữ liệu</option>' + TYPES.map(t => `<option value="${esc(t)}"${flt.type === t ? ' selected' : ''}>${esc(t)}</option>`).join('');
   const tab = (act, v, ic, label, on) => `<button type="button" class="ptab${on ? ' on' : ''}" data-act="${act}"${v ? ` data-v="${v}"` : ''}>${ico(ic)}${label}</button>`;
   return '<div class="tps">'
-    + `<section class="pf-card"><div class="pf-ban"><span class="pf-av">${esc(String(nm).trim().charAt(0).toUpperCase() || 'G')}</span><div class="pf-nm"><b>${esc(nm.toUpperCase())}</b><span>${esc(cfg.username || cfg.maLms || '')}</span></div><button type="button" class="btn sm pf-up" data-act="rkReload">Cập nhật</button></div>`
+    + `<section class="pf-card"><div class="pf-ban"><span class="pf-av">${esc(String(nm).trim().charAt(0).toUpperCase() || 'G')}</span><div class="pf-nm"><b>${esc(nm.toUpperCase())}</b><span>${esc(cfg.username || cfg.maLms || UID)}</span></div><button type="button" class="btn sm pf-up" data-act="rkReload">Cập nhật</button></div>`
     + `<div class="pf-bar"><div class="pf-tabs">${tab('', '', 'recon', 'Kiểm tra công &amp; lương', true)}</div>`
     + periodBar(monthLabel(month), { today: 'Tháng này' }).replace('class="period"', 'class="period pf-period"') + '</div></section>'
     + '<section class="next" id="nx" hidden></section>'
+    + noRankHtml()
     + `<section class="tps-card"><div class="tps-head"><div><h2>Công đã check của bạn</h2><p>${flt.all ? 'Tất cả các tháng' : esc(monthLabel(month))}</p></div>`
     + `<div class="tps-ctl"><div class="seg">${seg}</div><select id="typeSel" aria-label="Loại dữ liệu">${typeOpts}</select></div></div>`
     + '<div id="hStats"></div>'
@@ -884,8 +579,7 @@ function vHome() {
 
 function vCal() {
   const [y, m] = month.split('-').map(Number);
-  const ws = weekStart();
-  const lead = (new Date(y, m - 1, 1).getDay() - ws + 7) % 7;
+  const lead = (new Date(y, m - 1, 1).getDay() + 6) % 7;
   const days = new Date(y, m, 0).getDate();
   const total = Math.ceil((lead + days) / 7) * 7;
   const by = {};
@@ -908,7 +602,7 @@ function vCal() {
   return '<div class="col-a">' + periodBar(monthLabel(month)) + heroH
     + `<div class="cal-day"><div class="day-h"><b>${fmtDate(calSel)}</b>${calSel === t ? '<span class="today-tag">Hôm nay</span>' : ''}<span class="sum">${day.length ? day.length + ' ca · ' + mny(sumSal(day)) : ''}</span></div>`
     + `<div class="day-items">${day.map(item).join('')}</div><button type="button" class="btn primary block" style="margin-top:12px" data-act="addDate">Thêm ca</button></div></div>`
-    + `<div class="col-b"><div class="cal"><div class="cal-wd">${(ws ? ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'] : ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7']).map(x => `<span>${x}</span>`).join('')}</div><div class="cal-grid">${cells}</div></div></div>`;
+    + `<div class="col-b"><div class="cal"><div class="cal-wd">${['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map(x => `<span>${x}</span>`).join('')}</div><div class="cal-grid">${cells}</div></div></div>`;
 }
 
 function vUp() {
@@ -922,41 +616,6 @@ function vUp() {
   return '<div class="col-a">' + sum + brk + '</div><div class="col-b">' + keys.map(k => `<div class="up-m">${monthLabel(k)}<em>${groups[k].length} ca</em></div>${dayGroups(groups[k])}`).join('') + '</div>';
 }
 
-function vSet() {
-  const now = rankAt(today());
-  const row = (act, v, ic, label, cls = '') => `<button type="button" class="${cls}" data-act="${act}"${v ? ` data-v="${v}"` : ''}><span class="mi">${ico(ic)}</span>${label}<span class="chev">${ico('chev')}</span></button>`;
-  const th = document.documentElement.getAttribute('data-theme') || 'auto';
-  const seg = [['auto', 'Tự động'], ['light', 'Sáng'], ['dark', 'Tối']].map(([v, l]) => `<button type="button" class="${th === v ? 'on' : ''}" data-act="theme" data-v="${v}">${l}</button>`).join('');
-  const acCur = GVUI.A.includes(GVUI.get('gv_ac')) ? GVUI.get('gv_ac') : 'red', densCur = ['compact', 'roomy'].includes(GVUI.get('gv_dens')) ? GVUI.get('gv_dens') : 'normal';
-  const AC_HEX = { red: '#c4161c', blue: '#2a58c2', teal: '#1f9aab', violet: '#7b3fc4' }, AC_LB = { red: 'Đỏ', blue: 'Xanh dương', teal: 'Xanh ngọc', violet: 'Tím' };
-  const swAc = GVUI.A.map(v => `<button type="button" class="${acCur === v ? 'on' : ''}" data-act="uiAc" data-v="${v}" style="background:${AC_HEX[v]}" aria-label="${AC_LB[v]}" title="${AC_LB[v]}"></button>`).join('');
-  const seg2 = (act, cur2, list) => list.map(([v, l]) => `<button type="button" class="${cur2 === v ? 'on' : ''}" data-act="${act}" data-v="${v}">${l}</button>`).join('');
-  const segDens = seg2('uiDens', densCur, [['compact', 'Gọn'], ['normal', 'Vừa'], ['roomy', 'Thoải mái']]);
-  const segHome = seg2('uiHome', homeTab(), [['home', 'Tổng quan'], ['cal', 'Lịch'], ['up', 'Sắp tới']]);
-  const segWs = seg2('uiWs', weekStart() ? 'mon' : 'sun', [['mon', 'Thứ 2'], ['sun', 'Chủ nhật']]);
-  const hideOn = GVUI.get('gv_hide') !== '0', lockCur = lockMin();
-  const segHide = [['1', 'Bật', hideOn], ['0', 'Tắt', !hideOn]].map(([v, l, on]) => `<button type="button" class="${on ? 'on' : ''}" data-act="secHide" data-v="${v}">${l}</button>`).join('');
-  const segLock = [[0, 'Tắt'], [1, '1 phút'], [5, '5 phút'], [15, '15 phút']].map(([v, l]) => `<button type="button" class="${lockCur === v ? 'on' : ''}" data-act="secLock" data-v="${v}">${l}</button>`).join('');
-  const fsCur = parseInt(GVUI.get('gv_fs'), 10) || 100, ffCur = GVUI.get('gv_ff') || 'default';
-  const segFs = GVUI.S.map(([v, l]) => `<button type="button" class="${fsCur === v ? 'on' : ''}" data-act="uiFs" data-v="${v}">${l}</button>`).join('');
-  const segFf = GVUI.F.map(([v, l, fam]) => `<button type="button" class="${ffCur === v ? 'on' : ''}" data-act="uiFf" data-v="${v}" style="font-family:${fam}">${l}</button>`).join('');
-  return '<div class="tps narrow">' + `<div class="me-card"><span class="avatar">${esc(initials(cfg.hoTen))}</span><div><div class="nm">${esc(cfg.hoTen || 'Giáo viên')}</div><div class="cd">${esc(cfg.maLms || '')}</div></div>${now ? `<span class="rk">${esc(now)}</span>` : ''}</div>`
-    + `<div class="card"><div class="head"><h3>Giao diện</h3><button type="button" class="btn sm" data-act="uiReset">Đặt lại chữ</button></div><div class="seg wide">${seg}</div>`
-    + `<div class="ui-lb">Cỡ chữ</div><div class="seg wide s4">${segFs}</div>`
-    + `<div class="ui-lb">Phông chữ</div><div class="seg wide s4">${segFf}</div>`
-    + `<div class="ui-prev"><b>${esc(cfg.hoTen || 'Giáo viên')} · 08:23</b><span>Xem trước cỡ chữ và phông chữ</span></div></div>`
-    + `<div class="card"><div class="head"><h3>Hiển thị</h3></div>`
-    + `<div class="ui-lb" style="margin-top:0">Màu nhấn</div><div class="ui-sw">${swAc}</div>`
-    + `<div class="ui-lb">Mật độ danh sách</div><div class="seg wide">${segDens}</div>`
-    + `<div class="ui-lb">Tab mở mặc định</div><div class="seg wide">${segHome}</div>`
-    + `<div class="ui-lb">Tuần bắt đầu từ</div><div class="seg wide">${segWs}</div></div>`
-    + syncCard()
-    + `<div class="card"><div class="head"><h3>Bảo mật lương</h3></div>`
-    + `<div class="ui-lb" style="margin-top:0">Tự ẩn lương khi rời app</div><div class="seg wide">${segHide}</div>`
-    + `<div class="ui-lb">Khóa khi quay lại sau</div><div class="seg wide s4">${segLock}</div>`
-    + `<p class="hint" style="margin-top:12px">Khóa sẽ hỏi lại mật khẩu khi bạn rời app quá thời gian đã chọn. Đây là lớp che riêng tư trên máy, không mã hóa dữ liệu lưu trên thiết bị.</p></div>`
-    + `<div class="menu">${row('go', 'keys', 'key', 'Phím tắt')}${row('go', 'sound', 'sound', 'Âm thanh &amp; rung')}${row('go', 'trash', 'trash', 'Thùng rác')}${row('logout', '', 'out', 'Đăng xuất', 'out')}</div>` + '</div>';
-}
 
 function vProfile() {
   const t = today(), now = rankAt(t), h = parseHist();
@@ -977,106 +636,7 @@ function vProfile() {
     + `<div class="card"><div class="head"><h3>${now ? 'Đơn giá · Rank ' + esc(now) : 'Đơn giá'}</h3><button type="button" class="btn sm" data-act="rkReload">Tải lại</button></div>${price ? `<div class="scroll-x">${price}</div>` : ''}</div>`;
 }
 
-const DEFAULT_KEYS = [
-  ['home', 'Tổng quan', '1'], ['cal', 'Lịch', '2'], ['up', 'Sắp tới', '3'], ['profile', 'Hồ sơ', '4'], ['recon', 'Đối soát', '5'], ['set', 'Cài đặt', '6'],
-  ['add', 'Thêm ca', 'N'], ['prev', 'Tháng / năm trước', '←'], ['next', 'Tháng / năm sau', '→'], ['sal', 'Xem / ẩn lương', 'S'], ['find', 'Tìm kiếm', 'F'],
-  ['all', 'Chọn tất cả', 'A'], ['check', 'Check / bỏ check', 'C'], ['dup', 'Nhân đôi', 'D'], ['del', 'Xóa', 'Del']
-];
-const keysOk = () => DEFAULT_KEYS.every(([id]) => KEYS[id]);
-const keyOf = id => (keysOk() && KEYS[id]) || (DEFAULT_KEYS.find(x => x[0] === id) || [])[2] || '';
-const normKey = e => {
-  if (e.key === 'ArrowLeft') return '←';
-  if (e.key === 'ArrowRight') return '→';
-  if (e.key === 'Delete' || e.key === 'Backspace') return 'Del';
-  return e.key.length === 1 ? e.key.toUpperCase() : '';
-};
 
-let syncChk = null, syncChkBusy = false;
-const sameRow = (a, b) => ['date', 'type', 'bu', 'shift', 'start', 'end', 'link', 'note', 'classCode'].every(k => String(a[k] ?? '').trim() === String(b[k] ?? '').trim())
-  && (Number(a.salary) || 0) === (Number(b.salary) || 0) && (Number(a.students) || 0) === (Number(b.students) || 0)
-  && !!a.cancel === !!b.cancel && !!a.check === !!b.check;
-
-async function verifySync() {
-  if (syncChkBusy) return;
-  if (!navigator.onLine) return toast('Đang offline');
-  syncChkBusy = true;
-  renderAll();
-  try {
-    if (queue.length) await flush();
-    if (queue.length) {
-      syncChk = { at: Date.now(), pending: queue.length };
-    } else {
-      const d = await Api.bootstrap('');
-      const srvRows = d.rows || [];
-      const srv = new Map(srvRows.map(r => [r.id, r]));
-      const loc = new Map(rows.map(r => [r.id, r]));
-      syncChk = {
-        at: Date.now(),
-        total: rows.length,
-        onlyLocal: rows.filter(r => !srv.has(r.id) && !hiding.has(r.id)),
-        onlySrv: srvRows.filter(r => !loc.has(r.id) && !hiding.has(r.id)),
-        diff: rows.filter(r => srv.has(r.id) && !sameRow(r, srv.get(r.id)))
-      };
-    }
-  } catch (e) {
-    syncChk = e.code === 'SESSION_EXPIRED' ? null : { at: Date.now(), err: e.message || 'Lỗi không xác định' };
-  }
-  syncChkBusy = false;
-  renderAll();
-}
-
-function syncCard() {
-  const n = queue.length, c = syncChk;
-  let st = n ? `<p class="hint sync-bad">Còn ${n} thay đổi chưa gửi lên Google Sheet. Đừng đóng tab cho đến khi chip trên cùng báo "Đã đồng bộ".</p>`
-    : `<p class="hint">Mọi thay đổi trên máy đã được gửi${lastSyncAt ? ' · lần gần nhất ' + hhmm(lastSyncAt) : ''}.</p>`;
-  let res = '';
-  if (c) {
-    if (c.err) res = `<p class="hint sync-bad">Không kiểm tra được: ${esc(c.err)}</p>`;
-    else if (c.pending) res = `<p class="hint sync-bad">Còn ${c.pending} thay đổi chưa gửi được, chưa thể so sánh. Kiểm tra mạng rồi thử lại.</p>`;
-    else {
-      const bad = c.onlyLocal.length + c.onlySrv.length + c.diff.length;
-      if (!bad) res = `<p class="hint sync-ok">Khớp hoàn toàn: ${c.total} ca trên máy giống Google Sheet (lúc ${hhmm(c.at)}).</p>`;
-      else {
-        const ln = (t, l) => (l.length ? `<li>${t}: <b>${l.length}</b> ca${l.length <= 3 ? ' (' + l.map(r => esc(fmtFull(r.date))).join(', ') + ')' : ''}</li>` : '');
-        res = `<p class="hint sync-bad">Có chênh lệch (lúc ${hhmm(c.at)}):</p><ul class="sync-list">${ln('Chỉ có trên máy', c.onlyLocal)}${ln('Chỉ có trên Sheet', c.onlySrv)}${ln('Khác nội dung', c.diff)}</ul>`
-          + `<div class="sync-btns">${c.onlyLocal.length + c.diff.length ? '<button type="button" class="btn sm" data-act="syncPush">Gửi bản trên máy lên Sheet</button>' : ''}${c.onlySrv.length + c.diff.length ? '<button type="button" class="btn sm" data-act="syncPull">Lấy bản từ Sheet về máy</button>' : ''}</div>`;
-      }
-    }
-  }
-  return `<div class="card"><div class="head"><h3>Đồng bộ Google Sheet</h3><button type="button" class="btn sm" data-act="syncCheck"${syncChkBusy ? ' disabled' : ''}>${syncChkBusy ? 'Đang kiểm tra…' : 'Kiểm tra'}</button></div>${st}${res}</div>`;
-}
-
-let trashList = null, trashErr = '', trashBusy = false;
-
-async function loadTrash() {
-  trashBusy = true;
-  trashErr = '';
-  try {
-    trashList = await Api.trash();
-  } catch (e) {
-    if (e.code === 'SESSION_EXPIRED') { trashBusy = false; return; }
-    trashErr = e.message || 'Không tải được thùng rác';
-  }
-  trashBusy = false;
-  if (cur === 'trash') renderAll();
-}
-
-function vTrash() {
-  const head = `<div class="card"><div class="head"><h3>Thùng rác</h3></div><p class="hint">Ca đã xóa được giữ 30 ngày trong tab THUNG_RAC của Google Sheet, sau đó tự dọn.</p></div>`;
-  if (trashErr) return head + `<div class="empty"><b>${esc(trashErr)}</b><button type="button" class="btn" data-act="trashReload">Thử lại</button></div>`;
-  if (trashList === null) return head + '<p class="hint" style="margin:14px 4px">Đang tải…</p>';
-  if (!trashList.length) return head + '<div class="empty"><b>Thùng rác trống</b></div>';
-  return head + trashList.map(r => {
-    const t = r.start ? esc(r.start) + (r.end ? ' – ' + esc(r.end) : '') : '—';
-    const sub = [r.type, r.bu, r.classCode].filter(Boolean).join(' · ');
-    return `<div class="tr-it"><div class="tr-main"><b>${esc(fmtFull(r.date))} · ${t}</b><span>${esc(sub)}</span><em>Xóa lúc ${esc(r.deletedAt)}</em></div><button type="button" class="btn sm" data-act="restore" data-id="${esc(r.id)}">Khôi phục</button></div>`;
-  }).join('');
-}
-
-function vKeys() {
-  const list = DEFAULT_KEYS.map(([id, label]) => `<label class="key-row"><span>${esc(label)}</span><input class="key-in" data-kid="${id}" value="${esc(keyOf(id))}" readonly autocomplete="off" aria-label="${esc(label)}" /></label>`).join('');
-  return `<div class="card"><div class="head"><h3>Phím tắt</h3><button type="button" class="btn sm" data-act="resetKeys">Mặc định</button></div><div class="key-grid">${list}</div><button type="button" class="btn primary block" data-act="saveKeys">Lưu phím tắt</button></div>`;
-}
 
 const RC = CONFIG.RECON;
 const normS = s => String(s ?? '').normalize('NFC').trim().toLowerCase();
@@ -1264,9 +824,8 @@ function renderView() {
   if (booting && !rows.length && ['home', 'cal', 'up'].includes(cur)) { v.innerHTML = skeleton(); return; }
   Dd.close();
   Pk.close();
-  v.innerHTML = ({ home: vHome, cal: vCal, up: vUp, set: vSet, recon: vRecon, profile: vProfile, keys: vKeys, sound: vSound, trash: vTrash })[cur]();
+  v.innerHTML = ({ home: vHome, cal: vCal, up: vUp, recon: vRecon, profile: vProfile })[cur]();
   Pk.init(v);
-  if (cur === 'trash' && trashList === null && !trashBusy && !trashErr) loadTrash();
   if (cur === 'home') {
     fillList();
     fillNext();
@@ -1291,7 +850,6 @@ function go(v, opts = {}) {
   if (!['home', 'cal', 'up'].includes(v)) { selMode = false; sel.clear(); }
   const ae = document.activeElement;
   if (ae && ae.blur) ae.blur();
-  if (v === 'trash' && was !== 'trash') { trashList = null; trashErr = ''; }
   renderAll();
   window.scrollTo(0, 0);
 }
@@ -1341,8 +899,8 @@ function markInvalid(m) {
   m.forEach(([, k]) => { const f = document.querySelector('#dlg [data-f="' + k + '"]'); if (f) f.classList.add('invalid'); });
 }
 
-const lastType = () => { let v = ''; try { v = localStorage.getItem('gv_type') || ''; } catch {} return TYPES.includes(v) ? v : (TYPES[0] || ''); };
-const lastBu = () => { let v = ''; try { v = localStorage.getItem('gv_bu') || ''; } catch {} return BUS.some(b => b.bu === v) ? v : (BUS[0]?.bu || ''); };
+const lastType = () => { let v = ''; try { v = localStorage.getItem(uk('gv_type')) || ''; } catch {} return TYPES.includes(v) ? v : (TYPES[0] || ''); };
+const lastBu = () => { let v = ''; try { v = localStorage.getItem(uk('gv_bu')) || ''; } catch {} return BUS.some(b => b.bu === v) ? v : (BUS[0]?.bu || ''); };
 
 function setSelectVal(el, v) {
   if (v && ![...el.options].some(o => o.value === v)) el.add(new Option(v, v));
@@ -1641,8 +1199,8 @@ async function saveForm(next = false) {
   if (zero && !(await showConfirm('Chưa có đơn giá cho ' + zero + ' ca. Vẫn lưu với lương 0 đ?', 'Lương = 0'))) return;
 
   try {
-    localStorage.setItem('gv_bu', list[0].bu);
-    if (list[0].type) localStorage.setItem('gv_type', list[0].type);
+    localStorage.setItem(uk('gv_bu'), list[0].bu);
+    if (list[0].type) localStorage.setItem(uk('gv_type'), list[0].type);
   } catch {}
   const again = next === true && !editId && !$('fRepeat').checked;
   const keep = { date: list[0].date, type: list[0].type, bu: list[0].bu, shift: list[0].shift, start: list[0].start, end: list[0].end };
@@ -1704,20 +1262,6 @@ function syncCfgBtn() {
   b.disabled = ![...document.querySelectorAll('#view [data-k]')].some(i => i.value.trim() !== String(cfg[i.dataset.k] || '').trim());
 }
 
-async function logout() {
-  if (queue.length && !(await showConfirm('Còn ' + queue.length + ' thay đổi chưa đồng bộ. Vẫn đăng xuất?', 'Đăng xuất'))) return;
-  try { await Api.logout(); } catch {}
-  clearCache();
-  try { localStorage.removeItem(QUEUE_KEY); localStorage.removeItem(TAB_KEY); sessionStorage.removeItem(NAV_KEY); } catch {}
-  queue = [];
-  rows = [];
-  ranks = [];
-  cfg = {};
-  BUS = [];
-  shifts = [];
-  lastSig = '';
-  showLogin();
-}
 
 const ACT = {
   prev: () => navPeriod(-1),
@@ -1742,16 +1286,12 @@ const ACT = {
   fscope: b => { flt.all = b.dataset.v === 'a'; refreshFlt(); },
   fbu: b => { flt.bu = flt.bu === b.dataset.v ? '' : b.dataset.v; refreshFlt(); },
   fflag: b => { flt[b.dataset.v] = !flt[b.dataset.v]; refreshFlt(); },
-  fxTest: b => { const s = Sfx.get().ev[b.dataset.v]; if (s && s !== 'off') Sfx.preview(s); else toast('Sự kiện này đang tắt'); },
-  fxReset: () => { Sfx.reset(); renderAll(); },
   selMode: () => { selMode = !selMode; if (!selMode) sel.clear(); renderAll(); },
   selChk: bulkCheck,
   selDup: openDup,
   selDel: bulkDelete,
   selDone: () => { endSel(); renderAll(); },
   calDay: b => { calSel = b.dataset.d; renderAll(); },
-  go: b => go(b.dataset.v),
-  logout,
   saveCfg,
   applyRank,
   delRank: b => saveHist(parseHist().filter(x => x.from !== b.dataset.from), 'Đã xóa mốc rank'),
@@ -1790,28 +1330,6 @@ const ACT = {
     $('rcText').blur();
     renderAll();
   },
-  saveKeys: async () => {
-    const list = [...document.querySelectorAll('#view [data-kid]')].map(i => {
-      const d = DEFAULT_KEYS.find(x => x[0] === i.dataset.kid);
-      return { id: d[0], label: d[1], key: i.value.trim() };
-    });
-    if (list.some(x => !x.key)) return toast('Mỗi hành động cần một phím');
-    const seen = new Set();
-    for (const x of list) {
-      if (seen.has(x.key)) return toast('Phím ' + x.key + ' bị trùng');
-      seen.add(x.key);
-    }
-    if (!navigator.onLine) return toast('Đang offline');
-    try {
-      await Api.saveKeys(list);
-      KEYS = Object.fromEntries(list.map(x => [x.id, x.key]));
-      saveCache();
-      toast('Đã lưu phím tắt');
-    } catch (e) {
-      if (e.code !== 'SESSION_EXPIRED') toast('Lỗi: ' + e.message);
-    }
-  },
-  resetKeys: () => document.querySelectorAll('#view [data-kid]').forEach(i => { i.value = DEFAULT_KEYS.find(x => x[0] === i.dataset.kid)[2]; }),
   rcCheck: () => {
     const ids = rcOkIds();
     if (ids.length) { setChecked(ids, true); toast('Đã check ' + ids.length + ' ca khớp'); }
@@ -1826,50 +1344,7 @@ const ACT = {
     setChecked(ids, true);
     toast('Đã check ' + ids.length + ' ca');
   },
-  theme: b => {
-    const v = b.dataset.v, r = document.documentElement;
-    try { if (v === 'auto') localStorage.removeItem('gv_theme'); else localStorage.setItem('gv_theme', v); } catch {}
-    if (v === 'auto') r.removeAttribute('data-theme'); else r.setAttribute('data-theme', v);
-    renderAll();
-  },
-  trashReload: () => { trashList = null; trashErr = ''; renderAll(); },
-  restore: async b => {
-    const r = (trashList || []).find(x => x.id === b.dataset.id);
-    if (!r) return;
-    if (!navigator.onLine) return toast('Đang offline');
-    b.disabled = true;
-    try {
-      await Api.restoreShifts([r.id]);
-      trashList = trashList.filter(x => x.id !== r.id);
-      const { deletedAt, ...shift } = r;
-      putLocal([shift]);
-      saveCache();
-      renderAll();
-      Sfx.play('save');
-      toast('Đã khôi phục ca ' + fmtFull(r.date));
-    } catch (e) {
-      b.disabled = false;
-      if (e.code !== 'SESSION_EXPIRED') toast('Lỗi: ' + e.message);
-    }
-  },
-  secHide: b => { try { localStorage.setItem('gv_hide', b.dataset.v); } catch {} renderAll(); },
-  secLock: b => { try { localStorage.setItem('gv_lock', b.dataset.v); } catch {} markSeen(); renderAll(); },
-  uiAc: b => { try { localStorage.setItem('gv_ac', b.dataset.v); } catch {} GVUI.apply(); renderAll(); },
-  uiDens: b => { try { localStorage.setItem('gv_dens', b.dataset.v); } catch {} GVUI.apply(); renderAll(); },
-  uiHome: b => { try { localStorage.setItem('gv_home', b.dataset.v); } catch {} renderAll(); },
-  uiWs: b => { try { localStorage.setItem('gv_ws', b.dataset.v); } catch {} renderAll(); },
-  syncCheck: () => { verifySync(); },
-  syncPush: () => {
-    const c = syncChk;
-    if (!c || !c.onlyLocal) return;
-    const list = [...c.onlyLocal, ...c.diff].map(r => findRow(r.id) || r);
-    syncChk = null;
-    commitRows(list, 'Đã gửi ' + list.length + ' ca lên Sheet');
-  },
-  syncPull: () => { syncChk = null; lastSig = ''; loadAll(true).then(() => { toast('Đã lấy dữ liệu từ Sheet'); renderAll(); }); },
-  uiFs: b => { try { localStorage.setItem('gv_fs', b.dataset.v); } catch {} GVUI.apply(); renderAll(); },
-  uiFf: b => { try { localStorage.setItem('gv_ff', b.dataset.v); } catch {} GVUI.apply(); renderAll(); },
-  uiReset: () => { try { localStorage.removeItem('gv_fs'); localStorage.removeItem('gv_ff'); } catch {} GVUI.apply(); renderAll(); },
+  goProfile: () => go('profile'),
   sal: toggleSal
 };
 
@@ -1881,7 +1356,7 @@ const KEY_ACT = {
   up: () => go('up'),
   profile: () => go('profile'),
   recon: () => go('recon'),
-  set: () => go('set'),
+  set: () => { location.href = 'settings.html'; },
   add: () => openForm(),
   prev: () => { if (['home', 'cal', 'recon'].includes(cur)) navPeriod(-1); },
   next: () => { if (['home', 'cal', 'recon'].includes(cur)) navPeriod(1); },
@@ -1906,13 +1381,6 @@ const KEY_ACT = {
 
 document.addEventListener('keydown', e => {
   const t = e.target;
-  if (t && t.dataset && t.dataset.kid) {
-    if (e.key === 'Tab') return;
-    e.preventDefault();
-    const k = normKey(e);
-    if (k) t.value = k;
-    return;
-  }
   if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing || $('app').hidden) return;
   if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
   if (document.querySelector('dialog[open]')) return;
@@ -1924,36 +1392,9 @@ document.addEventListener('keydown', e => {
   KEY_ACT[hit[0]]();
 });
 
-document.addEventListener('pointerdown', () => Sfx.unlock(), { passive: true });
-document.addEventListener('click', e => {
-  if (e.target.tagName !== 'INPUT' && e.target.closest('button,.it,.chip,.pill,.cal-cell,.switch,[data-tab]') && !e.target.closest('[data-act="chk"],[data-act="selChk"],[data-act="selDel"],#fSave,#fNext,#fDel')) Sfx.play('tap');
-}, true);
-document.addEventListener('input', e => {
-  const t = e.target;
-  if (t.dataset && t.dataset.fx === 'vol') {
-    Sfx.get().vol = Number(t.value) / 100;
-    const n = $('fxVolN');
-    if (n) n.textContent = t.value + '%';
-    Sfx.save();
-  }
-});
 document.addEventListener('change', e => {
   const t = e.target;
-  if (t.id === 'typeSel') { flt.type = t.value; t.blur(); renderAll(); return; }
-  if (!t.dataset) return;
-  if (t.dataset.fx === 'on' || t.dataset.fx === 'haptic') {
-    Sfx.get()[t.dataset.fx] = t.checked;
-    Sfx.save();
-    if (t.dataset.fx === 'on' && t.checked) { Sfx.unlock(); Sfx.preview('chime'); }
-    else if (t.dataset.fx === 'haptic' && t.checked && navigator.vibrate) navigator.vibrate(14);
-  } else if (t.dataset.fx === 'vol') {
-    const s = Sfx.get().ev.save;
-    Sfx.preview(s && s !== 'off' ? s : 'pop');
-  } else if (t.dataset.fxev) {
-    Sfx.get().ev[t.dataset.fxev] = t.value;
-    Sfx.save();
-    if (t.value !== 'off') Sfx.preview(t.value);
-  }
+  if (t.id === 'typeSel') { flt.type = t.value; t.blur(); renderAll(); }
 });
 
 document.addEventListener('click', e => {
@@ -1998,6 +1439,7 @@ document.addEventListener('input', e => {
 $('tabbar').addEventListener('click', e => {
   const b = e.target.closest('[data-tab]');
   if (!b) return;
+  if (b.dataset.tab === 'set') { location.href = 'settings.html'; return; }
   if (b.dataset.tab === cur) window.scrollTo({ top: 0, behavior: 'smooth' });
   else go(b.dataset.tab);
 });
@@ -2089,206 +1531,9 @@ $('dupForm').addEventListener('submit', e => {
 });
 
 document.querySelectorAll('dialog.sheet').forEach(d => d.addEventListener('click', e => { if (e.target === d) d.close(); }));
-document.querySelectorAll('[data-ic]').forEach(el => { el.innerHTML = ico(el.dataset.ic); });
-[['back', 'back'], ['fClose', 'close'], ['dupClose', 'close'], ['fltClose', 'close'], ['mdPrev', 'back'], ['mdNext', 'chev'], ['pwEye', 'eye']].forEach(([id, n]) => { $(id).innerHTML = ico(n); });
 
-/* ===== trình thả xuống tùy biến (thay danh sách mặc định của trình duyệt) ===== */
-const Dd = (() => {
-  let menu = null, cur = null;
-  const fine = () => true;
-  const close = () => { if (menu) menu.remove(); menu = null; cur = null; };
-  function place() {
-    if (!menu || !cur) return;
-    const r = cur.getBoundingClientRect();
-    const below = window.innerHeight - r.bottom - 12, above = r.top - 12;
-    const up = below < 200 && above > below;
-    const max = Math.max(140, Math.min(320, up ? above : below));
-    menu.style.maxHeight = max + 'px';
-    menu.style.minWidth = Math.max(r.width, 140) + 'px';
-    menu.style.left = Math.min(r.left, window.innerWidth - menu.offsetWidth - 8) + 'px';
-    menu.style.top = up ? Math.max(8, r.top - 6 - Math.min(menu.scrollHeight + 12, max)) + 'px' : r.bottom + 6 + 'px';
-  }
-  function open(sel) {
-    close();
-    cur = sel;
-    menu = document.createElement('div');
-    menu.className = 'dd';
-    menu.setAttribute('role', 'listbox');
-    [...sel.options].forEach((o, i) => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'dd-o' + (o.selected ? ' on' : '');
-      b.dataset.i = i;
-      b.disabled = o.disabled;
-      b.setAttribute('role', 'option');
-      b.textContent = o.textContent;
-      menu.appendChild(b);
-    });
-    (sel.closest('dialog[open]') || document.body).appendChild(menu);
-    place();
-    const on = menu.querySelector('.on') || menu.firstChild;
-    if (on) { on.focus({ preventScroll: true }); on.scrollIntoView({ block: 'nearest' }); }
-  }
-  function pick(i) {
-    const sel = cur;
-    close();
-    if (!sel || sel.selectedIndex === i) { if (sel) sel.blur(); return; }
-    sel.selectedIndex = i;
-    sel.dispatchEvent(new Event('input', { bubbles: true }));
-    sel.dispatchEvent(new Event('change', { bubbles: true }));
-    sel.blur();
-  }
-  document.addEventListener('mousedown', e => {
-    const s = e.target.closest && e.target.closest('select');
-    if (s) { if (!s.disabled) e.preventDefault(); }
-    else if (menu && !e.target.closest('.dd')) close();
-  }, true);
-  document.addEventListener('click', e => {
-    const s = e.target.closest && e.target.closest('select');
-    if (!s || s.disabled) return;
-    e.preventDefault();
-    if (menu && cur === s) close(); else { s.focus(); open(s); }
-  }, true);
-  document.addEventListener('keydown', e => {
-    if (menu) {
-      const opts = [...menu.querySelectorAll('.dd-o:not(:disabled)')], i = opts.indexOf(document.activeElement);
-      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); const s = cur; close(); if (s) s.focus(); }
-      else if (e.key === 'ArrowDown') { e.preventDefault(); (opts[i + 1] || opts[0]).focus(); }
-      else if (e.key === 'ArrowUp') { e.preventDefault(); (opts[i - 1] || opts[opts.length - 1]).focus(); }
-      else if (e.key === 'Tab') close();
-      return;
-    }
-    const s = e.target;
-    if (s && s.tagName === 'SELECT' && fine() && ['ArrowDown', 'Enter', ' '].includes(e.key)) { e.preventDefault(); open(s); }
-  }, true);
-  document.addEventListener('click', e => {
-    const b = e.target.closest && e.target.closest('.dd-o');
-    if (b && menu) pick(Number(b.dataset.i));
-  });
-  window.addEventListener('resize', close);
-  window.addEventListener('scroll', e => { if (menu && !(e.target.closest && e.target.closest('.dd'))) close(); }, true);
-  return { close };
-})();
 
-/* ===== chọn ngày / giờ tự vẽ (thay date/time gốc của trình duyệt) ===== */
-const Pk = (() => {
-  const desc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
-  let pop = null, cur = null;
-  const kind = el => el.dataset.pk;
-  const disp = el => { const v = el._v || ''; desc.set.call(el, v ? (kind(el) === 'date' ? fmtFull(v) : v) : ''); };
-  function init(root = document) {
-    root.querySelectorAll('input[data-pk]').forEach(el => {
-      if (el._pk) return;
-      el._pk = true;
-      let v = el.getAttribute('value') || '';
-      if (kind(el) === 'date') v = /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : '';
-      el._v = v;
-      el.readOnly = true;
-      el.classList.add('pk');
-      el.setAttribute('inputmode', 'none');
-      el.placeholder = kind(el) === 'date' ? 'dd/mm/yyyy' : '--:--';
-      Object.defineProperty(el, 'value', { configurable: true, get() { return this._v; }, set(x) { this._v = String(x == null ? '' : x); disp(this); } });
-      disp(el);
-    });
-  }
-  const close = () => { if (pop) pop.remove(); pop = null; cur = null; };
-  function place() {
-    if (!pop || !cur) return;
-    const r = cur.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
-    const below = window.innerHeight - r.bottom - 8, above = r.top - 8;
-    const top = below >= h || below >= above ? Math.min(r.bottom + 6, window.innerHeight - h - 8) : r.top - 6 - h;
-    pop.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + 'px';
-    pop.style.top = Math.max(8, top) + 'px';
-  }
-  function commit(v) {
-    const el = cur;
-    if (!el) return;
-    close();
-    if (el._v !== v) {
-      el.value = v;
-      el.dispatchEvent(new Event('input', { bubbles: true }));
-      el.dispatchEvent(new Event('change', { bubbles: true }));
-    }
-    el.blur();
-  }
-  function drawDate(vm) {
-    const sel = cur._v, t = today();
-    const lead = (new Date(Number(vm.slice(0, 4)), Number(vm.slice(5, 7)) - 1, 1).getDay() + 6) % 7;
-    const start = addDays(vm + '-01', -lead);
-    let g = '';
-    for (let i = 0; i < 42; i++) {
-      const d = addDays(start, i);
-      g += `<button type="button" class="pk-d${d.startsWith(vm) ? '' : ' out'}${d === t ? ' today' : ''}${d === sel ? ' on' : ''}" data-d="${d}">${Number(d.slice(8))}</button>`;
-    }
-    pop.dataset.vm = vm;
-    pop.innerHTML = `<div class="pk-h"><button type="button" class="pk-nav" data-n="-1" aria-label="Tháng trước">${ico('back')}</button><b>${monthLabel(vm)}</b><button type="button" class="pk-nav" data-n="1" aria-label="Tháng sau">${ico('chev')}</button></div>`
-      + `<div class="pk-wd">${['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map(x => `<span>${x}</span>`).join('')}</div><div class="pk-g">${g}</div>`
-      + '<div class="pk-f"><button type="button" data-clear>Xóa</button><button type="button" data-today>Hôm nay</button></div>';
-    place();
-  }
-  function drawTime(h, mi) {
-    pop.dataset.h = h;
-    pop.dataset.mi = mi;
-    const mins = [...new Set([...Array.from({ length: 12 }, (_, i) => i * 5), mi])].sort((a, b) => a - b);
-    const c = (n, on, k) => `<button type="button" class="pk-c${on ? ' on' : ''}" data-${k}="${n}">${pad(n)}</button>`;
-    pop.innerHTML = `<div class="pk-t"><div><h4>Giờ</h4><div class="pk-hs">${Array.from({ length: 24 }, (_, i) => c(i, i === h, 'h')).join('')}</div></div>`
-      + `<div><h4>Phút</h4><div class="pk-ms">${mins.map(i => c(i, i === mi, 'm')).join('')}</div></div></div>`
-      + `<div class="pk-f"><button type="button" data-clear>Xóa</button><button type="button" data-ok>Xong · ${pad(h)}:${pad(mi)}</button></div>`;
-    place();
-  }
-  function open(el) {
-    close();
-    cur = el;
-    pop = document.createElement('div');
-    pop.className = 'pk-pop' + (kind(el) === 'time' ? ' time' : '');
-    (el.closest('dialog[open]') || document.body).appendChild(pop);
-    if (kind(el) === 'date') drawDate((/^\d{4}-\d{2}/.test(el._v) ? el._v : today()).slice(0, 7));
-    else { const m = /^(\d{2}):(\d{2})$/.exec(el._v); drawTime(m ? +m[1] : 8, m ? +m[2] : 0); }
-  }
-  document.addEventListener('mousedown', e => {
-    if (pop && !e.target.closest('.pk-pop') && e.target !== cur) close();
-  }, true);
-  document.addEventListener('click', e => {
-    const i = e.target.closest && e.target.closest('input[data-pk]');
-    if (i) { if (pop && cur === i) close(); else open(i); return; }
-    const b = pop && e.target.closest && e.target.closest('.pk-pop button');
-    if (!b) return;
-    const d = b.dataset;
-    if (d.d) commit(d.d);
-    else if (d.n) drawDate(stepMonth(pop.dataset.vm, Number(d.n)));
-    else if ('today' in d) commit(today());
-    else if ('clear' in d) commit('');
-    else if (d.h !== undefined) drawTime(Number(d.h), Number(pop.dataset.mi));
-    else if (d.m !== undefined) drawTime(Number(pop.dataset.h), Number(d.m));
-    else if ('ok' in d) commit(pad(Number(pop.dataset.h)) + ':' + pad(Number(pop.dataset.mi)));
-  });
-  document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && pop) { e.preventDefault(); e.stopPropagation(); const el = cur; close(); if (el) el.focus(); return; }
-    const t = e.target;
-    if (t && t.matches && t.matches('input[data-pk]') && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open(t); }
-  }, true);
-  window.addEventListener('resize', close);
-  window.addEventListener('scroll', e => { if (pop && !(e.target.closest && e.target.closest('.pk-pop'))) close(); }, true);
-  init(document);
-  return { init, close };
-})();
-
-function showLogin(errorMsg = '') {
-  showSal = false;
-  saveSal();
-  document.querySelectorAll('dialog[open]').forEach(d => d.close());
-  $('login').hidden = false;
-  $('app').hidden = true;
-  $('pinInput').value = '';
-  try { $('codeInput').value = localStorage.getItem('gv_code') || ''; } catch {}
-  $('loginError').hidden = !errorMsg;
-  $('loginError').textContent = errorMsg || '';
-  setTimeout(() => ($('codeInput').value ? $('pinInput') : $('codeInput')).focus(), 80);
-  fetch('/api/auth?action=warm', { cache: 'no-store' }).catch(() => {});
-}
-
-function hideLogin() {
-  $('login').hidden = true;
+function showApp() {
   $('app').hidden = false;
   lastPing = Date.now();
 }
@@ -2300,53 +1545,7 @@ function bootDone() {
   setTimeout(() => { b.hidden = true; }, 320);
 }
 
-Api.onExpired(msg => showLogin(msg || 'Phiên đăng nhập đã hết hạn'));
-
-$('pwEye').onclick = () => {
-  const i = $('pinInput');
-  const show = i.type === 'password';
-  i.type = show ? 'text' : 'password';
-  $('pwEye').innerHTML = ico(show ? 'eyeOff' : 'eye');
-  $('pwEye').setAttribute('aria-label', show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu');
-};
-
-$('loginForm').addEventListener('submit', async e => {
-  e.preventDefault();
-  const code = $('codeInput').value.trim();
-  const pin = $('pinInput').value.trim();
-  const need = !code ? ['Vui lòng nhập mã giáo viên', 'codeInput'] : !pin ? ['Vui lòng nhập mật khẩu', 'pinInput'] : null;
-  if (need) {
-    $('loginError').hidden = false;
-    $('loginError').textContent = need[0];
-    $(need[1]).focus();
-    return;
-  }
-  $('btnLogin').disabled = true;
-  $('btnLogin').textContent = 'Đang kiểm tra...';
-  $('loginError').hidden = true;
-  try {
-    await Api.login(code, pin);
-    try { localStorage.setItem('gv_code', code); localStorage.setItem(TAB_KEY, '1'); } catch {}
-    markSeen();
-    cur = homeTab();
-    if (loadCache()) {
-      hideLogin();
-      renderAll();
-      loadAll();
-    } else {
-      hideLogin();
-      booting = true;
-      renderAll();
-      try { await loadAll(); } finally { booting = false; renderAll(); }
-    }
-  } catch (err) {
-    bootDone();
-    showLogin(err.message || 'Sai mật khẩu hoặc mã giáo viên');
-  } finally {
-    $('btnLogin').disabled = false;
-    $('btnLogin').textContent = 'Đăng nhập';
-  }
-});
+Api.onExpired(() => gotoLogin('expired'));
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
@@ -2354,7 +1553,7 @@ document.addEventListener('visibilitychange', () => {
     if (showSal && GVUI.get('gv_hide') !== '0') { showSal = false; saveSal(); renderAll(); }
     return;
   }
-  if (!$('app').hidden && lockDue()) { showLogin(LOCK_MSG); return; }
+  if (!$('app').hidden && lockDue()) { gotoLogin('lock'); return; }
   markSeen();
   ping();
   if (!$('app').hidden && Date.now() - lastPullAt > 120000) loadAll();
@@ -2364,7 +1563,7 @@ setInterval(() => { if (!document.hidden && !$('app').hidden) markSeen(); }, 200
 window.addEventListener('pagehide', markSeen);
 setInterval(() => { if (!document.hidden && cur === 'home') fillNext(); }, 60000);
 window.addEventListener('beforeunload', e => {
-  if (queue.length || flushing || tPend) {
+  if (queue.length || flushing) {
     e.preventDefault();
     e.returnValue = '';
   }
@@ -2379,58 +1578,20 @@ window.addEventListener('pagehide', () => {
 window.addEventListener('offline', () => setSync('off'));
 window.addEventListener('online', () => { ping(); if (!$('app').hidden) loadAll(); });
 
-let netBar;
-function netState() {
-  if (!navigator.onLine) {
-    if (!netBar) {
-      netBar = document.createElement('div');
-      netBar.className = 'net-bar';
-      netBar.textContent = 'Đang offline';
-      document.body.appendChild(netBar);
-    }
-  } else if (netBar) {
-    netBar.remove();
-    netBar = null;
-  }
-}
-window.addEventListener('online', netState);
-window.addEventListener('offline', netState);
-netState();
-
-if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('/sw.js').catch(() => {});
-  navigator.serviceWorker.addEventListener('message', e => {
-    if (e.data && e.data.type === 'UPDATED' && !document.querySelector('.upd-bar')) {
-      const d = document.createElement('div');
-      d.className = 'upd-bar';
-      d.innerHTML = '<span>Có bản mới</span><button type="button">Cập nhật</button>';
-      d.querySelector('button').onclick = () => location.reload();
-      document.body.appendChild(d);
-    }
-  });
-}
 
 document.addEventListener('DOMContentLoaded', async () => {
+  if (!UID) { gotoLogin(); return; }
   loadQueue();
   setSync('busy');
   fetch('/api/auth?action=warm', { cache: 'no-store' }).catch(() => {});
-  let fresh = false;
-  try { fresh = !localStorage.getItem(TAB_KEY); } catch {}
-  if (fresh) {
-    bootDone();
-    showLogin();
-    setSync('ok');
-    return;
-  }
   if (lockDue()) {
     bootDone();
-    showLogin(LOCK_MSG);
-    setSync('ok');
+    gotoLogin('lock');
     return;
   }
   markSeen();
   if (loadCache()) {
-    hideLogin();
+    showApp();
     renderAll();
     bootDone();
     setTimeout(loadAll, 0);
@@ -2438,13 +1599,15 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
   try {
     await Api.session(true);
-    hideLogin();
+    showApp();
     booting = true;
     renderAll();
     bootDone();
     try { await loadAll(); } finally { booting = false; renderAll(); }
   } catch (e) {
     bootDone();
-    showLogin(e.code === 'SESSION_EXPIRED' ? '' : e.message);
+    if (e.code === 'SESSION_EXPIRED') gotoLogin('expired');
+    else gotoLogin('err', e.message);
   }
 });
+

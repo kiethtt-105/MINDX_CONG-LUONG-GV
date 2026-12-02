@@ -1,6 +1,6 @@
-const C = 'gv-shell-v33';
+const C = 'gv-shell-v35';
 const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
-const FILES = ['/', '/index.html', '/app.css', '/app.js', '/img/logo.svg', '/manifest.json', '/favicon.png', '/img/icons/icon-192.png', '/img/icons/icon-512.png'];
+const FILES = ['/', '/index.html', '/login.html', '/settings.html', '/app.css', '/ui.js', '/core.js', '/app.js', '/login.js', '/settings.js', '/img/logo.svg', '/manifest.json', '/favicon.png', '/img/icons/icon-192.png', '/img/icons/icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(C).then(c => Promise.all(FILES.map(f => c.add(new Request(f, { cache: 'reload' })).catch(() => {})))));
   self.skipWaiting();
