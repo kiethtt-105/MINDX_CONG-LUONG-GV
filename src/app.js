@@ -44,6 +44,11 @@ const FIELDS = [
   ['maHr', 'Mã HR']
 ];
 const LOCK_KEYS = ['maLms', 'username', 'emailMindx', 'maHr'];
+// Bản nháp hồ sơ: giữ chữ đang gõ (chưa bấm Lưu) khi giao diện vẽ lại, đổi tab hoặc tải lại trang
+const DRAFT_KEY = 'gv_cfgdraft:' + UID;
+let cfgDraft = {};
+try { cfgDraft = JSON.parse(sessionStorage.getItem(DRAFT_KEY) || '{}') || {}; } catch {}
+const saveDraft = () => { try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify(cfgDraft)); } catch {} };
 const needClass = t => CLASS_TYPES.includes(String(t || '').trim().toUpperCase());
 
 let rows = [], ranks = [], BUS = [], shifts = [], TYPES = [];
@@ -385,6 +390,8 @@ async function saveCfg() {
   try {
     await Api.saveProfile(c);
     cfg = { ...cfg, ...c };
+    Object.keys(c).forEach(k => { delete cfgDraft[k]; });
+    saveDraft();
     saveCache();
     toast('Đã lưu hồ sơ');
     renderAll();
@@ -421,10 +428,15 @@ const SUB = {};
     }
   } catch {}
 })();
+let openAddOnBoot = false;
+const bootAdd = () => { if (openAddOnBoot) { openAddOnBoot = false; setTimeout(() => openForm(), 150); } };
 (function hashNav() {
   const h = location.hash.slice(1);
   if (Object.hasOwn(TITLES, h)) {
     cur = h;
+    history.replaceState(null, '', location.pathname + location.search);
+  } else if (h === 'add') {
+    openAddOnBoot = true;
     history.replaceState(null, '', location.pathname + location.search);
   }
 })();
@@ -676,8 +688,9 @@ function vUp() {
 function vProfile() {
   const t = today(), now = rankAt(t), h = parseHist();
   const fields = FIELDS.map(([k, l, ty]) => {
-    const v = cfg[k] || '';
-    const lock = LOCK_KEYS.includes(k) && v;
+    const saved = cfg[k] || '';
+    const lock = LOCK_KEYS.includes(k) && saved;
+    const v = !lock && Object.hasOwn(cfgDraft, k) ? cfgDraft[k] : saved;
     return `<label class="f"><span>${l}</span><input data-k="${k}" type="text"${ty === 'date' ? ' data-pk="date"' : ''} value="${esc(v)}"${lock ? ' readonly class="ro"' : ''} autocomplete="off" /></label>`;
   }).join('');
   const rankOpts = [...new Set(ranks.map(r => r.rank))].map(n => `<option value="${esc(n)}"${n === now ? ' selected' : ''}>${esc(n)}</option>`).join('');
@@ -933,6 +946,7 @@ function renderView() {
   Pk.close();
   v.innerHTML = ({ home: vHome, cal: vCal, up: vUp, recon: vRecon, profile: vProfile })[cur]();
   Pk.init(v);
+  if (cur === 'profile') syncCfgBtn();
   if (cur === 'home') {
     fillList();
     fillNext();
@@ -1687,7 +1701,12 @@ document.addEventListener('input', e => {
   const t = e.target;
   if (t.id === 'q') { flt.q = t.value; fillList(); }
   else if (t.id === 'rcText') { hrText = t.value; rcTps = /OFFICE_HOURS|CLASS/.test(hrText) ? parseTps(hrText) : []; rcResult = []; rcFilter = ''; fillRc(); }
-  else if (t.dataset && t.dataset.k) syncCfgBtn();
+  else if (t.dataset && t.dataset.k) {
+    const k = t.dataset.k;
+    if (t.value.trim() !== String(cfg[k] || '').trim()) cfgDraft[k] = t.value; else delete cfgDraft[k];
+    saveDraft();
+    syncCfgBtn();
+  }
 });
 
 $('tabbar').addEventListener('click', e => {
@@ -1850,6 +1869,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     renderAll();
     bootDone();
     setTimeout(loadAll, 0);
+    bootAdd();
     return;
   }
   try {
@@ -1858,7 +1878,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     booting = true;
     renderAll();
     bootDone();
-    try { await loadAll(); } finally { booting = false; renderAll(); }
+    try { await loadAll(); } finally { booting = false; renderAll(); bootAdd(); }
   } catch (e) {
     bootDone();
     if (e.code === 'SESSION_EXPIRED') gotoLogin('expired');
