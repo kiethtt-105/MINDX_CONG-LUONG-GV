@@ -1110,36 +1110,28 @@ html.is-busy::after{opacity:1;transition-delay:.12s;animation:busybar 1s linear 
   .rc-tbl td.x .rc-fix{display:inline-block}
 }
 
-/* Máy tính: thanh bên cố định, cao hết màn hình */
+/* Máy tính: thanh tab nằm ngang ở trên cùng */
 @media(min-width:1024px){
-  #app{max-width:1400px!important;width:auto!important;margin:0 0 0 232px!important;padding-left:0!important}
-  .tabbar{left:0!important;right:auto!important;top:0!important;bottom:0!important;transform:none!important;width:232px!important;height:100dvh!important;padding:22px 14px 18px!important;display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:2px!important;border:0!important;border-right:1px solid var(--line)!important;border-radius:0!important;background:var(--card)!important;box-shadow:none!important;-webkit-backdrop-filter:none;backdrop-filter:none;overflow-y:auto}
-  .tabbar::before{order:-2;content:'BCC';display:flex;align-items:center;min-height:40px;margin:0 6px 18px;padding-left:44px;background:url(img/logo.svg) no-repeat left center/34px 34px;font-size:calc(21px*var(--fs,1));font-weight:800;letter-spacing:.04em;color:var(--ink)}
-  .tabbar::after{content:'© 2026 Tuấn Kiệt';margin-top:auto;padding:14px 8px 0;font-size:calc(11.5px*var(--fs,1));color:var(--mut2)}
-  .tabbar button,.tabbar button:not(.tab-add){flex:none;flex-direction:row!important;justify-content:flex-start!important;gap:12px!important;width:100%!important;height:44px!important;padding:0 14px!important;border-radius:12px!important;font-size:calc(14px*min(var(--fs,1),1.15))!important;font-weight:600!important;letter-spacing:0}
+  #app{max-width:1400px!important;width:auto!important;margin:60px auto 0!important;padding-left:0!important}
+  .tabbar{left:0!important;right:0!important;top:0!important;bottom:auto!important;transform:none!important;width:100%!important;height:60px!important;padding:0 max(20px,calc(50% - 680px))!important;display:flex!important;flex-direction:row!important;align-items:center!important;gap:4px!important;border:0!important;border-bottom:1px solid var(--line)!important;border-radius:0!important;background:var(--card)!important;box-shadow:none!important}
+  .tabbar::before{order:-2;flex:none;content:'BCC';display:flex;align-items:center;min-height:40px;margin:0 22px 0 0;padding-left:44px;background:url(img/logo.svg) no-repeat left center/34px 34px;font-size:calc(20px*var(--fs,1));font-weight:800;letter-spacing:.04em;color:var(--ink)}
+  .tabbar::after{content:none!important}
+  .tabbar button,.tabbar button:not(.tab-add){flex:none;flex-direction:row!important;justify-content:center!important;gap:8px!important;width:auto!important;height:40px!important;padding:0 14px!important;border-radius:10px!important;font-size:calc(14px*min(var(--fs,1),1.15))!important;font-weight:600!important;white-space:nowrap;letter-spacing:0}
+  .tabbar button:not(.tab-add) span{display:inline!important}
   .tabbar button.on{box-shadow:none!important;background:var(--tint)!important}
-  .tabbar button.on:not(.tab-add)::before{display:block!important;content:'';position:absolute;left:-14px;top:10px;bottom:10px;width:4px;height:auto;margin:0;border-radius:0 4px 4px 0;background:var(--pri);box-shadow:none}
+  .tabbar button.on:not(.tab-add)::before{display:block!important;content:'';position:absolute;left:14px;right:14px;top:auto;bottom:-10px;width:auto;height:3px;margin:0;border-radius:3px 3px 0 0;background:var(--pri);box-shadow:none}
   .tabbar button i{height:auto!important}
-  .tabbar .ic{width:21px!important;height:21px!important}
-  .tabbar button.tab-add,.tabbar button.tab-add:hover:not(.on){order:-1;width:100%!important;gap:8px!important;justify-content:center!important;height:44px!important;margin:0 0 14px!important;border-radius:12px!important;font-size:calc(14px*var(--fs,1))!important;font-weight:700!important;box-shadow:0 8px 18px -10px rgba(var(--pri-rgb),.8)!important}
+  .tabbar .ic{width:20px!important;height:20px!important}
+  .tabbar button.tab-add,.tabbar button.tab-add:hover:not(.on){order:10;margin:0 0 0 auto!important;width:auto!important;height:40px!important;padding:0 18px!important;gap:8px!important;border-radius:10px!important;font-size:calc(14px*var(--fs,1))!important;font-weight:700!important;box-shadow:0 8px 18px -10px rgba(var(--pri-rgb),.8)!important}
   .tabbar button.tab-add::before{display:none!important}
   .tabbar button.tab-add::after{content:'Thêm ca'}
-  .tabbar button.tab-add .ic{width:19px!important;height:19px!important}
-  .tabbar em{top:50%!important;left:auto!important;right:12px!important;transform:translateY(-50%);height:20px;min-width:20px;border:0!important;box-shadow:none!important}
-  .appbar{padding-left:32px!important}
-  .selbar{left:calc(232px + min(1400px,100vw - 232px)/2)!important}
+  .tabbar button.tab-add .ic{width:18px!important;height:18px!important}
+  .tabbar em{position:static!important;transform:none!important;margin-left:2px!important;height:18px;min-width:18px;border:0!important;box-shadow:none!important}
+  .appbar{top:60px!important;padding-left:32px!important}
+  .selbar{left:50%!important}
   .tps-scroll{max-height:none!important}
 }
-@media(min-width:1024px) and (max-width:1279px){
-  #app{margin-left:76px!important}
-  .tabbar{width:76px!important;padding:18px 10px!important;align-items:center!important}
-  .tabbar button.tab-add,.tabbar button.tab-add:hover:not(.on){width:44px!important}
-  .tabbar::before{width:40px;margin:0 0 16px;padding:0;font-size:0;background-position:center}
-  .tabbar::after{content:none}
-  .tabbar button,.tabbar button:not(.tab-add){justify-content:center!important;padding:0!important}
+@media(min-width:1024px) and (max-width:1179px){
   .tabbar button:not(.tab-add) span{display:none!important}
-  .tabbar button.on:not(.tab-add)::before{left:-10px}
-  .tabbar button.tab-add::after{content:none}
-  .tabbar em{top:5px!important;right:5px!important;transform:none;height:17px;min-width:17px}
-  .selbar{left:calc(76px + min(1400px,100vw - 76px)/2)!important}
+  .tabbar button:not(.tab-add){padding:0 12px!important}
 }
