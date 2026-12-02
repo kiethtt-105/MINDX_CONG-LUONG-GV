@@ -1024,8 +1024,9 @@ function go(v, opts = {}) {
   if (!['home', 'cal', 'up'].includes(v)) { selMode = false; sel.clear(); }
   const ae = document.activeElement;
   if (ae && ae.blur) ae.blur();
-  renderAll();
-  window.scrollTo(0, 0);
+  const swap = () => { renderAll(); window.scrollTo(0, 0); };
+  if (was !== v && document.startViewTransition && !matchMedia('(prefers-reduced-motion:reduce)').matches) document.startViewTransition(swap);
+  else swap();
 }
 
 const monthKey = () => (cur === 'recon' ? rcYm : month);

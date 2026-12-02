@@ -1159,3 +1159,25 @@ html.is-busy::after{opacity:1;transition-delay:.12s;animation:busybar 1s linear 
   .tabbar button.tab-add .kh{margin-left:4px;background:rgba(255,255,255,.2);border-color:rgba(255,255,255,.45);color:#fff}
   .tabbar button.on .kh{border-color:var(--pri);color:var(--pri)}
 }
+
+/* Chuyển cảnh mượt */
+@media(prefers-reduced-motion:no-preference){
+  /* chuyển tab trong cùng trang + chuyển giữa index <-> settings */
+  @view-transition{navigation:auto}
+  ::view-transition-old(root){animation:vt-out .14s ease both}
+  ::view-transition-new(root){animation:vt-in .22s var(--ease,ease-out) both}
+  @keyframes vt-out{to{opacity:0}}
+  @keyframes vt-in{from{opacity:0;transform:translateY(8px)}}
+  /* thanh tab / thanh trên đứng yên, không bị mờ khi đổi trang */
+  .tabbar{view-transition-name:tabbar}
+  .appbar{view-transition-name:appbar}
+  ::view-transition-group(tabbar),::view-transition-group(appbar){animation-duration:0s}
+  /* dropdown mở bung nhẹ */
+  .dd{transform-origin:top center;animation:dd-in .16s var(--ease,ease-out)}
+  @keyframes dd-in{from{opacity:0;transform:translateY(-6px) scale(.97)}}
+  .dd-o{transition:background .12s,color .12s}
+  /* nút / thẻ bấm có phản hồi */
+  .btn,.it,.tabbar button,.dd-o{-webkit-tap-highlight-color:transparent}
+  .btn:active,.it:active{transform:scale(.985)}
+  .btn,.it{transition:transform .12s var(--ease,ease-out),background .15s,border-color .15s,box-shadow .15s}
+}
