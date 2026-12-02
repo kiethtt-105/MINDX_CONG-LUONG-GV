@@ -1,5 +1,96 @@
 let cur = 'set', rows = [], ranks = [], savedAt = 0;
-const TITLES = { set: 'Cài đặt', trash: 'Thùng rác', pass: 'Đổi mật khẩu' };
+const TITLES = { set: 'Cài đặt', mfa: 'Bảo mật 2 lớp', trash: 'Thùng rác', pass: 'Đổi mật khẩu' };
+
+/* ===== Xác thực 2 lớp: TOTP + FIDO2 ===== */
+let mfa = null, mfaErr = '', mfaSetup = null, mfaCodes = null, mfaPwVal = '';
+const QR_URL = 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js';
+const loadQr = () => window.qrcode ? Promise.resolve() : new Promise(res => {
+  const s = document.createElement('script');
+  s.src = QR_URL; s.onload = res; s.onerror = res;
+  document.head.appendChild(s);
+});
+const mfaOn = () => !!(mfa && (mfa.totp || mfa.passkeys.length));
+
+async function loadMfa() {
+  if (!navigator.onLine) return;
+  try { mfa = await Api.mfa('status'); mfaErr = ''; }
+  catch (e) { if (e.code === 'SESSION_EXPIRED') return; if (cur === 'mfa') mfaErr = e.message || 'Không tải được trạng thái'; }
+  render();
+}
+
+function mfaCard() {
+  if (!mfa) return '';
+  const row = (t, s, on) => `<div class="mfa-st"><div><b>${t}</b><span>${s}</span></div><em class="mfa-b ${on ? 'on' : ''}">${on ? 'Đã bật' : 'Chưa bật'}</em></div>`;
+  return `<div class="card"><div class="head"><h3>Bảo mật 2 lớp</h3><span class="rk">${mfaOn() ? 'Đang bảo vệ' : 'Nên bật'}</span></div>`
+    + row('Ứng dụng xác thực (TOTP)', 'Mã 6 số từ Google / Microsoft Authenticator', mfa.totp)
+    + row('Passkey / khóa bảo mật (FIDO2)', mfa.passkeys.length ? mfa.passkeys.length + ' khóa đã đăng ký' : 'Vân tay, khuôn mặt, khóa USB / NFC', mfa.passkeys.length > 0)
+    + `<button type="button" class="btn primary lg block" data-act="go" data-v="mfa">Quản lý bảo mật 2 lớp</button></div>`;
+}
+
+function vMfa() {
+  if (mfaErr) return `<div class="empty"><b>${esc(mfaErr)}</b><button type="button" class="btn" data-act="mfaReload">Thử lại</button></div>`;
+  if (!mfa) return '<p class="hint more">Đang tải…</p>';
+  let h = '';
+  if (mfaCodes) {
+    h += `<div class="card"><div class="head"><h3>Mã dự phòng</h3></div><p class="hint">Lưu các mã này ở nơi an toàn (trình quản lý mật khẩu hoặc in ra). Mỗi mã chỉ dùng được <b>một lần</b> khi mất điện thoại hoặc khóa. Mã sẽ <b>không hiển thị lại</b>.</p>`
+      + `<div class="mfa-codes">${mfaCodes.map(c => `<span>${esc(c)}</span>`).join('')}</div>`
+      + `<div class="mfa-act"><button type="button" class="btn" data-act="mfaCodesCopy">Sao chép</button><button type="button" class="btn primary" data-act="mfaCodesDone">Tôi đã lưu</button></div></div>`;
+  }
+  h += `<div class="card"><div class="head"><h3>Xác nhận mật khẩu</h3></div><label class="f"><span>Mật khẩu hiện tại (cần để thay đổi)</span><input type="password" id="mfaPw" autocomplete="current-password" /></label></div>`;
+
+  h += `<div class="card"><div class="head"><h3>Ứng dụng xác thực (TOTP)</h3><span class="rk">${mfa.totp ? 'Đã bật' : 'Chưa bật'}</span></div>`;
+  if (mfa.totp) {
+    h += `<p class="hint">Khi đăng nhập sẽ cần thêm mã 6 số từ ứng dụng.</p><button type="button" class="btn danger block" data-act="mfaTotpOff">Tắt TOTP</button>`;
+  } else if (mfaSetup) {
+    h += `<p class="hint">1. Quét mã QR bằng ứng dụng xác thực.<br>2. Nhập mã 6 số hiện trên ứng dụng để hoàn tất.</p>`
+      + `<div class="mfa-qr" id="mfaQr"></div>`
+      + `<p class="hint">Không quét được? Nhập khóa này thủ công:</p><div class="mfa-sec">${esc(mfaSetup.secret)}</div>`
+      + `<p class="hint"><a href="${esc(mfaSetup.uri)}">Mở bằng ứng dụng xác thực trên máy này</a></p>`
+      + `<label class="f"><span>Mã 6 số</span><input type="text" id="mfaCode" inputmode="numeric" autocomplete="one-time-code" maxlength="8" /></label>`
+      + `<div class="mfa-act"><button type="button" class="btn" data-act="mfaTotpCancel">Hủy</button><button type="button" class="btn primary" data-act="mfaTotpOk">Xác nhận và bật</button></div>`;
+  } else {
+    h += `<p class="hint">Dùng Google Authenticator, Microsoft Authenticator, Authy, 1Password, ...</p><button type="button" class="btn primary block" data-act="mfaTotpOn">Bật TOTP</button>`;
+  }
+  h += `</div>`;
+
+  h += `<div class="card"><div class="head"><h3>Passkey / khóa bảo mật (FIDO2)</h3><span class="rk">${mfa.passkeys.length} khóa</span></div>`;
+  h += mfa.passkeys.map(k => `<div class="mfa-st"><div><b>${esc(k.name || 'Khóa bảo mật')}</b><span>Thêm ${esc(new Date(k.createdAt).toLocaleDateString('vi-VN'))}${k.lastUsedAt ? ' · dùng ' + esc(new Date(k.lastUsedAt).toLocaleDateString('vi-VN')) : ''}</span></div><button type="button" class="btn sm danger" data-act="mfaKeyDel" data-id="${esc(k.id)}">Xóa</button></div>`).join('');
+  if (Fido.ok()) {
+    h += `<label class="f"><span>Tên gợi nhớ (tùy chọn)</span><input type="text" id="mfaKeyName" maxlength="60" placeholder="VD: YubiKey, Điện thoại" /></label>`
+      + `<button type="button" class="btn primary block" data-act="mfaKeyAdd">Thêm passkey / khóa bảo mật</button>`;
+  } else {
+    h += `<p class="hint">Trình duyệt hoặc kết nối này không hỗ trợ passkey (cần HTTPS và trình duyệt mới).</p>`;
+  }
+  h += `</div>`;
+
+  if (mfaOn()) {
+    h += `<div class="card"><div class="head"><h3>Mã dự phòng</h3><span class="rk">còn ${mfa.recovery}</span></div><p class="hint">Dùng khi mất điện thoại hoặc khóa. Tạo mã mới sẽ vô hiệu các mã cũ.</p><button type="button" class="btn block" data-act="mfaRecNew">Tạo mã dự phòng mới</button></div>`;
+  }
+  return h;
+}
+
+function afterMfa() {
+  const p = $('mfaPw');
+  if (p) p.value = mfaPwVal;
+  const el = $('mfaQr');
+  if (el && mfaSetup && window.qrcode) {
+    try { const qr = window.qrcode(0, 'M'); qr.addData(mfaSetup.uri); qr.make(); el.innerHTML = qr.createImgTag(5, 2); } catch {}
+  }
+}
+document.addEventListener('input', e => { if (e.target && e.target.id === 'mfaPw') mfaPwVal = e.target.value; });
+
+async function mfaDo(b, fn) {
+  if (!navigator.onLine) return toast('Đang offline');
+  b.disabled = true;
+  try { await fn(); }
+  catch (e) { if (e.code !== 'SESSION_EXPIRED') toast('Lỗi: ' + Fido.msg(e)); }
+  finally { b.disabled = false; }
+}
+const needPw = () => {
+  const i = $('mfaPw'), v = i ? i.value : mfaPwVal;
+  if (!v) { toast('Nhập mật khẩu hiện tại để tiếp tục', { kind: 'err' }); if (i) i.focus(); return ''; }
+  return v;
+};
 const dispName = () => cfg.hoTen || 'Giáo viên';
 const hhmm = t => new Date(t).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
 
@@ -44,6 +135,7 @@ function vSet() {
   const nm = dispName();
   const row = (act, v, ic, label, cls = '') => `<button type="button" class="${cls}" data-act="${act}"${v ? ` data-v="${v}"` : ''}><span class="mi">${ico(ic)}</span>${label}<span class="chev">${ico('chev')}</span></button>`;
   return `<section class="pf-card"><div class="pf-ban"><span class="pf-av">${esc(nm.trim().charAt(0).toUpperCase() || 'G')}</span><div class="pf-nm"><b>${esc(nm.toUpperCase())}</b><span>${esc(cfg.username || cfg.maLms || UID)}</span></div>${now ? `<span class="pf-rk">${esc(now)}</span>` : ''}</div></section>`
+    + mfaCard()
     + `<div class="menu">${row('go', 'trash', 'trash', 'Thùng rác')}${row('go', 'pass', 'lock', 'Đổi mật khẩu')}${row('logout', '', 'out', 'Đăng xuất', 'out')}</div>`;
 }
 
@@ -96,8 +188,9 @@ function render(top = false) {
   const y = window.scrollY;
   Dd.close();
   renderChrome();
-  $('view').innerHTML = '<div class="tps narrow">' + ({ set: vSet, trash: vTrash, pass: vPass })[cur]() + '</div>';
+  $('view').innerHTML = '<div class="tps narrow">' + ({ set: vSet, mfa: vMfa, trash: vTrash, pass: vPass })[cur]() + '</div>';
   if (cur === 'trash' && trashList === null && !trashBusy && !trashErr) loadTrash();
+  if (cur === 'mfa') afterMfa();
   window.scrollTo(0, top ? 0 : y);
 }
 
@@ -106,6 +199,8 @@ function go(v, opts = {}) {
   cur = v;
   if (v !== 'set' && !opts.pop && was !== v) history.pushState({ v }, '');
   if (v === 'trash' && was !== 'trash') { trashList = null; trashErr = ''; }
+  if (v === 'mfa' && was !== 'mfa') { mfaErr = ''; mfaSetup = null; mfaCodes = null; loadMfa(); }
+  if (v !== 'mfa') { mfaPwVal = ''; mfaSetup = null; mfaCodes = null; }
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   render(true);
 }
@@ -119,6 +214,66 @@ async function logout() {
 }
 
 const ACT = {
+  mfaReload: () => { mfaErr = ''; mfa = null; render(); loadMfa(); },
+  mfaTotpOn: b => mfaDo(b, async () => {
+    const pw = needPw(); if (!pw) return;
+    mfaSetup = await Api.mfa('totpBegin', { pw });
+    await loadQr();
+    render();
+    const c = $('mfaCode'); if (c) c.focus();
+  }),
+  mfaTotpCancel: () => { mfaSetup = null; render(); },
+  mfaTotpOk: b => mfaDo(b, async () => {
+    const code = ($('mfaCode').value || '').trim();
+    if (!code) return toast('Nhập mã 6 số', { kind: 'err' });
+    const r = await Api.mfa('totpConfirm', { code });
+    mfaSetup = null;
+    mfaCodes = r.recovery || null;
+    mfa = await Api.mfa('status');
+    render(true);
+    Sfx.play('save');
+    toast('Đã bật TOTP');
+  }),
+  mfaTotpOff: b => mfaDo(b, async () => {
+    const pw = needPw(); if (!pw) return;
+    if (!(await showConfirm('Tắt TOTP? Tài khoản sẽ kém an toàn hơn.', 'Tắt TOTP'))) return;
+    await Api.mfa('totpOff', { pw });
+    mfa = await Api.mfa('status');
+    render();
+    toast('Đã tắt TOTP');
+  }),
+  mfaKeyAdd: b => mfaDo(b, async () => {
+    const pw = needPw(); if (!pw) return;
+    const o = await Api.mfa('passkeyOptions', { pw });
+    const credential = await Fido.create(o.options);
+    const r = await Api.mfa('passkeyAdd', { token: o.token, credential, name: ($('mfaKeyName') || {}).value || '' });
+    if (r.recovery) mfaCodes = r.recovery;
+    mfa = await Api.mfa('status');
+    render(true);
+    Sfx.play('save');
+    toast('Đã thêm khóa');
+  }),
+  mfaKeyDel: b => mfaDo(b, async () => {
+    const pw = needPw(); if (!pw) return;
+    if (!(await showConfirm('Xóa khóa này khỏi tài khoản?', 'Xóa khóa'))) return;
+    await Api.mfa('passkeyRemove', { pw, id: b.dataset.id });
+    mfa = await Api.mfa('status');
+    render();
+    toast('Đã xóa khóa');
+  }),
+  mfaRecNew: b => mfaDo(b, async () => {
+    const pw = needPw(); if (!pw) return;
+    if (!(await showConfirm('Tạo mã dự phòng mới? Các mã cũ sẽ không dùng được nữa.', 'Tạo mã mới'))) return;
+    const r = await Api.mfa('recoveryNew', { pw });
+    mfaCodes = r.recovery;
+    mfa = await Api.mfa('status');
+    render(true);
+  }),
+  mfaCodesCopy: async () => {
+    try { await navigator.clipboard.writeText((mfaCodes || []).join('\n')); toast('Đã sao chép'); }
+    catch { toast('Không sao chép được, hãy chép tay'); }
+  },
+  mfaCodesDone: () => { mfaCodes = null; render(true); },
   go: b => go(b.dataset.v),
   logout,
   trashReload: () => { trashList = null; trashErr = ''; render(); },
@@ -222,6 +377,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   render(true);
   $('app').hidden = false;
   bootDone();
+  loadMfa();
   if (!c) {
     try { await loadData(); render(true); }
     catch (e) { if (e.code !== 'SESSION_EXPIRED') toast('Lỗi tải dữ liệu: ' + e.message); }

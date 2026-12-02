@@ -1005,3 +1005,19 @@ td.tm .rs-line{min-width:150px}
 .rc-money .bad b{color:var(--bad)}
 .rc-money .ok b{color:var(--ok)}
 .rc-money .btn{margin-left:auto}
+
+/* ===== Bảo mật 2 lớp (TOTP + FIDO2) ===== */
+.mfa-st{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.head + .mfa-st{border-top:0}
+.mfa-st b{display:block;font-weight:600}
+.mfa-st span{display:block;color:var(--mut);font-size:.875em}
+.mfa-b{font-style:normal;font-size:.8125em;font-weight:600;padding:3px 10px;border-radius:99px;background:var(--seg);color:var(--mut);white-space:nowrap}
+.mfa-b.on{background:var(--ok-bg);color:var(--ok-ink)}
+.mfa-qr{display:flex;justify-content:center;padding:8px 0}
+.mfa-qr img{width:200px;height:200px;image-rendering:pixelated;background:#fff;border-radius:12px;padding:6px}
+.mfa-sec{word-break:break-all;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--seg);padding:10px 12px;border-radius:var(--r-sm);user-select:all;letter-spacing:.04em}
+.mfa-codes{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+.mfa-codes span{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--seg);padding:9px 6px;border-radius:var(--r-sm);text-align:center;letter-spacing:.08em;user-select:all}
+.mfa-act{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:12px}
+.mfa-hint{color:var(--mut);margin:0 0 12px;font-size:.9375em}
+#mfaBack{margin-top:8px}

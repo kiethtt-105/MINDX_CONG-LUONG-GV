@@ -101,8 +101,29 @@ const Api = (() => {
     catalog: () => call('catalog'),
     getProfile: () => call('getProfile'),
     saveProfile: config => call('saveProfile', { config }),
-    syncNow: () => request('POST', '/api/sync', {})
+    syncNow: () => request('POST', '/api/sync', {}),
+    mfaOptions: token => request('POST', '/api/auth?action=mfaOptions', { token }),
+    mfaVerify: body => request('POST', '/api/auth?action=mfaVerify', body),
+    mfa: (action, body = {}) => request('POST', '/api/mfa', { action, ...body })
   };
+})();
+
+/* ===== FIDO2 / WebAuthn phía trình duyệt (passkey, khóa bảo mật USB/NFC) ===== */
+const Fido = (() => {
+  const enc = b => { let s = ''; new Uint8Array(b).forEach(x => { s += String.fromCharCode(x); }); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+  const dec = s => { let t = String(s).replace(/-/g, '+').replace(/_/g, '/'); t += '='.repeat((4 - t.length % 4) % 4); return Uint8Array.from(atob(t), c => c.charCodeAt(0)); };
+  const ok = () => !!(window.PublicKeyCredential && navigator.credentials && window.isSecureContext);
+  async function create(o) {
+    const c = await navigator.credentials.create({ publicKey: { ...o, challenge: dec(o.challenge), user: { ...o.user, id: dec(o.user.id) }, excludeCredentials: (o.excludeCredentials || []).map(x => ({ ...x, id: dec(x.id) })) } });
+    return { id: c.id, type: c.type, transports: c.response.getTransports ? c.response.getTransports() : [], response: { clientDataJSON: enc(c.response.clientDataJSON), attestationObject: enc(c.response.attestationObject) } };
+  }
+  async function get(o) {
+    const c = await navigator.credentials.get({ publicKey: { ...o, challenge: dec(o.challenge), allowCredentials: (o.allowCredentials || []).map(x => ({ ...x, id: dec(x.id) })) } });
+    const r = c.response;
+    return { id: c.id, type: c.type, response: { clientDataJSON: enc(r.clientDataJSON), authenticatorData: enc(r.authenticatorData), signature: enc(r.signature) } };
+  }
+  const msg = e => (e && (e.name === 'NotAllowedError' || e.name === 'AbortError')) ? 'Đã hủy hoặc hết thời gian chờ' : e && e.name === 'InvalidStateError' ? 'Khóa này đã được đăng ký' : (e && e.message) || 'Có lỗi xảy ra';
+  return { ok, create, get, msg };
 })();
 
 

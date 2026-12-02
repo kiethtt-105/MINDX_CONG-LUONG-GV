@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const { str, HttpError, getEnv, session, limiter, regLimiter, route, readBody, gas, REGISTER_ENABLED, hashPassword, checkPassword } = require('./_lib');
 const sb = require('./_sb');
+const M = require('./_mfa');
 let lastWarm = 0;
 
 const sha = s => crypto.createHash('sha256').update(String(s)).digest();
@@ -35,10 +36,46 @@ const ACTIONS = {
       await gas('failHit', { user: code }).catch(() => {});
       throw new HttpError(401, 'BAD_LOGIN', 'Sai mã giáo viên hoặc mật khẩu');
     }
+    // Đã bật 2FA: chưa cấp phiên, trả token ngắn hạn để làm bước 2 (mfaVerify). Chưa reset bộ đếm sai ở đây,
+    // nếu không kẻ biết mật khẩu có thể thử mã vô hạn bằng cách đăng nhập lại.
+    const mfa = await M.methods(code);
+    if (mfa.length) return { mfa: true, code, methods: mfa, token: M.signToken({ t: 'mfa', uid: code }) };
     limiter.reset(req);
     if (acc.fails) await gas('failClear', { user: code }).catch(() => {});
     const s = await session.start(req, res, code);
     return { code, role: 'owner', expiresAt: s.exp };
+  }, { auth: false }),
+
+  mfaOptions: route(['POST'], async req => {
+    limiter.check(req);
+    const t = M.readToken(readBody(req).token, 'mfa');
+    await M.failCheck(t.uid);
+    return M.authOptions(req, t.uid);
+  }, { auth: false }),
+
+  mfaVerify: route(['POST'], async (req, res) => {
+    limiter.check(req);
+    const body = readBody(req);
+    const uid = M.readToken(body.token, 'mfa').uid;
+    await M.failCheck(uid);
+    const method = String(body.method || '');
+    let ok = false;
+    if (method === 'totp') ok = await M.checkTotp(uid, body.code);
+    else if (method === 'recovery') ok = await M.useRecovery(uid, body.code);
+    else if (method === 'passkey') ok = await M.authVerify(req, uid, body);
+    else throw new HttpError(400, 'BAD_REQUEST', 'Phương thức không hợp lệ');
+    if (!ok) {
+      limiter.fail(req);
+      await M.failHit(uid);
+      throw new HttpError(401, 'BAD_MFA', method === 'passkey' ? 'Xác thực passkey thất bại' : 'Mã không đúng hoặc đã dùng rồi');
+    }
+    const acc = await gas('acc', { user: uid });
+    if (!acc.found || acc.status !== 'ACTIVE') throw new HttpError(401, 'BAD_LOGIN', 'Tài khoản không còn hoạt động');
+    await M.failClear(uid);
+    limiter.reset(req);
+    if (acc.fails) await gas('failClear', { user: uid }).catch(() => {});
+    const s = await session.start(req, res, uid);
+    return { code: uid, role: 'owner', expiresAt: s.exp };
   }, { auth: false }),
 
   register: route(['POST'], async (req, res) => {

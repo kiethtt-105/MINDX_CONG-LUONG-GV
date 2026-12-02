@@ -307,6 +307,6 @@ function cleanConfig(c) {
 
 module.exports = {
   str, HttpError, getEnv, session, limiter, regLimiter, route, readBody, gas,
-  REGISTER_ENABLED, REQUIRE_BASE, hashPassword, checkPassword,
+  REGISTER_ENABLED, REQUIRE_BASE, LOGIN_MAX_FAILS, LOGIN_WINDOW_MIN, hashPassword, checkPassword,
   parseYear, cleanRows, cleanIds, cleanKeys, cleanConfig
 };

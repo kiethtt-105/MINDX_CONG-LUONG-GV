@@ -35,8 +35,14 @@
       <label class="f"><span>Mật khẩu</span><div class="pw"><input type="password" id="pinInput" autocomplete="current-password" /><button type="button" class="pw-eye" id="pwEye" data-ic="eye" aria-label="Hiện mật khẩu"></button></div></label>
       <label class="f" id="pin2Box" hidden><span>Nhập lại mật khẩu</span><input type="password" id="pin2Input" autocomplete="new-password" /></label>
       <label class="f" id="inviteBox" hidden><span>Mã mời (nếu có)</span><input type="text" id="inviteInput" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="100" /></label>
+      <div id="mfaBox" hidden>
+        <p class="mfa-hint" id="mfaHint"></p>
+        <div class="seg wide" id="mfaTabs"></div>
+        <label class="f" id="mfaCodeBox"><span id="mfaCodeLb">Mã 6 số</span><input type="text" id="mfaCode" inputmode="numeric" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" maxlength="20" /></label>
+      </div>
       <p id="loginError" class="login-error" hidden></p>
       <button type="submit" class="btn primary lg block" id="btnLogin">Đăng nhập</button>
+      <button type="button" class="btn block" id="mfaBack" hidden>Quay lại</button>
       <p class="by">Design by <b>Tuấn Kiệt</b></p>
       </div>
     </form>

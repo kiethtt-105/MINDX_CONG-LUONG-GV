@@ -321,4 +321,4 @@ async function ensureAccount(uid, load) {
   accKnown.add(uid);
 }
 
-module.exports = { sbList, sbSave, sbRemove, sbTrash, sbRestore, catalogSets, rpc, getState, setState, accountUpsert, ensureAccount };
+module.exports = { sbq: sb, sbList, sbSave, sbRemove, sbTrash, sbRestore, catalogSets, rpc, getState, setState, accountUpsert, ensureAccount };
