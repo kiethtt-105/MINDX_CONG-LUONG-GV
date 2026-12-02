@@ -58,7 +58,9 @@ module.exports = route(['GET', 'POST'], async (req, res) => {
   if (exp.now) await sb.setState(CURSOR, exp.now);
 
   // 3) Dòng bị xóa tay trên Sheet (phải chạy TRƯỚC bước đẩy, vì ids chụp ở bước 2)
-  if (Array.isArray(exp.ids)) out.reconcile = await sb.rpc('sync_reconcile', { p_ids: exp.ids });
+  // Chốt an toàn: Sheet trống (bị xóa sạch, đổi file, hoặc đọc lỗi) thì KHÔNG coi là "xóa tay", tránh xóa hàng loạt ca bên Supabase.
+  if (Array.isArray(exp.ids) && exp.ids.length) out.reconcile = await sb.rpc('sync_reconcile', { p_ids: exp.ids });
+  else out.reconcile = { deleted: 0, skipped: 'sheet trống' };
 
   // 4) Supabase -> Sheet
   for (let n = 0; n < 10 && Date.now() - t0 < BUDGET_MS; n++) {
