@@ -1416,8 +1416,16 @@ function bulkCheck() {
   if (!list.length) return;
   const v = !list.every(r => r.check);
   endSel();
+  const prev = list.map(r => ({ id: r.id, check: !!r.check }));
   setChecked(list.map(r => r.id), v);
-  toast(v ? 'Đã check ' + list.length + ' ca' : 'Đã bỏ check ' + list.length + ' ca');
+  toast(v ? 'Đã check ' + list.length + ' ca' : 'Đã bỏ check ' + list.length + ' ca', {
+    label: 'Hoàn tác',
+    ms: 5000,
+    onAction: () => {
+      setChecked(prev.filter(p => p.check).map(p => p.id), true);
+      setChecked(prev.filter(p => !p.check).map(p => p.id), false);
+    }
+  });
 }
 
 function toggleSel(id) {
