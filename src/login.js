@@ -1,4 +1,3 @@
-/* login.js · trang đăng nhập / đăng ký. Cần core.js. */
 const qs = new URLSearchParams(location.search);
 const reason = qs.get('r') || '';
 const next = qs.get('next') === 'settings.html' ? 'settings.html' : 'index.html';
@@ -18,7 +17,6 @@ function setMode(m) {
   document.querySelectorAll('#authTabs [data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === m));
   $('pin2Box').hidden = !reg;
   $('inviteBox').hidden = !reg;
-  $('regHint').hidden = !reg;
   $('pinInput').autocomplete = reg ? 'new-password' : 'current-password';
   $('btnLogin').textContent = reg ? 'Tạo tài khoản' : 'Đăng nhập';
   $('loginTitle').textContent = reg ? 'Tạo tài khoản' : 'Bảng Công Giáo Viên';
@@ -72,7 +70,6 @@ showError(qs.get('m') || REASONS[reason] || '');
 setTimeout(() => ($('codeInput').value ? $('pinInput') : $('codeInput')).focus(), 80);
 fetch('/api/auth?action=warm', { cache: 'no-store' }).catch(() => {});
 
-// Đã có phiên hợp lệ thì vào thẳng app (trừ khi đang bị khóa / vừa đăng xuất / hết phiên).
 if (!reason && UID && !lockDue()) {
   Api.session(true).then(s => { if (s && s.code === UID) location.replace(next); }).catch(() => {});
 }

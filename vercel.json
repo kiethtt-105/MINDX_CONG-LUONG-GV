@@ -2,7 +2,13 @@
   "outputDirectory": "src",
   "functions": {
     "api/*.js": {
-      "maxDuration": 30
+      "maxDuration": 60
     }
-  }
+  },
+  "crons": [
+    {
+      "path": "/api/sync",
+      "schedule": "0 20 * * *"
+    }
+  ]
 }

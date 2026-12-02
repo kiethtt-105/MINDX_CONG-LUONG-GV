@@ -122,7 +122,7 @@ async function flush() {
   try {
     while (queue.length) {
       const op = queue[0];
-      if (op.k === 'save') await Api.saveShifts(op.rows);
+      if (op.k === 'save') applySaveResult(await Api.saveShifts(op.rows));
       else await Api.deleteShifts(op.ids);
       queue.shift();
       saveQueue();
@@ -154,6 +154,12 @@ async function flush() {
   syncTotal = 0;
   if (sent) { lastSyncAt = Date.now(); saveCache(); }
   setSync('ok');
+  if (needPull) {
+    needPull = false;
+    lastSig = '';
+    lastPullAt = 0;
+    setTimeout(() => loadAll(true), 300);
+  }
 }
 
 function ping() {
@@ -187,7 +193,27 @@ function salaryFor(r, old) {
   return same ? old.salary : calcSalary(r);
 }
 
-const wire = r => ({ id: r.id, date: r.date, type: r.type, bu: r.bu, shift: r.shift, start: r.start, end: r.end, salary: r.salary, link: r.link, pct: r.pct, note: r.note, students: r.students, classCode: r.classCode || '', cancel: !!r.cancel, check: !!r.check });
+const wire = r => ({ id: r.id, updatedAt: r.updatedAt || '', date: r.date, type: r.type, bu: r.bu, shift: r.shift, start: r.start, end: r.end, salary: r.salary, link: r.link, pct: r.pct, note: r.note, students: r.students, classCode: r.classCode || '', cancel: !!r.cancel, check: !!r.check });
+
+let needPull = false;
+// Áp kết quả lưu từ server: cập nhật mốc updatedAt (cho khóa xung đột) và báo ca bị bỏ qua / xung đột.
+function applySaveResult(out) {
+  if (!out || typeof out !== 'object') return;
+  const st = out.stamps || {};
+  Object.keys(st).forEach(id => {
+    const r = findRow(id);
+    if (r) r.updatedAt = st[id];
+    queue.forEach(o => { if (o.k === 'save') o.rows.forEach(x => { if (x.id === id) x.updatedAt = st[id]; }); });
+  });
+  const lost = (out.conflicts || []).length, dup = (out.skipped || []).length;
+  if (lost || dup) {
+    needPull = true;
+    const parts = [];
+    if (lost) parts.push(lost + ' ca đã bị thay đổi ở nơi khác');
+    if (dup) parts.push(dup + ' ca bị trùng với ca đã có');
+    toast('Chưa lưu: ' + parts.join(', ') + '. Đang tải lại dữ liệu', { kind: 'err', ms: 6000 });
+  }
+}
 
 async function pull() {
   setSync('busy');
@@ -1610,4 +1636,3 @@ document.addEventListener('DOMContentLoaded', async () => {
     else gotoLogin('err', e.message);
   }
 });
-

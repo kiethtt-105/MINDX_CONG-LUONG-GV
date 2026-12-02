@@ -27,11 +27,14 @@
   <link rel="apple-touch-icon" href="/img/icons/apple-touch-icon.png" />
 </head>
 <body>
+  <div id="boot" class="boot"><div class="boot-mark"><img src="img/logo.svg" alt="" /></div></div>
+
   <div id="app" hidden>
     <header class="appbar">
       <button type="button" class="icon-btn" id="back" data-ic="back" aria-label="Quay lại" hidden></button>
       <h1 id="abTitle">Cài đặt</h1>
       <span class="grow"></span>
+      <span class="sync" id="sync" data-s="ok" role="status"><i></i><span id="syncTxt"></span></span>
     </header>
 
     <div id="view" class="view"></div>

@@ -121,8 +121,8 @@ function problems(r, sets) {
   const iso = String(r.date || '');
   const d = ISO_RE.test(iso) ? new Date(iso + 'T00:00:00Z') : null;
   if (!d || isNaN(d) || d.toISOString().slice(0, 10) !== iso) m.push('Ngày không hợp lệ');
-  if (sets && sets.hasTypes && up(r.type) && !sets.types[up(r.type)]) m.push('Loại trực không có trong RANK_LUONG');
-  if (sets && sets.hasBus && up(r.bu) && !sets.bus[up(r.bu)]) m.push('Cơ sở không có trong RANK_LUONG');
+  // FIXED tính lương cố định, không cần dòng trong RANK_LUONG. Cơ sở không kiểm tra cứng (cơ sở cũ vẫn được dùng).
+  if (sets && sets.hasTypes && up(r.type) && up(r.type) !== 'FIXED' && !sets.types[up(r.type)]) m.push('Loại trực không có trong RANK_LUONG');
   if (r.start && r.end && String(r.start) >= String(r.end)) m.push('Giờ bắt đầu phải trước giờ kết thúc');
   if ((Number(r.salary) || 0) < 0) m.push('Lương không được âm');
   const st = Number(r.students) || 0;
@@ -268,22 +268,25 @@ async function sbTrash(uid) {
 async function sbRestore(uid, ids) {
   const clean = [...new Set(ids.map(String))].filter(x => ID_RE.test(x));
   if (!clean.length) return { restored: 0 };
-  const base = 'shifts?select=id&user_id=eq.' + q(uid) + '&deleted_at=not.is.null&';
+  // Trả kèm updated_at mới để client giữ đúng mốc cho khóa xung đột (trigger có thể đổi updated_at khi khôi phục).
+  const base = 'shifts?select=id,updated_at&user_id=eq.' + q(uid) + '&deleted_at=not.is.null&';
+  const stamps = {};
+  const take = got => { got.forEach(x => { stamps[x.id] = x.updated_at; }); return got.length; };
   try {
     const got = await sb('PATCH', base + 'id=in.(' + clean.join(',') + ')', { body: { deleted_at: null }, prefer: 'return=representation' });
-    return { restored: got.length };
+    return { restored: take(got), stamps };
   } catch (e) {
     if (e.pg !== '23505') throw e;
     let n = 0;
     for (const id of clean) {
       try {
         const got = await sb('PATCH', base + 'id=eq.' + q(id), { body: { deleted_at: null }, prefer: 'return=representation' });
-        n += got.length;
+        n += take(got);
       } catch (e2) {
         if (e2.pg !== '23505') throw e2;
       }
     }
-    return { restored: n };
+    return { restored: n, stamps };
   }
 }
 

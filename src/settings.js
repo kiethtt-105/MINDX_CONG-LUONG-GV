@@ -1,13 +1,14 @@
-/* settings.js · trang Cài đặt. Cần core.js. */
-let cur = 'set', rows = [], ranks = [];
+let cur = 'set', rows = [], ranks = [], savedAt = 0;
 const TITLES = { set: 'Cài đặt', keys: 'Phím tắt', sound: 'Âm thanh & rung', trash: 'Thùng rác', pass: 'Đổi mật khẩu' };
-const dispName = () => cfg.hoTen || UID || 'Giáo viên';
+const dispName = () => cfg.hoTen || 'Giáo viên';
+const hhmm = t => new Date(t).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
 
 function applyData(d) {
   cfg = d.cfg || {};
   KEYS = d.keys || {};
   ranks = d.ranks || [];
   rows = d.rows || [];
+  savedAt = d.savedAt || 0;
 }
 
 async function loadData() {
@@ -17,6 +18,25 @@ async function loadData() {
   if (d.uid && d.uid !== UID) { gotoLogin('expired'); return; }
   writeCache({ uid: UID, rows: d.rows || [], ranks: d.ranks || [], cfg: d.cfg || {}, BUS: d.bus || [], shifts: d.shifts || [], sig: JSON.stringify([d.rows, d.ranks, d.cfg, d.bus, d.shifts, d.keys]), keys: d.keys || {}, savedAt: Date.now() });
   applyData({ rows: d.rows, ranks: d.ranks, cfg: d.cfg, keys: d.keys });
+  savedAt = Date.now();
+}
+
+function paintSync() {
+  const e = $('sync'), n = readQueue().length;
+  let st = 'ok', txt;
+  if (!navigator.onLine) { st = 'off'; txt = 'Offline' + (n ? ' · ' + n + ' chờ gửi' : ''); }
+  else if (n) { st = 'busy'; txt = n + ' chờ gửi'; }
+  else txt = 'Đã đồng bộ' + (savedAt ? ' · ' + hhmm(savedAt) : '');
+  e.dataset.s = st;
+  $('syncTxt').textContent = txt;
+  e.title = txt;
+}
+
+function bootDone() {
+  const b = $('boot');
+  if (!b || b.hidden) return;
+  b.classList.add('out');
+  setTimeout(() => { b.hidden = true; }, 320);
 }
 
 function vSound() {
@@ -42,24 +62,23 @@ function vSet() {
   const fsCur = parseInt(GVUI.get('gv_fs'), 10) || 100, ffCur = GVUI.get('gv_ff') || 'default';
   const segFs = GVUI.S.map(([v, l]) => `<button type="button" class="${fsCur === v ? 'on' : ''}" data-act="uiFs" data-v="${v}">${l}</button>`).join('');
   const segFf = GVUI.F.map(([v, l, fam]) => `<button type="button" class="${ffCur === v ? 'on' : ''}" data-act="uiFf" data-v="${v}" style="font-family:${fam}">${l}</button>`).join('');
-  return '<div class="tps narrow">' + `<div class="me-card"><span class="avatar">${esc(initials(nm))}</span><div><div class="nm">${esc(nm)}</div><div class="cd">${esc(cfg.maLms || (cfg.hoTen ? UID : ''))}</div></div>${now ? `<span class="rk">${esc(now)}</span>` : ''}</div>`
+  return `<section class="pf-card"><div class="pf-ban"><span class="pf-av">${esc(nm.trim().charAt(0).toUpperCase() || 'G')}</span><div class="pf-nm"><b>${esc(nm.toUpperCase())}</b><span>${esc(cfg.username || cfg.maLms || UID)}</span></div>${now ? `<span class="pf-rk">${esc(now)}</span>` : ''}</div></section>`
     + `<div class="card"><div class="head"><h3>Giao diện</h3><button type="button" class="btn sm" data-act="uiReset">Đặt lại chữ</button></div><div class="seg wide">${seg}</div>`
     + `<div class="ui-lb">Cỡ chữ</div><div class="seg wide s4">${segFs}</div>`
     + `<div class="ui-lb">Phông chữ</div><div class="seg wide s4">${segFf}</div>`
-    + `<div class="ui-prev"><b>${esc(nm)} · 08:23</b><span>Xem trước cỡ chữ và phông chữ</span></div></div>`
+    + `<div class="ui-prev"><b>${esc(nm)} · 08:23</b><span>Bảng công giáo viên</span></div></div>`
     + `<div class="card"><div class="head"><h3>Bảo mật lương</h3></div>`
-    + `<div class="ui-lb" style="margin-top:0">Tự ẩn lương khi rời app</div><div class="seg wide">${segHide}</div>`
-    + `<div class="ui-lb">Khóa khi quay lại sau</div><div class="seg wide s4">${segLock}</div>`
-    + `<p class="hint" style="margin-top:12px">Khóa sẽ hỏi lại mật khẩu khi bạn rời app quá thời gian đã chọn. Đây là lớp che riêng tư trên máy, không mã hóa dữ liệu lưu trên thiết bị.</p></div>`
-    + `<div class="menu">${row('go', 'keys', 'key', 'Phím tắt')}${row('go', 'sound', 'sound', 'Âm thanh &amp; rung')}${row('go', 'trash', 'trash', 'Thùng rác')}${row('go', 'pass', 'lock', 'Đổi mật khẩu')}${row('logout', '', 'out', 'Đăng xuất', 'out')}</div>` + '</div>';
+    + `<div class="ui-lb first">Tự ẩn lương khi rời app</div><div class="seg wide">${segHide}</div>`
+    + `<div class="ui-lb">Khóa khi quay lại sau</div><div class="seg wide s4">${segLock}</div></div>`
+    + `<div class="menu">${row('go', 'keys', 'key', 'Phím tắt')}${row('go', 'sound', 'sound', 'Âm thanh &amp; rung')}${row('go', 'trash', 'trash', 'Thùng rác')}${row('go', 'pass', 'lock', 'Đổi mật khẩu')}${row('logout', '', 'out', 'Đăng xuất', 'out')}</div>`;
 }
 
 function vPass() {
   return `<div class="card"><div class="head"><h3>Đổi mật khẩu</h3></div>`
     + `<label class="f"><span>Mật khẩu hiện tại</span><input type="password" id="pwOld" autocomplete="current-password" /></label>`
-    + `<label class="f"><span>Mật khẩu mới (8 đến 100 ký tự)</span><input type="password" id="pwNew" autocomplete="new-password" /></label>`
+    + `<label class="f"><span>Mật khẩu mới</span><input type="password" id="pwNew" autocomplete="new-password" /></label>`
     + `<label class="f"><span>Nhập lại mật khẩu mới</span><input type="password" id="pwNew2" autocomplete="new-password" /></label>`
-    + `<button type="button" class="btn primary block" data-act="savePass">Đổi mật khẩu</button></div>`;
+    + `<button type="button" class="btn primary lg block" data-act="savePass">Đổi mật khẩu</button></div>`;
 }
 
 let trashList = null, trashErr = '', trashBusy = false;
@@ -78,20 +97,20 @@ async function loadTrash() {
 }
 
 function vTrash() {
-  const head = `<div class="card"><div class="head"><h3>Thùng rác</h3></div><p class="hint">Ca đã xóa được giữ 30 ngày rồi tự dọn. Chỉ hiện ca của tài khoản đang đăng nhập.</p></div>`;
-  if (trashErr) return head + `<div class="empty"><b>${esc(trashErr)}</b><button type="button" class="btn" data-act="trashReload">Thử lại</button></div>`;
-  if (trashList === null) return head + '<p class="hint" style="margin:14px 4px">Đang tải…</p>';
-  if (!trashList.length) return head + '<div class="empty"><b>Thùng rác trống</b></div>';
-  return head + trashList.map(r => {
+  if (trashErr) return `<div class="empty"><b>${esc(trashErr)}</b><button type="button" class="btn" data-act="trashReload">Thử lại</button></div>`;
+  if (trashList === null) return '<p class="hint more">Đang tải…</p>';
+  if (!trashList.length) return '<div class="empty"><b>Thùng rác trống</b></div>';
+  const items = trashList.map(r => {
     const t = r.start ? esc(r.start) + (r.end ? ' – ' + esc(r.end) : '') : '—';
     const sub = [r.type, r.bu, r.classCode].filter(Boolean).join(' · ');
     return `<div class="tr-it"><div class="tr-main"><b>${esc(fmtFull(r.date))} · ${t}</b><span>${esc(sub)}</span><em>Xóa lúc ${esc(r.deletedAt)}</em></div><button type="button" class="btn sm" data-act="restore" data-id="${esc(r.id)}">Khôi phục</button></div>`;
   }).join('');
+  return `<div class="card"><div class="head"><h3>Thùng rác</h3><span class="rk">${trashList.length} ca</span></div>${items}</div>`;
 }
 
 function vKeys() {
   const list = DEFAULT_KEYS.map(([id, label]) => `<label class="key-row"><span>${esc(label)}</span><input class="key-in" data-kid="${id}" value="${esc(keyOf(id))}" readonly autocomplete="off" aria-label="${esc(label)}" /></label>`).join('');
-  return `<div class="card"><div class="head"><h3>Phím tắt</h3><button type="button" class="btn sm" data-act="resetKeys">Mặc định</button></div><div class="key-grid">${list}</div><button type="button" class="btn primary block" data-act="saveKeys">Lưu phím tắt</button></div>`;
+  return `<div class="card"><div class="head"><h3>Phím tắt</h3><button type="button" class="btn sm" data-act="resetKeys">Mặc định</button></div><div class="key-grid">${list}</div><button type="button" class="btn primary lg block" data-act="saveKeys">Lưu phím tắt</button></div>`;
 }
 
 function renderChrome() {
@@ -101,13 +120,14 @@ function renderChrome() {
   const up = rows.filter(r => r.date > today()).length;
   $('upN').hidden = !up;
   $('upN').textContent = up > 99 ? '99+' : up;
+  paintSync();
 }
 
 function render(top = false) {
   const y = window.scrollY;
   Dd.close();
   renderChrome();
-  $('view').innerHTML = ({ set: vSet, keys: vKeys, sound: vSound, trash: vTrash, pass: vPass })[cur]();
+  $('view').innerHTML = '<div class="tps narrow">' + ({ set: vSet, keys: vKeys, sound: vSound, trash: vTrash, pass: vPass })[cur]() + '</div>';
   if (cur === 'trash' && trashList === null && !trashBusy && !trashErr) loadTrash();
   window.scrollTo(0, top ? 0 : y);
 }
@@ -171,9 +191,10 @@ const ACT = {
     if (!navigator.onLine) return toast('Đang offline');
     b.disabled = true;
     try {
-      await Api.restoreShifts([r.id]);
+      const out = await Api.restoreShifts([r.id]);
       trashList = trashList.filter(x => x.id !== r.id);
       const { deletedAt, ...shift } = r;
+      shift.updatedAt = (out && out.stamps && out.stamps[r.id]) || '';
       const c = readCache();
       if (c) writeCache({ ...c, rows: (c.rows || []).filter(x => x.id !== shift.id).concat(shift) });
       rows = rows.filter(x => x.id !== shift.id).concat(shift);
@@ -254,22 +275,28 @@ document.querySelectorAll('dialog.sheet').forEach(d => d.addEventListener('click
 
 Api.onExpired(() => gotoLogin('expired'));
 
+window.addEventListener('online', paintSync);
+window.addEventListener('offline', paintSync);
+window.addEventListener('storage', paintSync);
+
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { markSeen(); return; }
   if (lockDue()) { gotoLogin('lock'); return; }
   markSeen();
+  paintSync();
 });
 window.addEventListener('pagehide', markSeen);
 setInterval(() => { if (!document.hidden) markSeen(); }, 20000);
 
 document.addEventListener('DOMContentLoaded', async () => {
   if (!UID) { gotoLogin(); return; }
-  if (lockDue()) { gotoLogin('lock'); return; }
+  if (lockDue()) { bootDone(); gotoLogin('lock'); return; }
   markSeen();
   const c = readCache();
   if (c) applyData(c);
   render(true);
   $('app').hidden = false;
+  bootDone();
   if (!c) {
     try { await loadData(); render(true); }
     catch (e) { if (e.code !== 'SESSION_EXPIRED') toast('Lỗi tải dữ liệu: ' + e.message); }

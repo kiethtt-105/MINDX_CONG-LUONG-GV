@@ -8,7 +8,7 @@ const sb = require('./_sb');
 const CHUNK = 200;
 const CURSOR = 'sheet_cursor';
 const OVERLAP_MS = 5 * 60000;
-const BUDGET_MS = 45000;
+const BUDGET_MS = 30000; // mỗi lệnh gas() có thể tới 25s, nên 30 + 25 < maxDuration 60
 
 const sha = s => crypto.createHash('sha256').update(String(s)).digest();
 function authorize(req) {

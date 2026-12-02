@@ -15,6 +15,22 @@ async function catalog(fresh) {
   }
 }
 
+// Chặn tài khoản đã bị khóa dù cookie còn hạn. Cache 60s; nếu Apps Script lỗi thì cho qua để app vẫn dùng được.
+const statBox = new Map();
+async function assertActive(uid) {
+  const h = statBox.get(uid);
+  if (h && Date.now() - h.at < 60000) {
+    if (!h.ok) throw new HttpError(401, 'SESSION_EXPIRED', 'Tài khoản không còn hoạt động');
+    return;
+  }
+  let a;
+  try { a = await gas('acc', { user: uid }); } catch { return; }
+  const ok = !!(a && a.found && a.status === 'ACTIVE');
+  if (statBox.size > 500) statBox.clear();
+  statBox.set(uid, { at: Date.now(), ok });
+  if (!ok) throw new HttpError(401, 'SESSION_EXPIRED', 'Tài khoản không còn hoạt động');
+}
+
 // Ca trực: Supabase. Hồ sơ, phím tắt, danh mục lương: Apps Script. uid lấy từ phiên đăng nhập.
 const ACTIONS = {
   bootstrap: async (b, uid) => {
@@ -47,5 +63,6 @@ module.exports = route(['POST'], async req => {
   const b = readBody(req);
   const fn = Object.hasOwn(ACTIONS, b.action) ? ACTIONS[b.action] : null;
   if (!fn) throw new HttpError(400, 'UNKNOWN_ACTION', 'Hành động không hợp lệ');
+  await assertActive(req.session.uid);
   return fn(b, req.session.uid);
 });

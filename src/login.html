@@ -28,17 +28,17 @@
 <body>
   <main id="login" class="login">
     <form class="login-card" id="loginForm" novalidate>
-      <img src="img/logo.svg" alt="" class="login-logo" />
-      <h1 id="loginTitle">Bảng Công Giáo Viên</h1>
+      <div class="login-ban"><img src="img/logo.svg" alt="" class="login-logo" /><h1 id="loginTitle">Bảng Công Giáo Viên</h1></div>
+      <div class="login-body">
       <div class="seg wide" id="authTabs"><button type="button" data-mode="login" class="on">Đăng nhập</button><button type="button" data-mode="register">Đăng ký</button></div>
       <label class="f"><span>Mã GV hoặc mã LMS</span><input type="text" id="codeInput" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="40" /></label>
       <label class="f"><span>Mật khẩu</span><div class="pw"><input type="password" id="pinInput" autocomplete="current-password" /><button type="button" class="pw-eye" id="pwEye" data-ic="eye" aria-label="Hiện mật khẩu"></button></div></label>
       <label class="f" id="pin2Box" hidden><span>Nhập lại mật khẩu</span><input type="password" id="pin2Input" autocomplete="new-password" /></label>
       <label class="f" id="inviteBox" hidden><span>Mã mời (nếu có)</span><input type="text" id="inviteInput" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="100" /></label>
-      <p class="hint" id="regHint" hidden>Mã giáo viên gồm 3 đến 30 ký tự: chữ thường, số, dấu chấm, gạch dưới hoặc gạch ngang. Mật khẩu tối thiểu 8 ký tự.</p>
       <p id="loginError" class="login-error" hidden></p>
-      <button type="submit" class="btn primary block" id="btnLogin">Đăng nhập</button>
+      <button type="submit" class="btn primary lg block" id="btnLogin">Đăng nhập</button>
       <p class="by">Design by <b>Tuấn Kiệt</b></p>
+      </div>
     </form>
   </main>
 
