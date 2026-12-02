@@ -7,7 +7,7 @@ const { sbq } = require('./_sb');
 const TOTP_STEP = 30;
 const TOTP_WINDOW = 1;           // chấp nhận lệch ±30 giây
 const ISSUER = 'BCC';
-const TOKEN_MS = 5 * 60000;
+const TOKEN_MS = 2 * 60000;
 const MAX_CREDS = 10;
 const FAIL_WIN = LOGIN_WINDOW_MIN * 60000;
 const TRANSPORTS = ['usb', 'nfc', 'ble', 'internal', 'hybrid', 'smart-card'];
@@ -123,14 +123,8 @@ async function failCheck(uid) {
     if (left > 0) throw new HttpError(429, 'TOO_MANY_ATTEMPTS', `Nhập sai quá nhiều lần, thử lại sau ${Math.ceil(left / 60000)} phút`);
   }
 }
-async function failHit(uid) {
-  const r = (await sbq('GET', 'mfa_fail?select=n,first_at&user_id=eq.' + q(uid)))[0];
-  const fresh = !r || Date.now() - Date.parse(r.first_at) >= FAIL_WIN;
-  await sbq('POST', 'mfa_fail?on_conflict=user_id', {
-    body: { user_id: uid, n: fresh ? 1 : r.n + 1, first_at: fresh ? new Date().toISOString() : r.first_at },
-    prefer: 'resolution=merge-duplicates,return=minimal'
-  });
-}
+// Cộng bộ đếm bằng một lệnh SQL duy nhất (hàm mfa_fail_hit trong migrate_mfa.sql) để các request song song không làm hụt số lần sai
+const failHit = uid => sbq('POST', 'rpc/mfa_fail_hit', { body: { p_uid: uid, p_win_sec: Math.round(FAIL_WIN / 1000) } });
 const failClear = uid => sbq('DELETE', 'mfa_fail?user_id=eq.' + q(uid), { prefer: 'return=minimal' });
 
 // Đăng nhập: kiểm tra mã TOTP; mỗi bước 30 giây chỉ dùng được một lần
