@@ -13,33 +13,16 @@ const COOKIE_NAME = 'gv_session';
 const CFG_KEYS = ['maLms', 'hoTen', 'username', 'emailMindx', 'emailCaNhan', 'chiNhanh', 'khoi', 'viTri', 'ngayVao', 'maHr', 'rank', 'rankHistory'];
 const DEFAULTS = { SESSION_DAYS: 30, LOGIN_MAX_FAILS: 5, LOGIN_WINDOW_MIN: 15, MAX_BATCH: 200 };
 
-const cfgBox = { at: 0, v: {} };
+// Mọi cấu hình đọc từ biến môi trường Vercel (không còn đọc từ Google Sheet).
 const cfg = k => {
-  const x = Number(cfgBox.v[k]);
-  return x > 0 ? x : DEFAULTS[k];
+  const x = Number(process.env[k]);
+  return Number.isFinite(x) && x > 0 ? x : DEFAULTS[k];
 };
-const cfgBool = (k, d) => {
-  const v = String(cfgBox.v[k] == null ? '' : cfgBox.v[k]).trim().toLowerCase();
-  return v ? v === 'true' : d;
+const cfgBool = (k, d = false) => {
+  const v = String(process.env[k] == null ? '' : process.env[k]).trim().toLowerCase();
+  return v ? ['true', '1', 'yes', 'on'].includes(v) : d;
 };
 const sessionMs = () => cfg('SESSION_DAYS') * 86400000;
-
-async function loadCfg() {
-  if (Date.now() - cfgBox.at < 300000) return;
-  cfgBox.at = Date.now();
-  let timer;
-  try {
-    const v = await Promise.race([
-      gas('env'),
-      new Promise((_, rej) => { timer = setTimeout(() => rej(new Error('timeout')), 4000); })
-    ]);
-    if (v && typeof v === 'object') cfgBox.v = v;
-  } catch {
-    cfgBox.at = Date.now() - 240000;
-  } finally {
-    clearTimeout(timer);
-  }
-}
 
 function getEnv() {
   const { GAS_URL, GAS_TOKEN, SESSION_SECRET, PASSWORD_PEPPER, REGISTER_INVITE } = process.env;
@@ -185,7 +168,6 @@ function route(methods, handler, opts = {}) {
         res.setHeader('Allow', methods.join(', '));
         throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'Phương thức không được hỗ trợ');
       }
-      await loadCfg();
       if (needAuth) req.session = session.require(req, res);
       const data = await handler(req, res);
       res.status(200).json({ ok: true, data });
@@ -210,7 +192,13 @@ async function gasOnce(action, payload, uid) {
     const r = await fetch(GAS_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ ...payload, action, token: GAS_TOKEN, uid: uid || '' }),
+      body: JSON.stringify({
+        ...payload,
+        action,
+        token: GAS_TOKEN,
+        uid: uid || '',
+        lim: { max: cfg('LOGIN_MAX_FAILS'), winMin: cfg('LOGIN_WINDOW_MIN') }
+      }),
       redirect: 'follow',
       signal: ctrl.signal
     });
@@ -231,7 +219,8 @@ async function gasOnce(action, payload, uid) {
     if (json.code === 'BAD_REQUEST') throw new HttpError(400, 'BAD_REQUEST', json.error || 'Dữ liệu không hợp lệ');
     if (json.code === 'EXISTS') throw new HttpError(409, 'EXISTS', json.error || 'Đã tồn tại');
     if (json.code === 'BUSY') throw new HttpError(503, 'BUSY', json.error || 'Hệ thống đang bận, thử lại sau giây lát');
-    throw new HttpError(502, 'GAS_ERROR', json.error || 'Lỗi Apps Script');
+    console.error('GAS_ERROR', action, json.error);
+    throw new HttpError(502, 'GAS_ERROR', 'Lỗi Apps Script');
   }
   return json.data;
 }
@@ -319,6 +308,6 @@ function cleanConfig(c) {
 
 module.exports = {
   str, HttpError, getEnv, session, limiter, regLimiter, route, readBody, gas,
-  cfg, cfgBool, loadCfg, hashPassword, checkPassword,
+  cfg, cfgBool, hashPassword, checkPassword,
   parseYear, cleanRows, cleanIds, cleanKeys, cleanConfig
 };
