@@ -1135,3 +1135,15 @@ html.is-busy::after{opacity:1;transition-delay:.12s;animation:busybar 1s linear 
   .tabbar button:not(.tab-add) span{display:none!important}
   .tabbar button:not(.tab-add){padding:0 12px!important}
 }
+
+/* Lịch: danh sách ca trong cột trái hẹp -> bố cục flex, không bị cắt LMS / lương / nút check */
+@media(min-width:1024px){
+  .cal-day .day-items .it{display:flex!important;align-items:center;gap:12px;padding:8px 12px 8px 10px;min-height:52px}
+  .cal-day .day-items .it-time{flex:none;grid-row:auto}
+  .cal-day .day-items .it-body{display:flex!important;flex:1;min-width:0;flex-wrap:wrap;align-items:center;gap:2px 8px}
+  .cal-day .day-items .it-top,.cal-day .day-items .it-sub{grid-row:auto;min-width:0}
+  .cal-day .day-items .it-sub:not(:has(a)){flex:1 1 100%;order:3}
+  .cal-day .day-items .it-sub:has(a){flex:none}
+  .cal-day .day-items .it-side{flex:none;grid-row:auto}
+  .cal-day .day-items .it-side b{min-width:0}
+}
