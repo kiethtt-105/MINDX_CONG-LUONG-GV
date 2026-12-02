@@ -183,6 +183,8 @@ let tPend = null;
 let showSal = false;
 try { showSal = sessionStorage.getItem(SAL_KEY) === '1'; } catch {}
 const saveSal = () => { try { sessionStorage.setItem(SAL_KEY, showSal ? '1' : '0'); } catch {} };
+const weekStart = () => (GVUI.get('gv_ws') === 'sun' ? 0 : 1);
+const homeTab = () => { const t = GVUI.get('gv_home'); return t === 'cal' || t === 'up' ? t : 'home'; };
 const SEEN_KEY = 'gv_seen';
 const LOCK_MSG = 'Đã khóa. Nhập mật khẩu để tiếp tục';
 const lockMin = () => { const n = parseInt(GVUI.get('gv_lock'), 10); return [1, 5, 15].includes(n) ? n : 0; };
@@ -640,6 +642,7 @@ const skeleton = () => '<div class="col-a">' + skBlock(40) + skBlock(138) + skBl
 const TITLES = { home: 'Tổng quan', cal: 'Lịch', up: 'Sắp tới', set: 'Cài đặt', recon: 'Đối soát', profile: 'Hồ sơ & Rank', keys: 'Phím tắt', sound: 'Âm thanh & rung', trash: 'Thùng rác' };
 const SUB = { keys: 'set', sound: 'set', trash: 'set' };
 (function restoreNav() {
+  cur = homeTab();
   try {
     const n = JSON.parse(sessionStorage.getItem(NAV_KEY) || 'null');
     if (!n || typeof n !== 'object') return;
@@ -865,7 +868,8 @@ function vHome() {
 
 function vCal() {
   const [y, m] = month.split('-').map(Number);
-  const lead = (new Date(y, m - 1, 1).getDay() + 6) % 7;
+  const ws = weekStart();
+  const lead = (new Date(y, m - 1, 1).getDay() - ws + 7) % 7;
   const days = new Date(y, m, 0).getDate();
   const total = Math.ceil((lead + days) / 7) * 7;
   const by = {};
@@ -888,7 +892,7 @@ function vCal() {
   return '<div class="col-a">' + periodBar(monthLabel(month)) + heroH
     + `<div class="cal-day"><div class="day-h"><b>${fmtDate(calSel)}</b>${calSel === t ? '<span class="today-tag">Hôm nay</span>' : ''}<span class="sum">${day.length ? day.length + ' ca · ' + mny(sumSal(day)) : ''}</span></div>`
     + `<div class="day-items">${day.map(item).join('')}</div><button type="button" class="btn primary block" style="margin-top:12px" data-act="addDate">Thêm ca</button></div></div>`
-    + `<div class="col-b"><div class="cal"><div class="cal-wd">${['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map(x => `<span>${x}</span>`).join('')}</div><div class="cal-grid">${cells}</div></div></div>`;
+    + `<div class="col-b"><div class="cal"><div class="cal-wd">${(ws ? ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'] : ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7']).map(x => `<span>${x}</span>`).join('')}</div><div class="cal-grid">${cells}</div></div></div>`;
 }
 
 function vUp() {
@@ -907,6 +911,13 @@ function vSet() {
   const row = (act, v, ic, label, cls = '') => `<button type="button" class="${cls}" data-act="${act}"${v ? ` data-v="${v}"` : ''}><span class="mi">${ico(ic)}</span>${label}<span class="chev">${ico('chev')}</span></button>`;
   const th = document.documentElement.getAttribute('data-theme') || 'auto';
   const seg = [['auto', 'Tự động'], ['light', 'Sáng'], ['dark', 'Tối']].map(([v, l]) => `<button type="button" class="${th === v ? 'on' : ''}" data-act="theme" data-v="${v}">${l}</button>`).join('');
+  const acCur = GVUI.A.includes(GVUI.get('gv_ac')) ? GVUI.get('gv_ac') : 'red', densCur = ['compact', 'roomy'].includes(GVUI.get('gv_dens')) ? GVUI.get('gv_dens') : 'normal';
+  const AC_HEX = { red: '#c4161c', blue: '#2a58c2', teal: '#1f9aab', violet: '#7b3fc4' }, AC_LB = { red: 'Đỏ', blue: 'Xanh dương', teal: 'Xanh ngọc', violet: 'Tím' };
+  const swAc = GVUI.A.map(v => `<button type="button" class="${acCur === v ? 'on' : ''}" data-act="uiAc" data-v="${v}" style="background:${AC_HEX[v]}" aria-label="${AC_LB[v]}" title="${AC_LB[v]}"></button>`).join('');
+  const seg2 = (act, cur2, list) => list.map(([v, l]) => `<button type="button" class="${cur2 === v ? 'on' : ''}" data-act="${act}" data-v="${v}">${l}</button>`).join('');
+  const segDens = seg2('uiDens', densCur, [['compact', 'Gọn'], ['normal', 'Vừa'], ['roomy', 'Thoải mái']]);
+  const segHome = seg2('uiHome', homeTab(), [['home', 'Tổng quan'], ['cal', 'Lịch'], ['up', 'Sắp tới']]);
+  const segWs = seg2('uiWs', weekStart() ? 'mon' : 'sun', [['mon', 'Thứ 2'], ['sun', 'Chủ nhật']]);
   const hideOn = GVUI.get('gv_hide') !== '0', lockCur = lockMin();
   const segHide = [['1', 'Bật', hideOn], ['0', 'Tắt', !hideOn]].map(([v, l, on]) => `<button type="button" class="${on ? 'on' : ''}" data-act="secHide" data-v="${v}">${l}</button>`).join('');
   const segLock = [[0, 'Tắt'], [1, '1 phút'], [5, '5 phút'], [15, '15 phút']].map(([v, l]) => `<button type="button" class="${lockCur === v ? 'on' : ''}" data-act="secLock" data-v="${v}">${l}</button>`).join('');
@@ -918,6 +929,11 @@ function vSet() {
     + `<div class="ui-lb">Cỡ chữ</div><div class="seg wide s4">${segFs}</div>`
     + `<div class="ui-lb">Phông chữ</div><div class="seg wide s4">${segFf}</div>`
     + `<div class="ui-prev"><b>${esc(cfg.hoTen || 'Giáo viên')} · 08:23</b><span>Xem trước cỡ chữ và phông chữ</span></div></div>`
+    + `<div class="card"><div class="head"><h3>Hiển thị</h3></div>`
+    + `<div class="ui-lb" style="margin-top:0">Màu nhấn</div><div class="ui-sw">${swAc}</div>`
+    + `<div class="ui-lb">Mật độ danh sách</div><div class="seg wide">${segDens}</div>`
+    + `<div class="ui-lb">Tab mở mặc định</div><div class="seg wide">${segHome}</div>`
+    + `<div class="ui-lb">Tuần bắt đầu từ</div><div class="seg wide">${segWs}</div></div>`
     + `<div class="card"><div class="head"><h3>Bảo mật lương</h3></div>`
     + `<div class="ui-lb" style="margin-top:0">Tự ẩn lương khi rời app</div><div class="seg wide">${segHide}</div>`
     + `<div class="ui-lb">Khóa khi quay lại sau</div><div class="seg wide s4">${segLock}</div>`
@@ -1766,6 +1782,10 @@ const ACT = {
   },
   secHide: b => { try { localStorage.setItem('gv_hide', b.dataset.v); } catch {} renderAll(); },
   secLock: b => { try { localStorage.setItem('gv_lock', b.dataset.v); } catch {} markSeen(); renderAll(); },
+  uiAc: b => { try { localStorage.setItem('gv_ac', b.dataset.v); } catch {} GVUI.apply(); renderAll(); },
+  uiDens: b => { try { localStorage.setItem('gv_dens', b.dataset.v); } catch {} GVUI.apply(); renderAll(); },
+  uiHome: b => { try { localStorage.setItem('gv_home', b.dataset.v); } catch {} renderAll(); },
+  uiWs: b => { try { localStorage.setItem('gv_ws', b.dataset.v); } catch {} renderAll(); },
   uiFs: b => { try { localStorage.setItem('gv_fs', b.dataset.v); } catch {} GVUI.apply(); renderAll(); },
   uiFf: b => { try { localStorage.setItem('gv_ff', b.dataset.v); } catch {} GVUI.apply(); renderAll(); },
   uiReset: () => { try { localStorage.removeItem('gv_fs'); localStorage.removeItem('gv_ff'); } catch {} GVUI.apply(); renderAll(); },
@@ -2227,7 +2247,7 @@ $('loginForm').addEventListener('submit', async e => {
     await Api.login(code, pin);
     try { localStorage.setItem('gv_code', code); localStorage.setItem(TAB_KEY, '1'); } catch {}
     markSeen();
-    cur = 'home';
+    cur = homeTab();
     if (loadCache()) {
       hideLogin();
       renderAll();
