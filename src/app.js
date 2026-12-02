@@ -378,9 +378,16 @@ function setSync(st) {
   if (st === 'busy') txt = n ? 'Đang gửi ' + Math.min(total, total - n + 1) + '/' + total : 'Đang cập nhật';
   else if (st === 'ok') txt = 'Đã đồng bộ' + (lastSyncAt ? ' · ' + hhmm(lastSyncAt) : '');
   else if (st === 'off') txt = 'Offline' + (n ? ' · ' + n + ' chờ gửi' : '');
-  else txt = 'Lỗi · thử lại';
+  else txt = n ? 'Lỗi · ' + n + ' chưa gửi' : 'Lỗi · thử lại';
   $('syncTxt').textContent = txt;
   e.title = txt;
+}
+
+function dropDup(ids) {
+  dropLocal(ids);
+  saveCache();
+  renderAll();
+  toast('Bỏ qua ' + ids.length + ' ca trùng với ca đã có trên Sheet', { ms: 5000 });
 }
 
 async function flush() {
@@ -392,8 +399,10 @@ async function flush() {
   try {
     while (queue.length) {
       const op = queue[0];
-      if (op.k === 'save') await Api.saveShifts(op.rows);
-      else await Api.deleteShifts(op.ids);
+      if (op.k === 'save') {
+        const res = await Api.saveShifts(op.rows);
+        if (res && Array.isArray(res.skipped) && res.skipped.length) dropDup(res.skipped);
+      } else await Api.deleteShifts(op.ids);
       queue.shift();
       saveQueue();
       sent = true;
@@ -817,7 +826,14 @@ function typeCard(list) {
   list.filter(r => !r.cancel).forEach(r => { (by[r.type] = by[r.type] || []).push(r); });
   const ks = Object.keys(by).sort((p, q) => sumSal(by[q]) - sumSal(by[p]));
   if (!ks.length) return '';
-  return `<section class="card"><div class="head"><h3>Theo loại trực</h3></div>${ks.map(k => `<div class="brk-row" style="--th:${hue(k)}"><span class="tag">${esc(k)}</span><span class="muted">${by[k].length} ca · ${fmtSt(sumSt(by[k]))} giờ</span><b>${mny(sumSal(by[k]))}</b></div>`).join('')}</section>`;
+  const total = ks.reduce((s, k) => s + sumSal(by[k]), 0);
+  return `<section class="card"><div class="head"><h3>Theo loại trực</h3></div>${ks.map(k => {
+    const sal = sumSal(by[k]), hv = by[k].reduce((s, r) => s + (r.students || 0), 0);
+    const share = total > 0 ? Math.round(sal / total * 100) : 0;
+    const meta = [by[k].length + ' ca', fmtSt(sumSt(by[k])) + ' giờ', hv ? hv + ' HV' : '', showSal && total > 0 ? share + '%' : ''].filter(Boolean).join(' · ');
+    return `<div class="brk-row" style="--th:${hue(k)}"><span class="tag">${esc(k)}</span><span class="muted">${meta}</span><b>${mny(sal)}</b></div>`
+      + (showSal && total > 0 ? `<div class="brk-bar" style="--th:${hue(k)}"><i style="width:${Math.max(share, 2)}%"></i></div>` : '');
+  }).join('')}</section>`;
 }
 
 function fltHtml() {
@@ -934,6 +950,7 @@ function vSet() {
     + `<div class="ui-lb">Mật độ danh sách</div><div class="seg wide">${segDens}</div>`
     + `<div class="ui-lb">Tab mở mặc định</div><div class="seg wide">${segHome}</div>`
     + `<div class="ui-lb">Tuần bắt đầu từ</div><div class="seg wide">${segWs}</div></div>`
+    + syncCard()
     + `<div class="card"><div class="head"><h3>Bảo mật lương</h3></div>`
     + `<div class="ui-lb" style="margin-top:0">Tự ẩn lương khi rời app</div><div class="seg wide">${segHide}</div>`
     + `<div class="ui-lb">Khóa khi quay lại sau</div><div class="seg wide s4">${segLock}</div>`
@@ -973,6 +990,61 @@ const normKey = e => {
   if (e.key === 'Delete' || e.key === 'Backspace') return 'Del';
   return e.key.length === 1 ? e.key.toUpperCase() : '';
 };
+
+let syncChk = null, syncChkBusy = false;
+const sameRow = (a, b) => ['date', 'type', 'bu', 'shift', 'start', 'end', 'link', 'note', 'classCode'].every(k => String(a[k] ?? '').trim() === String(b[k] ?? '').trim())
+  && (Number(a.salary) || 0) === (Number(b.salary) || 0) && (Number(a.students) || 0) === (Number(b.students) || 0)
+  && !!a.cancel === !!b.cancel && !!a.check === !!b.check;
+
+async function verifySync() {
+  if (syncChkBusy) return;
+  if (!navigator.onLine) return toast('Đang offline');
+  syncChkBusy = true;
+  renderAll();
+  try {
+    if (queue.length) await flush();
+    if (queue.length) {
+      syncChk = { at: Date.now(), pending: queue.length };
+    } else {
+      const d = await Api.bootstrap('');
+      const srvRows = d.rows || [];
+      const srv = new Map(srvRows.map(r => [r.id, r]));
+      const loc = new Map(rows.map(r => [r.id, r]));
+      syncChk = {
+        at: Date.now(),
+        total: rows.length,
+        onlyLocal: rows.filter(r => !srv.has(r.id) && !hiding.has(r.id)),
+        onlySrv: srvRows.filter(r => !loc.has(r.id) && !hiding.has(r.id)),
+        diff: rows.filter(r => srv.has(r.id) && !sameRow(r, srv.get(r.id)))
+      };
+    }
+  } catch (e) {
+    syncChk = e.code === 'SESSION_EXPIRED' ? null : { at: Date.now(), err: e.message || 'Lỗi không xác định' };
+  }
+  syncChkBusy = false;
+  renderAll();
+}
+
+function syncCard() {
+  const n = queue.length, c = syncChk;
+  let st = n ? `<p class="hint sync-bad">Còn ${n} thay đổi chưa gửi lên Google Sheet. Đừng đóng tab cho đến khi chip trên cùng báo "Đã đồng bộ".</p>`
+    : `<p class="hint">Mọi thay đổi trên máy đã được gửi${lastSyncAt ? ' · lần gần nhất ' + hhmm(lastSyncAt) : ''}.</p>`;
+  let res = '';
+  if (c) {
+    if (c.err) res = `<p class="hint sync-bad">Không kiểm tra được: ${esc(c.err)}</p>`;
+    else if (c.pending) res = `<p class="hint sync-bad">Còn ${c.pending} thay đổi chưa gửi được, chưa thể so sánh. Kiểm tra mạng rồi thử lại.</p>`;
+    else {
+      const bad = c.onlyLocal.length + c.onlySrv.length + c.diff.length;
+      if (!bad) res = `<p class="hint sync-ok">Khớp hoàn toàn: ${c.total} ca trên máy giống Google Sheet (lúc ${hhmm(c.at)}).</p>`;
+      else {
+        const ln = (t, l) => (l.length ? `<li>${t}: <b>${l.length}</b> ca${l.length <= 3 ? ' (' + l.map(r => esc(fmtFull(r.date))).join(', ') + ')' : ''}</li>` : '');
+        res = `<p class="hint sync-bad">Có chênh lệch (lúc ${hhmm(c.at)}):</p><ul class="sync-list">${ln('Chỉ có trên máy', c.onlyLocal)}${ln('Chỉ có trên Sheet', c.onlySrv)}${ln('Khác nội dung', c.diff)}</ul>`
+          + `<div class="sync-btns">${c.onlyLocal.length + c.diff.length ? '<button type="button" class="btn sm" data-act="syncPush">Gửi bản trên máy lên Sheet</button>' : ''}${c.onlySrv.length + c.diff.length ? '<button type="button" class="btn sm" data-act="syncPull">Lấy bản từ Sheet về máy</button>' : ''}</div>`;
+      }
+    }
+  }
+  return `<div class="card"><div class="head"><h3>Đồng bộ Google Sheet</h3><button type="button" class="btn sm" data-act="syncCheck"${syncChkBusy ? ' disabled' : ''}>${syncChkBusy ? 'Đang kiểm tra…' : 'Kiểm tra'}</button></div>${st}${res}</div>`;
+}
 
 let trashList = null, trashErr = '', trashBusy = false;
 
@@ -1786,6 +1858,15 @@ const ACT = {
   uiDens: b => { try { localStorage.setItem('gv_dens', b.dataset.v); } catch {} GVUI.apply(); renderAll(); },
   uiHome: b => { try { localStorage.setItem('gv_home', b.dataset.v); } catch {} renderAll(); },
   uiWs: b => { try { localStorage.setItem('gv_ws', b.dataset.v); } catch {} renderAll(); },
+  syncCheck: () => { verifySync(); },
+  syncPush: () => {
+    const c = syncChk;
+    if (!c || !c.onlyLocal) return;
+    const list = [...c.onlyLocal, ...c.diff].map(r => findRow(r.id) || r);
+    syncChk = null;
+    commitRows(list, 'Đã gửi ' + list.length + ' ca lên Sheet');
+  },
+  syncPull: () => { syncChk = null; lastSig = ''; loadAll(true).then(() => { toast('Đã lấy dữ liệu từ Sheet'); renderAll(); }); },
   uiFs: b => { try { localStorage.setItem('gv_fs', b.dataset.v); } catch {} GVUI.apply(); renderAll(); },
   uiFf: b => { try { localStorage.setItem('gv_ff', b.dataset.v); } catch {} GVUI.apply(); renderAll(); },
   uiReset: () => { try { localStorage.removeItem('gv_fs'); localStorage.removeItem('gv_ff'); } catch {} GVUI.apply(); renderAll(); },
@@ -2283,7 +2364,7 @@ setInterval(() => { if (!document.hidden && !$('app').hidden) markSeen(); }, 200
 window.addEventListener('pagehide', markSeen);
 setInterval(() => { if (!document.hidden && cur === 'home') fillNext(); }, 60000);
 window.addEventListener('beforeunload', e => {
-  if (queue.length || flushing) {
+  if (queue.length || flushing || tPend) {
     e.preventDefault();
     e.returnValue = '';
   }
