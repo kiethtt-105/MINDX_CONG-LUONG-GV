@@ -182,7 +182,6 @@ $('loginForm').addEventListener('submit', async e => {
 setMode(mode);
 showError(qs.get('m') || REASONS[reason] || '');
 setTimeout(() => ($('codeInput').value ? $('pinInput') : $('codeInput')).focus(), 80);
-fetch('/api/auth?action=warm', { cache: 'no-store' }).catch(() => {});
 
 if (!reason && UID && !lockDue()) {
   Api.session(true).then(s => { if (s && s.code === UID) location.replace(next); }).catch(() => {});

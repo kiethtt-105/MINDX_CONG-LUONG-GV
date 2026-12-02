@@ -1,64 +1,16 @@
-// Lớp truy cập Supabase (nguồn gốc) cho ca trực. Đặt cạnh _lib.js (thư mục api/).
-// Trả dữ liệu cùng định dạng với Apps Script (listShifts/saveShifts/removeShifts/listTrash_/restoreShifts).
-// Cần biến Vercel: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY.
 const crypto = require('crypto');
-const { HttpError, REQUIRE_BASE } = require('./_lib');
+const { HttpError, REQUIRE_BASE, cfg, sb, getAll } = require('./_lib');
 
 const ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
 const ISO_RE = /^\d{4}-\d{2}-\d{2}$/;
-const TRASH_DAYS = 30;
+const HHMM = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
 const CLASS_TYPES = ['TA', 'LEC', 'MAKEUP'];
+const isFixedType = t => /fixed|cố định/i.test(String(t == null ? '' : t).normalize('NFC'));
 
 const bad = m => new HttpError(400, 'BAD_REQUEST', m);
 const up = v => String(v == null ? '' : v).trim().toUpperCase();
 const newId = () => 'c' + crypto.randomBytes(6).toString('hex');
 const q = encodeURIComponent;
-
-function conf() {
-  const url = String(process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!/^https:\/\/[a-z0-9]{10,40}\.supabase\.co$/.test(url) || !key) {
-    throw new HttpError(500, 'MISSING_ENV', 'Thiếu SUPABASE_URL hoặc SUPABASE_SERVICE_ROLE_KEY');
-  }
-  return { url, key };
-}
-
-async function sb(method, path, opts = {}) {
-  const { url, key } = conf();
-  const headers = { apikey: key };
-  if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
-  if (opts.prefer) headers.Prefer = opts.prefer;
-  let r;
-  try {
-    r = await fetch(url + '/rest/v1/' + path, {
-      method,
-      headers,
-      body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
-      signal: AbortSignal.timeout(8000)
-    });
-  } catch (e) {
-    throw new HttpError(502, 'SUPABASE_UNREACHABLE', e && e.name === 'TimeoutError' ? 'Supabase phản hồi quá chậm' : 'Không gọi được Supabase');
-  }
-  const text = await r.text();
-  let json = null;
-  try { json = text ? JSON.parse(text) : null; } catch {}
-  if (!r.ok) {
-    const e = new HttpError(502, 'SUPABASE_ERROR', 'Lỗi Supabase');
-    e.pg = json && json.code ? String(json.code) : '';
-    e.detail = json && json.message ? String(json.message) : text.slice(0, 200);
-    throw e;
-  }
-  return json;
-}
-
-async function getAll(path) {
-  const out = [];
-  for (let from = 0; ; from += 1000) {
-    const page = await sb('GET', path + '&limit=1000&offset=' + from);
-    out.push(...page);
-    if (page.length < 1000) return out;
-  }
-}
 
 async function pool(items, size, fn) {
   let i = 0;
@@ -83,10 +35,17 @@ const fromDb = r => ({
   note: r.note || '',
   classCode: r.class_code || '',
   students: Number(r.students) || 0,
+  checkouts: Array.isArray(r.checkouts) ? r.checkouts : [],
   cancel: r.cancel === true,
   check: r.checked === true,
   updatedAt: r.updated_at || ''
 });
+
+const coClean = v => {
+  const a = (Array.isArray(v) ? v : []).slice(0, 50).map(x => ({ link: String((x && x.link) || '').trim().slice(0, 500), crm: String((x && x.crm) || '').trim().slice(0, 500), tps: String((x && x.tps) || '').trim().slice(0, 500) }));
+  while (a.length && !a[a.length - 1].link && !a[a.length - 1].crm && !a[a.length - 1].tps) a.pop();
+  return a;
+};
 
 const toDb = (r, uid, id) => ({
   id,
@@ -102,7 +61,8 @@ const toDb = (r, uid, id) => ({
   pct: r.pct === '' || r.pct == null ? null : Number(r.pct),
   note: String(r.note || ''),
   class_code: String(r.classCode || '').trim(),
-  students: Math.max(0, Math.floor(Number(r.students) || 0)),
+  students: r.cancel === true ? 0 : Math.max(0, Math.floor(Number(r.students) || 0)),
+  checkouts: coClean(r.checkouts),
   cancel: r.cancel === true,
   checked: r.check === true
 });
@@ -121,8 +81,9 @@ function problems(r, sets) {
   const iso = String(r.date || '');
   const d = ISO_RE.test(iso) ? new Date(iso + 'T00:00:00Z') : null;
   if (!d || isNaN(d) || d.toISOString().slice(0, 10) !== iso) m.push('Ngày không hợp lệ');
-  // FIXED tính lương cố định, không cần dòng trong RANK_LUONG. Cơ sở không kiểm tra cứng (cơ sở cũ vẫn được dùng).
-  if (sets && sets.hasTypes && up(r.type) && up(r.type) !== 'FIXED' && !sets.types[up(r.type)]) m.push('Loại trực không có trong RANK_LUONG');
+  if (sets && sets.hasTypes && up(r.type) && !isFixedType(r.type) && !sets.types[up(r.type)]) m.push('Loại trực không có trong danh mục lương');
+  if ((r.start && !HHMM.test(String(r.start))) || (r.end && !HHMM.test(String(r.end)))) m.push('Giờ phải dạng HH:MM');
+  if (r.checkouts != null && (!Array.isArray(r.checkouts) || r.checkouts.length > 50)) m.push('Danh sách link checkout không hợp lệ');
   if (r.start && r.end && String(r.start) >= String(r.end)) m.push('Giờ bắt đầu phải trước giờ kết thúc');
   if ((Number(r.salary) || 0) < 0) m.push('Lương không được âm');
   const st = Number(r.students) || 0;
@@ -173,6 +134,7 @@ async function sbSave(uid, rows, sets) {
     if (m.length) throw bad(label + ' thiếu: ' + m.join(', '));
   });
 
+  if (!items.length) return { ids: [], skipped: [], conflicts: [], stamps: {} };
   const dates = items.map(r => r.date).sort();
   const live = await getAll('shifts?select=id,user_id,date,type,bu,shift,start_time,end_time,class_code,cancel&user_id=eq.' + q(uid) +
     '&deleted_at=is.null&date=gte.' + dates[0] + '&date=lte.' + dates[dates.length - 1] + '&order=id');
@@ -190,7 +152,6 @@ async function sbSave(uid, rows, sets) {
     const hit = r.id ? have[r.id] : null;
     const id = r.id || newId();
     if (hit && hit.deleted_at) { out.conflicts.push(id); return; }
-    // REQUIRE_BASE=1: sửa ca đã có mà thiếu updatedAt => coi là xung đột thay vì ghi đè âm thầm.
     if (hit && !r.base && REQUIRE_BASE) { out.conflicts.push(id); return; }
     if (hit && r.base && hit.updated_at !== String(r.base)) { out.conflicts.push(id); return; }
     const k = dupKey(r);
@@ -240,7 +201,7 @@ async function sbSave(uid, rows, sets) {
   return out;
 }
 
-const purge = () => sb('DELETE', 'shifts?deleted_at=lt.' + q(new Date(Date.now() - TRASH_DAYS * 864e5).toISOString()), { prefer: 'return=minimal' });
+const purge = () => sb('DELETE', 'shifts?deleted_at=lt.' + q(new Date(Date.now() - cfg.TRASH_DAYS * 864e5).toISOString()), { prefer: 'return=minimal' });
 
 async function sbRemove(uid, ids) {
   const clean = [...new Set(ids.map(String))].filter(x => ID_RE.test(x));
@@ -268,7 +229,6 @@ async function sbTrash(uid) {
 async function sbRestore(uid, ids) {
   const clean = [...new Set(ids.map(String))].filter(x => ID_RE.test(x));
   if (!clean.length) return { restored: 0 };
-  // Trả kèm updated_at mới để client giữ đúng mốc cho khóa xung đột (trigger có thể đổi updated_at khi khôi phục).
   const base = 'shifts?select=id,updated_at&user_id=eq.' + q(uid) + '&deleted_at=not.is.null&';
   const stamps = {};
   const take = got => { got.forEach(x => { stamps[x.id] = x.updated_at; }); return got.length; };
@@ -290,35 +250,85 @@ async function sbRestore(uid, ids) {
   }
 }
 
-// ---------- Hạ tầng đồng bộ ----------
-const rpc = (fn, args) => sb('POST', 'rpc/' + fn, { body: args || {} });
+let catBox = { at: 0, v: null };
 
-async function getState(key) {
-  const r = await sb('GET', 'sync_state?select=value&key=eq.' + q(key));
-  return r && r[0] ? String(r[0].value || '') : '';
+async function catalog(fresh) {
+  if (!fresh && catBox.v && Date.now() - catBox.at < 60000) return catBox.v;
+  const [ranks, bus, shifts] = await Promise.all([
+    getAll('catalog_ranks?select=rank,type,rate,use_pct,flat&order=rank,type'),
+    getAll('catalog_bus?select=bu,name,lane&order=sort,bu'),
+    getAll('catalog_shifts?select=shift,time,hours&order=sort,shift')
+  ]);
+  const v = {
+    ranks: ranks.map(x => ({ rank: x.rank, type: x.type, rate: Number(x.rate) || 0, usePct: x.use_pct === true, flat: x.flat === true })),
+    bus: bus.map(x => ({ bu: x.bu, name: x.name || '', lane: x.lane || '' })),
+    shifts: shifts.map(x => ({ shift: x.shift, time: x.time || '', hours: x.hours == null ? '' : Number(x.hours) }))
+  };
+  catBox = { at: Date.now(), v };
+  return v;
 }
 
-const setState = (key, value) => sb('POST', 'sync_state?on_conflict=key', {
-  body: { key, value: String(value), updated_at: new Date().toISOString() },
-  prefer: 'resolution=merge-duplicates,return=minimal'
-});
+const catalogBust = () => { catBox = { at: 0, v: null }; };
 
-// Tài khoản gốc ở Sheet; shifts.user_id có khóa ngoại tới accounts nên phải có dòng bên Supabase.
-const accountUpsert = (uid, hash, role, status) => sb('POST', 'accounts?on_conflict=user_id', {
-  body: { user_id: uid, hash, role: role || 'user', status: status || 'ACTIVE' },
-  prefer: 'resolution=merge-duplicates,return=minimal'
-});
+async function profileGet(uid) {
+  const r = (await sb('GET', 'profiles?select=config,hotkeys&user_id=eq.' + q(uid)))[0];
+  const config = r && r.config && typeof r.config === 'object' && !Array.isArray(r.config) ? r.config : {};
+  const keys = r && r.hotkeys && typeof r.hotkeys === 'object' && !Array.isArray(r.hotkeys) ? r.hotkeys : {};
+  return { config, keys };
+}
 
-const accKnown = new Set();
-async function ensureAccount(uid, load) {
-  if (accKnown.has(uid)) return;
-  const have = await sb('GET', 'accounts?select=user_id&user_id=eq.' + q(uid));
-  if (!have.length) {
-    const a = await load();
-    if (!a || !a.found) throw new HttpError(401, 'SESSION_EXPIRED', 'Tài khoản không tồn tại');
-    await accountUpsert(uid, a.hash, a.role, a.status);
+async function profileSave(uid, incoming) {
+  const cur = (await profileGet(uid)).config;
+  await sb('POST', 'profiles?on_conflict=user_id', {
+    body: { user_id: uid, config: { ...cur, ...incoming } },
+    prefer: 'resolution=merge-duplicates,return=minimal'
+  });
+  return true;
+}
+
+async function accInfo(uid) {
+  const a = (await sb('GET', 'accounts?select=role,status&user_id=eq.' + q(uid)))[0];
+  return a ? { found: true, role: a.role, status: a.status } : { found: false, role: '', status: '' };
+}
+
+async function failState(uid) {
+  const r = (await sb('GET', 'login_fail?select=n,first_at&user_id=eq.' + q(uid)))[0];
+  const win = cfg.LOGIN_WINDOW_MIN * 60000;
+  const left = r ? win - (Date.now() - Date.parse(r.first_at)) : 0;
+  if (!r || left <= 0) return { n: 0, wait: 0 };
+  return { n: r.n, wait: r.n >= cfg.LOGIN_MAX_FAILS ? Math.max(1, Math.ceil(left / 60000)) : 0 };
+}
+
+async function accGet(uid) {
+  const [rows, st] = await Promise.all([
+    sb('GET', 'accounts?select=hash,role,status&user_id=eq.' + q(uid)),
+    failState(uid)
+  ]);
+  const a = rows[0];
+  if (!a) return { found: false, wait: st.wait, fails: st.n };
+  return { found: true, hash: a.hash, role: a.role, status: a.status, wait: st.wait, fails: st.n };
+}
+
+const failHit = uid => sb('POST', 'rpc/login_fail_hit', { body: { p_uid: uid, p_win_sec: cfg.LOGIN_WINDOW_MIN * 60 } });
+const failClear = uid => sb('DELETE', 'login_fail?user_id=eq.' + q(uid), { prefer: 'return=minimal' });
+
+async function accCreate(uid, hash) {
+  try {
+    await sb('POST', 'accounts', { body: { user_id: uid, hash, role: 'user', status: 'ACTIVE' }, prefer: 'return=minimal' });
+  } catch (e) {
+    if (e.pg === '23505') throw new HttpError(409, 'EXISTS', 'Mã giáo viên đã được đăng ký');
+    throw e;
   }
-  accKnown.add(uid);
+  return true;
 }
 
-module.exports = { sbq: sb, sbList, sbSave, sbRemove, sbTrash, sbRestore, catalogSets, rpc, getState, setState, accountUpsert, ensureAccount };
+async function accSetPass(uid, hash) {
+  const got = await sb('PATCH', 'accounts?select=user_id&user_id=eq.' + q(uid), { body: { hash }, prefer: 'return=representation' });
+  if (!got.length) throw bad('Tài khoản không tồn tại');
+  return true;
+}
+
+module.exports = {
+  sbq: sb, sbList, sbSave, sbRemove, sbTrash, sbRestore, catalogSets, catalog, catalogBust,
+  profileGet, profileSave, accInfo, accGet, accCreate, accSetPass, failHit, failClear
+};

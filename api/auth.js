@@ -1,7 +1,6 @@
-const { str, HttpError, session, limiter, regLimiter, route, readBody, gas, REGISTER_ENABLED, hashPassword, checkPassword } = require('./_lib');
+const { str, HttpError, session, limiter, regLimiter, route, readBody, cfg, hashPassword, checkPassword } = require('./_lib');
 const sb = require('./_sb');
 const M = require('./_mfa');
-let lastWarm = 0;
 
 const CODE_RE = /^[a-z0-9._-]{3,30}$/;
 const userCode = v => {
@@ -24,18 +23,18 @@ const ACTIONS = {
     const code = userCode(body.code);
     const pin = String(body.pin || '');
     if (!pin) throw new HttpError(400, 'NO_PIN', 'Vui lòng nhập mật khẩu');
-    const acc = await gas('acc', { user: code });
+    const acc = await sb.accGet(code);
     if (acc.wait) throw new HttpError(429, 'TOO_MANY_ATTEMPTS', `Nhập sai quá nhiều lần, thử lại sau ${acc.wait} phút`);
     const ok = await checkPassword(pin, acc.found ? acc.hash : '');
     if (!ok || !acc.found || acc.status !== 'ACTIVE') {
       limiter.fail(req);
-      await gas('failHit', { user: code }).catch(() => {});
+      await sb.failHit(code).catch(() => {});
       throw new HttpError(401, 'BAD_LOGIN', 'Sai mã giáo viên hoặc mật khẩu');
     }
     const mfa = await M.methods(code);
     if (mfa.length) return { mfa: true, code, methods: mfa, token: M.signToken({ t: 'mfa', uid: code }) };
     limiter.reset(req);
-    if (acc.fails) await gas('failClear', { user: code }).catch(() => {});
+    if (acc.fails) await sb.failClear(code).catch(() => {});
     const s = await session.start(req, res, code);
     return { code, role: 'owner', expiresAt: s.exp };
   }, { auth: false }),
@@ -52,7 +51,7 @@ const ACTIONS = {
       limiter.fail(req);
       throw new HttpError(401, 'BAD_MFA', 'Xác thực passkey thất bại');
     }
-    const acc = await gas('acc', { user: uid });
+    const acc = await sb.accInfo(uid);
     if (!acc.found || acc.status !== 'ACTIVE') throw new HttpError(401, 'BAD_LOGIN', 'Tài khoản không còn hoạt động');
     limiter.reset(req);
     const s = await session.start(req, res, uid);
@@ -82,11 +81,11 @@ const ACTIONS = {
       await M.failHit(uid);
       throw new HttpError(401, 'BAD_MFA', method === 'passkey' ? 'Xác thực passkey thất bại' : 'Mã không đúng hoặc đã dùng rồi');
     }
-    const acc = await gas('acc', { user: uid });
+    const acc = await sb.accInfo(uid);
     if (!acc.found || acc.status !== 'ACTIVE') throw new HttpError(401, 'BAD_LOGIN', 'Tài khoản không còn hoạt động');
     await M.failClear(uid);
     limiter.reset(req);
-    if (acc.fails) await gas('failClear', { user: uid }).catch(() => {});
+    await sb.failClear(uid).catch(() => {});
     const s = await session.start(req, res, uid);
     return { code: uid, role: 'owner', expiresAt: s.exp };
   }, { auth: false }),
@@ -94,13 +93,12 @@ const ACTIONS = {
   register: route(['POST'], async (req, res) => {
     regLimiter.check(req);
     regLimiter.fail(req);
-    if (!REGISTER_ENABLED) throw new HttpError(403, 'REGISTER_OFF', 'Đăng ký đang tắt');
+    if (!cfg.REGISTER_ENABLED) throw new HttpError(403, 'REGISTER_OFF', 'Đăng ký đang tắt');
     const body = readBody(req);
     const code = userCode(body.code);
     const pin = newPin(body.pin);
     const hash = await hashPassword(pin);
-    await gas('accNew', { user: code, hash });
-    await sb.accountUpsert(code, hash, 'user', 'ACTIVE').catch(e => console.error('ACC_SYNC', e && e.detail));
+    await sb.accCreate(code, hash);
     const s = await session.start(req, res, code);
     return { code, role: 'owner', expiresAt: s.exp };
   }, { auth: false }),
@@ -108,29 +106,21 @@ const ACTIONS = {
   password: route(['POST'], async req => {
     const body = readBody(req);
     const uid = req.session.uid;
-    const acc = await gas('acc', { user: uid });
+    const acc = await sb.accGet(uid);
     if (acc.wait) throw new HttpError(429, 'TOO_MANY_ATTEMPTS', `Nhập sai quá nhiều lần, thử lại sau ${acc.wait} phút`);
     if (!acc.found || !(await checkPassword(String(body.old || ''), acc.hash))) {
-      await gas('failHit', { user: uid }).catch(() => {});
+      await sb.failHit(uid).catch(() => {});
       throw new HttpError(401, 'BAD_LOGIN', 'Sai mật khẩu hiện tại');
     }
     const pin = newPin(body.pin);
     const hash = await hashPassword(pin);
-    await gas('accPass', { user: uid, hash });
-    await sb.accountUpsert(uid, hash, acc.role, acc.status).catch(e => console.error('ACC_SYNC', e && e.detail));
-    if (acc.fails) await gas('failClear', { user: uid }).catch(() => {});
+    await sb.accSetPass(uid, hash);
+    if (acc.fails) await sb.failClear(uid).catch(() => {});
     return true;
   }),
 
   logout: route(['POST'], async (req, res) => {
     await session.end(req, res);
-    return true;
-  }, { auth: false }),
-
-  warm: route(['GET'], async () => {
-    if (Date.now() - lastWarm < 60000) return true;
-    lastWarm = Date.now();
-    await Promise.race([gas('ping').catch(() => {}), new Promise(r => setTimeout(r, 10000))]);
     return true;
   }, { auth: false }),
 

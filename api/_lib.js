@@ -11,23 +11,94 @@ const bad = msg => new HttpError(400, 'BAD_REQUEST', msg);
 
 const COOKIE_NAME = 'gv_session';
 const CFG_KEYS = ['maLms', 'hoTen', 'username', 'emailMindx', 'emailCaNhan', 'chiNhanh', 'khoi', 'viTri', 'ngayVao', 'maHr', 'rank', 'rankHistory'];
-// Cấu hình vận hành: gán cứng trong code, áp dụng chung cho mọi người dùng (muốn đổi thì sửa ở đây rồi deploy lại).
-// Chỉ các bí mật (GAS_*, SESSION_SECRET, PASSWORD_PEPPER, ...) mới đọc từ biến môi trường Vercel.
-const SESSION_DAYS = 30;
-const LOGIN_MAX_FAILS = 5;
-const LOGIN_WINDOW_MIN = 15;
-const MAX_BATCH = 200;
-const REGISTER_ENABLED = true;
+const CFG_MAX = { rankHistory: 4000 };
 const REQUIRE_BASE = false;
 
-const sessionMs = () => SESSION_DAYS * 86400000;
+const DEFAULTS = {
+  REGISTER_ENABLED: true,
+  SESSION_DAYS: 30,
+  LOGIN_MAX_FAILS: 5,
+  LOGIN_WINDOW_MIN: 15,
+  MAX_BATCH: 200,
+  TRASH_DAYS: 30
+};
+const cfg = { ...DEFAULTS };
+let cfgAt = 0;
+
+function applySettings(rows) {
+  const m = {};
+  rows.forEach(r => { m[r.key] = String(r.value == null ? '' : r.value).trim(); });
+  const n = k => {
+    const v = Math.floor(Number(m[k]));
+    return v > 0 ? v : DEFAULTS[k];
+  };
+  cfg.REGISTER_ENABLED = m.REGISTER_ENABLED ? m.REGISTER_ENABLED.toUpperCase() !== 'FALSE' : DEFAULTS.REGISTER_ENABLED;
+  ['SESSION_DAYS', 'LOGIN_MAX_FAILS', 'LOGIN_WINDOW_MIN', 'MAX_BATCH', 'TRASH_DAYS'].forEach(k => { cfg[k] = n(k); });
+}
+
+async function loadSettings(force) {
+  if (!force && Date.now() - cfgAt < 30000) return cfg;
+  cfgAt = Date.now();
+  try {
+    applySettings(await sb('GET', 'app_settings?select=key,value'));
+  } catch {}
+  return cfg;
+}
+
+const sessionMs = () => cfg.SESSION_DAYS * 86400000;
 
 function getEnv() {
-  const { GAS_URL, GAS_TOKEN, SESSION_SECRET, PASSWORD_PEPPER } = process.env;
-  if (!GAS_URL || !GAS_TOKEN || !SESSION_SECRET || !PASSWORD_PEPPER) {
-    throw new HttpError(500, 'MISSING_ENV', 'Thiếu biến môi trường (GAS_URL, GAS_TOKEN, SESSION_SECRET, PASSWORD_PEPPER)');
+  const { SESSION_SECRET, PASSWORD_PEPPER } = process.env;
+  if (!SESSION_SECRET || !PASSWORD_PEPPER) {
+    throw new HttpError(500, 'MISSING_ENV', 'Thiếu biến môi trường (SESSION_SECRET, PASSWORD_PEPPER)');
   }
-  return { GAS_URL, GAS_TOKEN, SESSION_SECRET, PASSWORD_PEPPER };
+  return { SESSION_SECRET, PASSWORD_PEPPER };
+}
+
+function conf() {
+  const url = String(process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!/^https:\/\/[a-z0-9]{10,40}\.supabase\.co$/.test(url) || !key) {
+    throw new HttpError(500, 'MISSING_ENV', 'Thiếu SUPABASE_URL hoặc SUPABASE_SERVICE_ROLE_KEY');
+  }
+  return { url, key };
+}
+
+async function sb(method, path, opts = {}) {
+  const { url, key } = conf();
+  const headers = { apikey: key };
+  if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
+  if (opts.prefer) headers.Prefer = opts.prefer;
+  let r;
+  try {
+    r = await fetch(url + '/rest/v1/' + path, {
+      method,
+      headers,
+      body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+      signal: AbortSignal.timeout(8000)
+    });
+  } catch (e) {
+    throw new HttpError(502, 'SUPABASE_UNREACHABLE', e && e.name === 'TimeoutError' ? 'Supabase phản hồi quá chậm' : 'Không gọi được Supabase');
+  }
+  const text = await r.text();
+  let json = null;
+  try { json = text ? JSON.parse(text) : null; } catch {}
+  if (!r.ok) {
+    const e = new HttpError(502, 'SUPABASE_ERROR', 'Lỗi Supabase');
+    e.pg = json && json.code ? String(json.code) : '';
+    e.detail = json && json.message ? String(json.message) : text.slice(0, 200);
+    throw e;
+  }
+  return json;
+}
+
+async function getAll(path) {
+  const out = [];
+  for (let from = 0; ; from += 1000) {
+    const page = await sb('GET', path + '&limit=1000&offset=' + from);
+    out.push(...page);
+    if (page.length < 1000) return out;
+  }
 }
 
 const hmac = data => crypto.createHmac('sha256', getEnv().SESSION_SECRET).update(data).digest('base64url');
@@ -95,8 +166,8 @@ const keyOf = req => String(req.headers['x-forwarded-for'] || (req.socket && req
 
 function makeLimiter() {
   const hits = new Map();
-  const max = () => LOGIN_MAX_FAILS;
-  const win = () => LOGIN_WINDOW_MIN * 60000;
+  const max = () => cfg.LOGIN_MAX_FAILS;
+  const win = () => cfg.LOGIN_WINDOW_MIN * 60000;
   return {
     check(req) {
       const h = hits.get(keyOf(req));
@@ -166,6 +237,7 @@ function route(methods, handler, opts = {}) {
         res.setHeader('Allow', methods.join(', '));
         throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'Phương thức không được hỗ trợ');
       }
+      await loadSettings();
       if (needAuth) req.session = session.require(req, res);
       const data = await handler(req, res);
       res.status(200).json({ ok: true, data });
@@ -181,65 +253,10 @@ function route(methods, handler, opts = {}) {
   };
 }
 
-async function gasOnce(action, payload, uid) {
-  const { GAS_URL, GAS_TOKEN } = getEnv();
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 25000);
-  let text;
-  try {
-    const r = await fetch(GAS_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({
-        ...payload,
-        action,
-        token: GAS_TOKEN,
-        uid: uid || '',
-        lim: { max: LOGIN_MAX_FAILS, winMin: LOGIN_WINDOW_MIN }
-      }),
-      redirect: 'follow',
-      signal: ctrl.signal
-    });
-    text = await r.text();
-  } catch (e) {
-    throw new HttpError(502, 'GAS_UNREACHABLE', e.name === 'AbortError' ? 'Apps Script phản hồi quá chậm' : 'Không gọi được Apps Script');
-  } finally {
-    clearTimeout(timer);
-  }
-
-  let json;
-  try {
-    json = JSON.parse(text);
-  } catch {
-    throw new HttpError(502, 'GAS_BAD_RESPONSE', 'Apps Script trả về dữ liệu không hợp lệ (kiểm tra lại deploy / quyền truy cập)');
-  }
-  if (!json.ok) {
-    if (json.code === 'BAD_REQUEST') throw new HttpError(400, 'BAD_REQUEST', json.error || 'Dữ liệu không hợp lệ');
-    if (json.code === 'EXISTS') throw new HttpError(409, 'EXISTS', json.error || 'Đã tồn tại');
-    if (json.code === 'BUSY') throw new HttpError(503, 'BUSY', json.error || 'Hệ thống đang bận, thử lại sau giây lát');
-    console.error('GAS_ERROR', action, json.error);
-    throw new HttpError(502, 'GAS_ERROR', 'Lỗi Apps Script');
-  }
-  return json.data;
-}
-
-async function gas(action, payload = {}, uid = '') {
-  for (let i = 0; ; i++) {
-    try {
-      return await gasOnce(action, payload, uid);
-    } catch (e) {
-      if (e.code !== 'BUSY' || i >= 2) throw e;
-      await new Promise(r => setTimeout(r, 300 + Math.random() * 700));
-    }
-  }
-}
-
 const str = (v, max = 300) => String(v == null ? '' : v).trim().slice(0, max);
 const num = v => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const HHMM = /^\d{2}:\d{2}$/;
-// Phải khớp isFixed_ trong app-script/Data.js
 const isFixed = t => /fixed|cố định/i.test(String(t == null ? '' : t).normalize('NFC'));
-const CFG_MAX = { rankHistory: 4000 };
 
 function parseYear(v) {
   const y = String(v || '').trim();
@@ -268,6 +285,7 @@ function cleanRow(r) {
     pct: r.pct === '' || r.pct == null ? '' : num(r.pct),
     note: str(r.note, 1000),
     students: cancel ? 0 : Math.min(50, Math.max(0, Math.floor(num(r.students)))),
+    checkouts: Array.isArray(r.checkouts) ? r.checkouts.slice(0, 50) : [],
     cancel,
     check: r.check === true
   };
@@ -275,7 +293,7 @@ function cleanRow(r) {
 
 const asList = (v, what) => {
   if (!Array.isArray(v) || !v.length) throw bad('Thiếu ' + what);
-  if (v.length > MAX_BATCH) throw bad(`Tối đa ${MAX_BATCH} ca mỗi lần`);
+  if (v.length > cfg.MAX_BATCH) throw bad(`Tối đa ${cfg.MAX_BATCH} ca mỗi lần`);
   return v;
 };
 
@@ -287,15 +305,6 @@ const cleanIds = v => {
   return ids;
 };
 
-const KEY_ID = /^[a-z]{2,20}$/i;
-
-function cleanKeys(v) {
-  return asList(v, 'phím tắt').map(x => {
-    if (!x || typeof x !== 'object' || !KEY_ID.test(str(x.id, 20))) throw bad('Phím tắt không hợp lệ');
-    return { id: str(x.id, 20), label: str(x.label, 60), key: str(x.key, 20) };
-  });
-}
-
 function cleanConfig(c) {
   if (!c || typeof c !== 'object' || Array.isArray(c)) throw bad('Thiếu dữ liệu hồ sơ');
   const out = {};
@@ -306,7 +315,7 @@ function cleanConfig(c) {
 }
 
 module.exports = {
-  str, HttpError, getEnv, session, limiter, regLimiter, route, readBody, gas,
-  REGISTER_ENABLED, REQUIRE_BASE, LOGIN_MAX_FAILS, LOGIN_WINDOW_MIN, hashPassword, checkPassword,
-  parseYear, cleanRows, cleanIds, cleanKeys, cleanConfig
+  str, HttpError, getEnv, session, limiter, regLimiter, route, readBody, sb, getAll,
+  cfg, loadSettings, REQUIRE_BASE, hashPassword, checkPassword,
+  parseYear, cleanRows, cleanIds, cleanConfig
 };

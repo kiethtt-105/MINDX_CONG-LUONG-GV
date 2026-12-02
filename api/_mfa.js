@@ -1,5 +1,5 @@
 const crypto = require('crypto');
-const { HttpError, getEnv, LOGIN_MAX_FAILS, LOGIN_WINDOW_MIN } = require('./_lib');
+const { HttpError, getEnv, cfg } = require('./_lib');
 const { sbq } = require('./_sb');
 
 const TOTP_STEP = 30;
@@ -7,7 +7,7 @@ const TOTP_WINDOW = 1;
 const ISSUER = 'BCC';
 const TOKEN_MS = 2 * 60000;
 const MAX_CREDS = 10;
-const FAIL_WIN = LOGIN_WINDOW_MIN * 60000;
+const failWin = () => cfg.LOGIN_WINDOW_MIN * 60000;
 const TRANSPORTS = ['usb', 'nfc', 'ble', 'internal', 'hybrid', 'smart-card'];
 
 const q = encodeURIComponent;
@@ -112,12 +112,12 @@ async function methods(uid) {
 
 async function failCheck(uid) {
   const r = (await sbq('GET', 'mfa_fail?select=n,first_at&user_id=eq.' + q(uid)))[0];
-  if (r && r.n >= LOGIN_MAX_FAILS) {
-    const left = FAIL_WIN - (Date.now() - Date.parse(r.first_at));
+  if (r && r.n >= cfg.LOGIN_MAX_FAILS) {
+    const left = failWin() - (Date.now() - Date.parse(r.first_at));
     if (left > 0) throw new HttpError(429, 'TOO_MANY_ATTEMPTS', `Nhập sai quá nhiều lần, thử lại sau ${Math.ceil(left / 60000)} phút`);
   }
 }
-const failHit = uid => sbq('POST', 'rpc/mfa_fail_hit', { body: { p_uid: uid, p_win_sec: Math.round(FAIL_WIN / 1000) } });
+const failHit = uid => sbq('POST', 'rpc/mfa_fail_hit', { body: { p_uid: uid, p_win_sec: Math.round(failWin() / 1000) } });
 const failClear = uid => sbq('DELETE', 'mfa_fail?user_id=eq.' + q(uid), { prefer: 'return=minimal' });
 
 async function checkTotp(uid, code) {

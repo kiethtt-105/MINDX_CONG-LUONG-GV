@@ -122,7 +122,6 @@ const Api = (() => {
     catalog: () => call('catalog'),
     getProfile: () => call('getProfile'),
     saveProfile: config => call('saveProfile', { config }),
-    syncNow: () => request('POST', '/api/sync', {}),
     passkeyBegin: () => request('POST', '/api/auth?action=passkeyBegin', {}),
     passkeyLogin: body => request('POST', '/api/auth?action=passkeyLogin', body),
     mfaOptions: token => request('POST', '/api/auth?action=mfaOptions', { token }),

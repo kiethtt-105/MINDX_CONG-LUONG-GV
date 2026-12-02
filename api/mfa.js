@@ -1,20 +1,19 @@
-const { gas, route, readBody, HttpError, str, checkPassword } = require('./_lib');
+const { route, readBody, HttpError, str, checkPassword } = require('./_lib');
 const sb = require('./_sb');
 const M = require('./_mfa');
 const q = encodeURIComponent;
-const show = e => (e && e.code === 'SUPABASE_ERROR' ? new HttpError(502, 'SUPABASE_ERROR', 'Lỗi Supabase: ' + (e.detail || e.pg || 'không rõ')) : e);
+// Không trả chi tiết lỗi DB ra client (lộ tên bảng/cột); đã có console.error trong route().
+const show = e => e;
 
 async function needPassword(uid, pw) {
-  const acc = await gas('acc', { user: uid });
+  const acc = await sb.accGet(uid);
   if (acc.wait) throw new HttpError(429, 'TOO_MANY_ATTEMPTS', `Nhập sai quá nhiều lần, thử lại sau ${acc.wait} phút`);
   if (!acc.found || !(await checkPassword(String(pw || ''), acc.hash))) {
-    await gas('failHit', { user: uid }).catch(() => {});
+    await sb.failHit(uid).catch(() => {});
     throw new HttpError(401, 'BAD_LOGIN', 'Sai mật khẩu hiện tại');
   }
-  if (acc.fails) await gas('failClear', { user: uid }).catch(() => {});
+  if (acc.fails) await sb.failClear(uid).catch(() => {});
 }
-
-const ready = uid => sb.ensureAccount(uid, () => gas('acc', { user: uid }));
 
 async function firstRecovery(uid) {
   return (await M.recoveryLeft(uid)) ? null : M.makeRecovery(uid);
@@ -25,7 +24,6 @@ const ACTIONS = {
 
   totpBegin: async (b, uid) => {
     await needPassword(uid, b.pw);
-    await ready(uid);
     const s = await M.status(uid);
     if (s.totp) throw new HttpError(409, 'EXISTS', 'TOTP đã được bật');
     return M.beginTotp(uid);
@@ -50,7 +48,6 @@ const ACTIONS = {
 
   passkeyOptions: async (b, uid, req) => {
     await needPassword(uid, b.pw);
-    await ready(uid);
     return M.regOptions(req, uid);
   },
 
