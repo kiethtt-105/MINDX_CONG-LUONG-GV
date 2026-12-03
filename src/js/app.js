@@ -164,10 +164,15 @@ function loadQueue() {
   lsDel(PDEL_KEY);
   rebuildQ();
 }
+let qWarn = false;
 const saveQueue = () => {
   try {
     localStorage.setItem(QUEUE_KEY, JSON.stringify(queue));
-  } catch {}
+    qWarn = false;
+  } catch {
+    // Bộ nhớ đầy / bị chặn: hàng chờ không được ghi xuống đĩa, đóng tab sẽ mất thay đổi chưa gửi
+    if (!qWarn) { qWarn = true; toast('Trình duyệt không lưu được dữ liệu chờ gửi (bộ nhớ đầy hoặc bị chặn). Đừng đóng tab trước khi đồng bộ xong', { kind: 'err', ms: 8000 }); }
+  }
   rebuildQ();
   paintRowStates();
   setSync($('sync').dataset.s);
@@ -967,6 +972,13 @@ function vCal() {
     + side + '</div></div>';
 }
 
+function upDayCard(d, list) {
+  const dt = parseYmd(d), n = daysBetween(today(), d);
+  const rel = n === 1 ? 'Ngày mai' : 'Còn ' + n + ' ngày';
+  return `<section class="up-day"><div class="up-date"><small>${CV_WD[(dt.getDay() + 6) % 7]}</small><b>${pad(dt.getDate())}</b><em>Th ${dt.getMonth() + 1}</em><span>${rel}</span></div>`
+    + `<div class="up-rows"><div class="up-sum"><b>${list.length} ca</b><span>${fmtSt(sumSt(list))} giờ</span><em>${mny(sumSal(list))}</em></div>${list.map(item).join('')}</div></section>`;
+}
+
 function vUp() {
   const list = rows.filter(r => r.date > today()).sort(byDateAsc);
   if (!list.length) return '<div class="empty"><b>Chưa có ca sắp tới</b><button type="button" class="btn primary" data-act="add">Thêm ca</button></div>';
@@ -974,8 +986,13 @@ function vUp() {
   list.forEach(r => (groups[r.date.slice(0, 7)] = groups[r.date.slice(0, 7)] || []).push(r));
   const keys = Object.keys(groups);
   const sum = `<section class="hero"><span class="lb">Dự kiến sắp tới</span><b class="amt">${mny(sumSal(list))}</b><div class="mini"><span><b>${list.length}</b>ca</span><span><b>${fmtSt(sumSt(list))}</b>giờ</span><span><b>${keys.length}</b>tháng</span></div></section>`;
-  const brk = `<section class="card"><div class="head"><h3>Theo tháng</h3></div>${keys.map(k => `<div class="brk-row"><span>${monthLabel(k)}</span><span class="muted">${groups[k].length} ca</span><b>${mny(sumSal(groups[k]))}</b></div>`).join('')}</section>`;
-  return '<div class="col-a">' + sum + brk + '</div><div class="col-b">' + keys.map(k => `<div class="up-m">${monthLabel(k)}<em>${groups[k].length} ca</em></div>${dayGroups(groups[k])}`).join('') + '</div>';
+  const maxN = Math.max(...keys.map(k => groups[k].length));
+  const brk = `<section class="card"><div class="head"><h3>Theo tháng</h3></div>${keys.map(k => `<div class="up-mrow"><div class="brk-row"><span>${monthLabel(k)}</span><span class="muted">${groups[k].length} ca · ${fmtSt(sumSt(groups[k]))} giờ</span><b>${mny(sumSal(groups[k]))}</b></div><div class="brk-bar"><i style="width:${Math.round(groups[k].length / maxN * 100)}%"></i></div></div>`).join('')}</section>`;
+  const byDay = l => { const by = {}; l.forEach(r => (by[r.date] = by[r.date] || []).push(r)); return by; };
+  return '<div class="col-a">' + sum + brk + '</div><div class="col-b">' + keys.map(k => {
+    const by = byDay(groups[k]);
+    return `<div class="up-m">${monthLabel(k)}<em>${groups[k].length} ca · ${fmtSt(sumSt(groups[k]))} giờ</em></div><div class="up-days">${Object.keys(by).sort().map(d => upDayCard(d, by[d])).join('')}</div>`;
+  }).join('') + '</div>';
 }
 
 function vProfile() {
@@ -993,10 +1010,10 @@ function vProfile() {
   const hist = h.length ? `<table class="tbl"><thead><tr><th>Từ ngày</th><th>Rank</th><th></th></tr></thead><tbody>${[...h].reverse().map(x => `<tr><td>${x.from <= SEED_FROM ? 'Trước đó' : fmtFull(x.from)}</td><td><b>${esc(x.rank)}</b>${x.from === curFrom ? ' <span class="tag" style="--th:150">Hiện tại</span>' : ''}</td><td class="n"><button type="button" class="btn sm danger" data-act="delRank" data-from="${esc(x.from)}">Xóa</button></td></tr>`).join('')}</tbody></table>` : '';
   const mine = now ? ranksAt(t).filter(r => r.rank === now) : [];
   const price = mine.length ? `<table class="tbl"><thead><tr><th>Phân loại</th><th class="n">Đơn giá</th><th class="c">%</th></tr></thead><tbody>${mine.map(r => `<tr><td>${esc(r.type)}</td><td class="n">${money(r.rate)}${r.flat ? ' / ca' : '/giờ'}</td><td class="c">${r.usePct ? 'Có' : 'Không'}</td></tr>`).join('')}</tbody></table>` : '';
-  const open = pfOpen(), hidden = !open && !pfShow;
+  const open = pfOpen(), hidden = false;
   const eye = `<button type="button" class="icon-btn" data-act="pfEye" aria-pressed="${!hidden}" aria-label="${hidden ? 'Xem thông tin' : 'Ẩn thông tin'}">${ico(hidden ? 'eyeOff' : 'eye')}</button>`;
   const edit = open ? '<button type="button" class="btn sm" data-act="lockCfg">Khóa lại</button>' : '<button type="button" class="btn sm primary" data-act="unlockCfg">Sửa (cần mật khẩu)</button>';
-  return `<div class="card pf-lockable${hidden ? ' is-locked' : ''}"><div class="head"><h3>Thông tin cá nhân</h3><span class="pf-hd">${open ? '' : eye}${edit}</span></div><div class="pf-fields">${fields}</div>${open ? '<button type="button" class="btn primary block" id="cfgSave" data-act="saveCfg" disabled>Lưu thông tin</button>' : '<p class="hint">' + (hidden ? 'Thông tin đang được ẩn. Bấm con mắt để xem, cần mật khẩu để sửa.' : 'Đang ở chế độ chỉ xem. Cần mật khẩu để sửa.') + '</p>'}</div>`
+  return `<div class="card pf-lockable${hidden ? ' is-locked' : ''}"><div class="head"><h3>Thông tin cá nhân</h3><span class="pf-hd">${edit}</span></div><div class="pf-fields">${fields}</div>${open ? '<button type="button" class="btn primary block" id="cfgSave" data-act="saveCfg" disabled>Lưu thông tin</button>' : '<p class="hint">' + (hidden ? 'Thông tin đang được ẩn. Bấm con mắt để xem, cần mật khẩu để sửa.' : 'Đang ở chế độ chỉ xem. Cần mật khẩu để sửa.') + '</p>'}</div>`
     + `<div class="card"><div class="head"><h3>Rank</h3><span class="tag" style="--th:0">${esc(now || 'Chưa chọn')}</span></div>`
     + `<div class="row2"><label class="f"><span>Rank mới</span><select id="rkSel"><option value="">Chọn</option>${rankOpts}</select></label><label class="f"><span>Hiệu lực từ</span><input type="text" data-pk="date" id="rkFrom" value="${t}" /></label></div>`
     + `<button type="button" class="btn primary block" data-act="applyRank">Áp dụng</button>${hist ? `<div class="scroll-x" style="margin-top:14px">${hist}</div>` : ''}</div>`
@@ -1276,8 +1293,16 @@ function renderChrome() {
   $('salEye').setAttribute('aria-label', showSal ? 'Ẩn lương' : 'Xem lương');
   $('salEye').innerHTML = ico(showSal ? 'eye' : 'eyeOff');
   const canSel = ['home', 'cal', 'up'].includes(cur);
-  $('selBar').hidden = !(selMode && canSel);
-  $('selN').textContent = sel.size;
+  const selOn = selMode && canSel;
+  $('selBar').hidden = !selOn;
+  if (selOn) {
+    const picked = [...sel].map(findRow).filter(Boolean);
+    const allChecked = picked.length > 0 && picked.every(r => r.check);
+    const sb = (act, ic, label, cls = '') => `<button type="button" class="sb-b${cls}" data-act="${act}">${ico(ic)}<span>${label}</span></button>`;
+    $('selBar').innerHTML = `<div class="sb-n"><b>${sel.size}</b><span>ca đã chọn</span></div>`
+      + '<div class="sb-act">' + sb('selAll', 'list', 'Chọn hết') + sb('selChk', 'check', allChecked ? 'Bỏ check' : 'Check') + sb('selDup', 'plus', 'Nhân đôi') + sb('selDel', 'trash', 'Xóa', ' danger') + '</div>'
+      + `<button type="button" class="sb-x" data-act="selDone" aria-label="Thoát chế độ chọn">${ico('close')}</button>`;
+  }
   const v = $('view');
 }
 
@@ -1976,6 +2001,7 @@ const ACT = {
   selDup: openDup,
   selDel: bulkDelete,
   selDone: () => { endSel(); renderAll(); },
+  selAll: () => KEY_ACT.all(),
   calDay: b => { calSel = b.dataset.d; renderAll(); },
   calView: b => { calView = b.dataset.v === 'week' ? 'week' : 'month'; renderAll(); },
   saveCfg,
@@ -2392,12 +2418,12 @@ function pendingText() {
     lines.push('lưu ' + saves.size + ' ca (' + ds.join(', ') + (saves.size > 4 ? '…' : '') + ')');
   }
   if (dels.size) lines.push('xóa ' + dels.size + ' ca');
-  const dk = Object.keys(cfgDraft);
+  const dk = pfOpen() ? Object.keys(cfgDraft) : [];
   if (dk.length) lines.push('hồ sơ chưa bấm Lưu: ' + dk.map(k => (FIELDS.find(f => f[0] === k) || [k, k])[1]).slice(0, 4).join(', '));
   return lines.length ? 'Chưa lưu: ' + lines.join(' · ') : '';
 }
 window.addEventListener('beforeunload', e => {
-  if (!leaving && (queue.length || flushing || Object.keys(cfgDraft).length)) {
+  if (!leaving && (queue.length || flushing || (pfOpen() && Object.keys(cfgDraft).length))) {
     e.preventDefault();
     e.returnValue = '';
     setTimeout(() => { const t = pendingText(); if (t) toast(t, { ms: 9000 }); }, 400);

@@ -18,7 +18,11 @@ const readQueue = () => { try { const q = JSON.parse(lsGet(QUEUE_KEY) || '[]'); 
 const Auth = {
   login(uid) {
     const prev = lsGet('gv_uid');
-    if (prev && prev !== uid) lsDel('gv_cache_v4:' + prev);
+    if (prev && prev !== uid) {
+      lsDel('gv_cache_v4:' + prev);
+      lsDel('gv_mfa_' + prev);
+      try { sessionStorage.removeItem('gv_cfgdraft:' + prev); sessionStorage.removeItem('gv_open'); } catch {}
+    }
     ['gv_cache_v4', 'gv_queue_v1', 'gv_tab'].forEach(lsDel);
     lsSet('gv_uid', uid);
     lsSet('gv_code', uid);
@@ -27,7 +31,11 @@ const Auth = {
     lsDel(CACHE_KEY);
     lsDel(QUEUE_KEY);
     lsDel(FLAG_KEY);
-    try { sessionStorage.removeItem(NAV_KEY); sessionStorage.removeItem(SAL_KEY); } catch {}
+    lsDel(uk('gv_pdel'));
+    lsDel(uk('gv_type'));
+    lsDel(uk('gv_bu'));
+    lsDel('gv_mfa_' + UID);
+    try { sessionStorage.removeItem(NAV_KEY); sessionStorage.removeItem(SAL_KEY); sessionStorage.removeItem('gv_cfgdraft:' + UID); sessionStorage.removeItem('gv_open'); } catch {}
     lsDel('gv_uid');
     lsDel('gv_seen');
   }
@@ -108,7 +116,15 @@ const Api = (() => {
     return json.data;
   }
 
-  const call = (action, body = {}) => request('POST', '/api/data', { action, ...body });
+  const call = (action, body = {}) => {
+    // Cookie phiên dùng chung giữa các tab: nếu tab khác đã đăng nhập/đăng xuất tài khoản khác thì không được gửi dữ liệu của tài khoản này
+    if (UID && lsGet('gv_uid') !== UID) {
+      const msg = 'Tài khoản đã thay đổi ở tab khác, hãy đăng nhập lại';
+      expiredHandler(msg);
+      return Promise.reject(new ApiError(msg, 'SESSION_EXPIRED', 401));
+    }
+    return request('POST', '/api/data', { action, ...body });
+  };
 
   return {
     ApiError,
