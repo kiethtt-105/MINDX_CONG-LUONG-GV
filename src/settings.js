@@ -1,5 +1,5 @@
 let cur = 'set', rows = [], ranks = [], savedAt = 0;
-const TITLES = { set: 'Cài đặt', mfa: 'Bảo mật 2 lớp', trash: 'Thùng rác', pass: 'Đổi mật khẩu' };
+const TITLES = { set: 'Cài đặt', dev: 'Thiết bị đăng nhập', mfa: 'Bảo mật 2 lớp', trash: 'Thùng rác', pass: 'Đổi mật khẩu' };
 
 let mfa = null, mfaErr = '', mfaSetup = null, mfaCodes = null, mfaPwVal = '';
 const QR_URL = 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js';
@@ -110,7 +110,7 @@ async function loadData() {
   if (c && (!c.uid || c.uid === UID)) { applyData(c); return; }
   const d = await Api.bootstrap('');
   if (d.uid && d.uid !== UID) { gotoLogin('expired'); return; }
-  writeCache({ uid: UID, rows: d.rows || [], ranks: d.ranks || [], cfg: d.cfg || {}, BUS: d.bus || [], shifts: d.shifts || [], sig: JSON.stringify([d.rows, d.ranks, d.cfg, d.bus, d.shifts, d.keys]), keys: d.keys || {}, savedAt: Date.now() });
+  writeCache({ uid: UID, rows: d.rows || [], ranks: d.ranks || [], rankVers: d.rankVersions || [], ruleRows: d.types || [], cfg: d.cfg || {}, BUS: d.bus || [], shifts: d.shifts || [], sig: JSON.stringify([d.rows, d.ranks, d.cfg, d.bus, d.shifts, d.keys]), keys: d.keys || {}, savedAt: Date.now() });
   applyData({ rows: d.rows, ranks: d.ranks, cfg: d.cfg, keys: d.keys });
   savedAt = Date.now();
 }
@@ -139,7 +139,7 @@ function vSet() {
   const row = (act, v, ic, label, cls = '') => `<button type="button" class="${cls}" data-act="${act}"${v ? ` data-v="${v}"` : ''}><span class="mi">${ico(ic)}</span>${label}<span class="chev">${ico('chev')}</span></button>`;
   return `<section class="pf-card"><div class="pf-ban"><span class="pf-av">${esc(nm.trim().charAt(0).toUpperCase() || 'G')}</span><div class="pf-nm"><b>${esc(nm.toUpperCase())}</b><span>${esc(cfg.username || cfg.maLms || UID)}</span></div>${now ? `<span class="pf-rk">${esc(now)}</span>` : ''}</div></section>`
     + mfaCard()
-    + `<div class="menu">${row('go', 'trash', 'trash', 'Thùng rác')}${row('go', 'pass', 'lock', 'Đổi mật khẩu')}${row('logout', '', 'out', 'Đăng xuất', 'out')}</div>`
+    + `<div class="menu">${row('go', 'dev', 'key', 'Thiết bị đăng nhập')}${row('go', 'trash', 'trash', 'Thùng rác')}${row('go', 'pass', 'lock', 'Đổi mật khẩu')}${row('logout', '', 'out', 'Đăng xuất', 'out')}</div>`
     + keysCard();
 }
 
@@ -178,6 +178,45 @@ function vTrash() {
   return `<div class="card"><div class="head"><h3>Thùng rác</h3><span class="rk">${trashList.length} ca</span></div>${items}</div>`;
 }
 
+let devList = null, devErr = '', devBusy = false;
+
+async function loadDev() {
+  devBusy = true;
+  devErr = '';
+  try { devList = await Api.sessions(); }
+  catch (e) {
+    if (e.code === 'SESSION_EXPIRED') { devBusy = false; return; }
+    devErr = e.message || 'Không tải được danh sách thiết bị';
+  }
+  devBusy = false;
+  if (cur === 'dev') render();
+}
+
+function devName(ua) {
+  const os = /iPhone|iPad/.test(ua) ? 'iOS' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : 'Thiết bị khác';
+  const br = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox|FxiOS/.test(ua) ? 'Firefox' : /Chrome|CriOS/.test(ua) ? 'Chrome' : /Safari/.test(ua) ? 'Safari' : 'Trình duyệt';
+  return br + ' · ' + os;
+}
+const devTime = t => new Date(t).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+
+function vDev() {
+  const all = `<div class="card"><div class="head"><h3>Đăng xuất hàng loạt</h3></div><p class="hint">Dùng khi mất máy hoặc nghi có người khác đang dùng tài khoản. Thiết bị bị đăng xuất mất quyền sau tối đa 30 giây.</p>`
+    + `<div class="mfa-act"><button type="button" class="btn" data-act="devOthers">Đăng xuất thiết bị khác</button><button type="button" class="btn danger" data-act="devAll">Đăng xuất mọi thiết bị</button></div></div>`;
+  if (devErr) return `<div class="empty"><b>${esc(devErr)}</b><button type="button" class="btn" data-act="devReload">Thử lại</button></div>`;
+  if (devList === null) return '<p class="hint more">Đang tải…</p>';
+  const items = devList.map(d => `<div class="mfa-st"><div><b>${esc(devName(d.ua))}</b><span>${esc([d.geo, 'hoạt động ' + devTime(d.lastSeenAt), 'đăng nhập ' + devTime(d.startedAt)].filter(Boolean).join(' · '))}</span></div>`
+    + (d.current ? '<em class="mfa-b on">Máy này</em>' : `<button type="button" class="btn sm danger" data-act="devOne" data-id="${esc(d.id)}">Đăng xuất</button>`) + '</div>').join('');
+  return `<div class="card"><div class="head"><h3>Đang đăng nhập</h3><span class="rk">${devList.length} thiết bị</span></div>${items || '<p class="hint">Chưa ghi nhận thiết bị nào.</p>'}</div>` + all;
+}
+
+async function devDo(b, fn) {
+  if (!navigator.onLine) return toast('Đang offline');
+  b.disabled = true;
+  try { await fn(); }
+  catch (e) { if (e.code !== 'SESSION_EXPIRED') toast('Lỗi: ' + e.message); }
+  finally { b.disabled = false; }
+}
+
 function renderChrome() {
   $('abTitle').textContent = TITLES[cur];
   $('back').hidden = cur === 'set';
@@ -192,9 +231,10 @@ function render(top = false) {
   const y = window.scrollY;
   Dd.close();
   renderChrome();
-  $('view').innerHTML = '<div class="tps narrow">' + ({ set: vSet, mfa: vMfa, trash: vTrash, pass: vPass })[cur]() + '</div>';
+  $('view').innerHTML = '<div class="tps narrow">' + ({ set: vSet, mfa: vMfa, trash: vTrash, pass: vPass, dev: vDev })[cur]() + '</div>';
   if (cur === 'trash' && trashList === null && !trashBusy && !trashErr) loadTrash();
   if (cur === 'mfa') afterMfa();
+  if (cur === 'dev' && devList === null && !devBusy && !devErr) loadDev();
   window.scrollTo(0, top ? 0 : y);
 }
 
@@ -203,6 +243,7 @@ function go(v, opts = {}) {
   cur = v;
   if (v !== 'set' && !opts.pop && was !== v) history.pushState({ v }, '');
   if (v === 'trash' && was !== 'trash') { trashList = null; trashErr = ''; }
+  if (v === 'dev' && was !== 'dev') { devList = null; devErr = ''; }
   if (v === 'mfa' && was !== 'mfa') { mfaErr = ''; mfaSetup = null; mfaCodes = null; loadMfa(); }
   if (v !== 'mfa') { mfaPwVal = ''; mfaSetup = null; mfaCodes = null; }
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
@@ -280,6 +321,25 @@ const ACT = {
   },
   mfaCodesDone: () => { mfaCodes = null; render(true); },
   go: b => go(b.dataset.v),
+  devReload: () => { devList = null; devErr = ''; render(); },
+  devOne: b => devDo(b, async () => {
+    if (!(await showConfirm('Đăng xuất thiết bị này?', 'Đăng xuất thiết bị'))) return;
+    await Api.revokeSession(b.dataset.id);
+    devList = null; render(); toast('Đã đăng xuất thiết bị');
+  }),
+  devOthers: b => devDo(b, async () => {
+    if (!(await showConfirm('Đăng xuất tất cả thiết bị khác, giữ lại máy này?', 'Đăng xuất thiết bị khác'))) return;
+    await Api.revokeOthers();
+    devList = null; render(); toast('Đã đăng xuất các thiết bị khác');
+  }),
+  devAll: b => devDo(b, async () => {
+    const q = readQueue();
+    if (!(await showConfirm('Đăng xuất mọi thiết bị, gồm cả máy này?' + (q.length ? ' Còn ' + q.length + ' thay đổi chưa đồng bộ sẽ mất.' : ''), 'Đăng xuất mọi thiết bị'))) return;
+    await Api.revokeAll();
+    try { localStorage.removeItem(MFA_KEY()); } catch {}
+    Auth.wipe();
+    location.replace('login.html?r=out');
+  }),
   logout,
   trashReload: () => { trashList = null; trashErr = ''; render(); },
   restore: async b => {

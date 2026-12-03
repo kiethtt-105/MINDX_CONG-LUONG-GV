@@ -1,4 +1,4 @@
-const { str, HttpError, session, limiter, regLimiter, route, readBody, cfg, hashPassword, checkPassword, logVisit } = require('./_lib');
+const { str, HttpError, session, sessions, limiter, regLimiter, route, readBody, cfg, hashPassword, checkPassword, logVisit } = require('./_lib');
 const sb = require('./_sb');
 const M = require('./_mfa');
 
@@ -121,6 +121,8 @@ const ACTIONS = {
     const pin = newPin(body.pin);
     const hash = await hashPassword(pin);
     await sb.accSetPass(uid, hash);
+    // đổi mật khẩu thì đăng xuất các thiết bị khác (bỏ qua nếu chưa chạy migrate)
+    await sessions.revokeAll(uid, req.session.sid).catch(e => console.error('[revoke]', e.detail || e.message));
     if (acc.fails) await sb.failClear(uid).catch(() => {});
     return true;
   }),
@@ -130,7 +132,24 @@ const ACTIONS = {
     return true;
   }, { auth: false }),
 
-  session: route(['GET'], async req => ({ expiresAt: req.session.exp, code: req.session.uid }))
+  session: route(['GET'], async req => ({ expiresAt: req.session.exp, code: req.session.uid })),
+
+  sessions: route(['GET'], async req => sessions.list(req.session.uid, req.session.sid)),
+
+  revokeSession: route(['POST'], async req => {
+    const sid = str(readBody(req).id, 64);
+    if (!/^[a-f0-9]{32}$/.test(sid)) throw new HttpError(400, 'BAD_REQUEST', 'Phiên không hợp lệ');
+    if (sid === req.session.sid) throw new HttpError(400, 'BAD_REQUEST', 'Dùng nút Đăng xuất để thoát thiết bị này');
+    return { done: await sessions.revokeOne(req.session.uid, sid) };
+  }),
+
+  revokeOthers: route(['POST'], async req => sessions.revokeAll(req.session.uid, req.session.sid)),
+
+  revokeAll: route(['POST'], async (req, res) => {
+    await sessions.revokeAll(req.session.uid);
+    await session.end(req, res);
+    return true;
+  })
 };
 
 module.exports = (req, res) => {

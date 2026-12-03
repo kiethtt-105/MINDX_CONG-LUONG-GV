@@ -116,6 +116,7 @@ const rulesOf = types => (Array.isArray(types) && types.length ? Object.fromEntr
 function catalogSets(cat) {
   const types = {}, bus = {};
   ((cat && cat.ranks) || []).forEach(x => { types[up(x.type)] = true; });
+  ((cat && cat.rankVersions) || []).forEach(v => v.ranks.forEach(x => { types[up(x.type)] = true; }));
   ((cat && cat.bus) || []).forEach(x => { bus[up(x.bu)] = true; });
   return { types, bus, rules: rulesOf(cat && cat.types), hasTypes: Object.keys(types).length > 0, hasBus: Object.keys(bus).length > 0 };
 }
@@ -306,18 +307,31 @@ async function sbRestore(uid, ids) {
   }
 }
 
+const missingRel = require('./_sessreg').missing;
+const rankOut = x => ({ rank: x.rank, type: x.type, rate: Number(x.rate) || 0, usePct: x.use_pct === true, flat: x.flat === true });
+// Bảng đơn giá áp dụng cho ngày date: phiên bản mới nhất có from <= date, không có thì bảng gốc.
+function ranksAt(cat, date) {
+  let r = cat.ranks;
+  for (const v of cat.rankVersions || []) { if (v.from <= date) r = v.ranks; else break; }
+  return r;
+}
+
 let catBox = { at: 0, v: null };
 
 async function catalog(fresh) {
   if (!fresh && catBox.v && Date.now() - catBox.at < 60000) return catBox.v;
-  const [ranks, bus, shifts, types] = await Promise.all([
+  const [ranks, bus, shifts, types, vers] = await Promise.all([
     getAll('catalog_ranks?select=rank,type,rate,use_pct,flat&order=rank,type'),
     getAll('catalog_bus?select=bu,name,lane&order=sort,bu'),
     getAll('catalog_shifts?select=shift,time,hours&order=sort,shift'),
-    getAll('catalog_types?select=type,need_link,need_students,need_class&order=sort,type').catch(() => [])
+    getAll('catalog_types?select=type,need_link,need_students,need_class&order=sort,type').catch(() => []),
+    // chưa chạy migrate thì coi như không có phiên bản; lỗi khác phải ném ra để không tính lương bằng đơn giá cũ
+    getAll('catalog_rank_versions?select=effective_from,ranks,note,created_by,created_at&order=effective_from')
+      .catch(e => { if (missingRel(e)) return []; throw e; })
   ]);
   const v = {
-    ranks: ranks.map(x => ({ rank: x.rank, type: x.type, rate: Number(x.rate) || 0, usePct: x.use_pct === true, flat: x.flat === true })),
+    ranks: ranks.map(rankOut),
+    rankVersions: vers.map(v => ({ from: v.effective_from, note: v.note || '', by: v.created_by || '', createdAt: v.created_at || '', ranks: (Array.isArray(v.ranks) ? v.ranks : []).map(rankOut) })),
     bus: bus.map(x => ({ bu: x.bu, name: x.name || '', lane: x.lane || '' })),
     shifts: shifts.map(x => ({ shift: x.shift, time: x.time || '', hours: x.hours == null ? '' : Number(x.hours) })),
     types: types.map(x => ({ type: x.type, needLink: x.need_link === true, needStudents: x.need_students === true, needClass: x.need_class === true }))
@@ -389,5 +403,5 @@ async function accSetPass(uid, hash) {
 module.exports = {
   sbq: sb, sbList, sbSave, sbRemove, sbTrash, sbRestore, catalogSets, catalog, catalogBust,
   profileGet, profileSave, accInfo, accGet, accCreate, accSetPass, failHit, failClear,
-  calcSalary
+  calcSalary, ranksAt
 };

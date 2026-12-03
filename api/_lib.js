@@ -149,22 +149,28 @@ function writeCookie(req, res, token, maxAgeSec) {
   res.setHeader('Set-Cookie', parts.join('; '));
 }
 
-const fresh = (sid, uid, now = Date.now()) => ({ sid, uid, exp: now + sessionMs() });
+// iat = lúc đăng nhập, giữ nguyên khi gia hạn trượt (dùng để so với mốc "đăng xuất mọi thiết bị").
+const fresh = (sid, uid, iat, now = Date.now()) => ({ sid, uid, iat, exp: now + sessionMs() });
+const sessions = require('./_sessreg')({ sb, sessionMs, HttpError });
 
 const session = {
   async start(req, res, uid) {
-    const s = fresh(crypto.randomBytes(16).toString('hex'), uid);
+    const s = fresh(crypto.randomBytes(16).toString('hex'), uid, Date.now());
+    await sessions.add(req, s);
     writeCookie(req, res, sign(s), Math.floor(sessionMs() / 1000));
     return s;
   },
-  require(req, res) {
+  async require(req, res) {
     const p = verify(readCookie(req));
     if (!p) throw new HttpError(401, 'SESSION_EXPIRED', 'Phiên đăng nhập đã hết hạn');
-    const next = fresh(p.sid, p.uid);
+    await sessions.check(req, p);
+    const next = fresh(p.sid, p.uid, p.iat || 0);
     if (res) writeCookie(req, res, sign(next), Math.floor(sessionMs() / 1000));
     return next;
   },
   async end(req, res) {
+    const p = verify(readCookie(req));
+    if (p) await sessions.close(req, p);
     writeCookie(req, res, '', 0);
   }
 };
@@ -245,7 +251,7 @@ function route(methods, handler, opts = {}) {
         throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'Phương thức không được hỗ trợ');
       }
       await loadSettings();
-      if (needAuth) req.session = session.require(req, res);
+      if (needAuth) req.session = await session.require(req, res);
       const data = await handler(req, res);
       res.status(200).json({ ok: true, data });
     } catch (e) {
@@ -351,7 +357,7 @@ function cleanConfig(c) {
 }
 
 module.exports = {
-  str, HttpError, getEnv, session, limiter, regLimiter, route, readBody, sb, getAll,
+  str, HttpError, getEnv, session, sessions, limiter, regLimiter, route, readBody, sb, getAll,
   cfg, loadSettings, REQUIRE_BASE, hashPassword, checkPassword, logVisit, touchSeen,
   parseYear, cleanRows, cleanIds, cleanConfig
 };

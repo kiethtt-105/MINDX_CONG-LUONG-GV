@@ -15,6 +15,7 @@ async function hardDeleteUser(id) {
   await del('mfa_totp');
   await del('mfa_credentials');
   await del('login_fail');
+  try { await del('user_sessions'); } catch (e) { if (!missing(e)) throw e; }
   await M.cleanup(id);
   await del('accounts');
 }
@@ -34,6 +35,9 @@ async function sweep() {
       out.logs += (await sb.sbq('DELETE', t + '?select=id&at=lt.' + q(iso(cfg.LOG_DAYS)), { prefer: 'return=representation' })).length;
     } catch (e) { if (!missing(e)) throw e; }
   }
+  // 4) phiên đã hết hạn hơn 1 ngày (cookie tương ứng không còn dùng được)
+  try { await sb.sbq('DELETE', 'user_sessions?expires_at=lt.' + q(iso(1)), { prefer: 'return=minimal' }); }
+  catch (e) { if (!missing(e)) throw e; }
   return out;
 }
 

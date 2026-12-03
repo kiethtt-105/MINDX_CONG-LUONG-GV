@@ -150,6 +150,17 @@
     #rowBody .f small{font-weight:500;color:var(--mut)}
     textarea.mono{height:auto;padding:10px 12px;font:13px/1.45 ui-monospace,Menlo,Consolas,monospace}
     #rowBody textarea.bad{border-color:var(--bad)}
+    .hv{display:flex;gap:8px;overflow-x:auto;margin-bottom:14px;padding-bottom:2px}
+    .hv .chip{flex:none}
+    .rg{display:flex;flex-wrap:wrap;align-items:end;gap:10px;margin-bottom:14px}
+    .rg .f{margin:0}
+    .rg input,.rg select{height:44px;width:auto}
+    .chart{display:block;width:100%;height:150px}
+    .chart rect.b{fill:var(--pri)}
+    .chart rect.h{fill:transparent}
+    .chart rect.h:hover{fill:var(--tint);opacity:.5}
+    .chart-x{display:flex;justify-content:space-between;font-size:calc(12px*var(--fs,1));color:var(--mut)}
+    .fnd{overflow-wrap:anywhere}
     @media(max-width:700px){.intro h2{font-size:calc(20px*var(--fs,1))}.adm-grid{grid-template-columns:1fr}}
   </style>
 </head>
@@ -196,6 +207,7 @@
 
   <div id="toast" role="status" aria-live="polite"></div>
   <script src="core.js"></script>
+  <script src="admin-insights.js"></script>
 
 <script>
 (function () {
@@ -303,6 +315,8 @@
     mfa_credentials: ['Xác thực 2 lớp: passkey', 'Các passkey / khóa bảo mật đã đăng ký cho từng tài khoản.'],
     mfa_recovery: ['Mã dự phòng 2 lớp', 'Mã dự phòng dùng khi mất điện thoại hoặc khóa. Mã luôn lưu dạng băm.'],
     login_fail: ['Đăng nhập sai (mật khẩu)', 'Số lần nhập sai mật khẩu để tạm khóa khi sai quá nhiều lần.'],
+    user_sessions: ['Phiên đăng nhập', 'Mỗi thiết bị đang hoặc đã đăng nhập. Thu hồi ở mục Người dùng.'],
+    catalog_rank_versions: ['Danh mục: đơn giá theo ngày', 'Các phiên bản đơn giá. Sửa ở mục Danh mục.'],
     mfa_fail: ['Đăng nhập sai (mã 2 lớp)', 'Số lần nhập sai mã xác thực 2 lớp.'],
     shifts: ['Ca trực', 'Toàn bộ ca của mọi giáo viên, kể cả ca đã xóa mềm (nằm trong thùng rác).'],
     catalog_ranks: ['Danh mục: bậc lương', 'Đơn giá theo bậc và loại trực dùng để tính lương.'],
@@ -314,9 +328,9 @@
     visit_log: ['Nhật ký truy cập', 'Ghi lại các lượt đăng nhập và truy cập vào ứng dụng.']
   };
   const GROUPS = [
-    ['Tài khoản và bảo mật', 'Ai được đăng nhập và các lớp bảo vệ của họ.', ['accounts', 'profiles', 'mfa_totp', 'mfa_credentials', 'mfa_recovery', 'login_fail', 'mfa_fail']],
+    ['Tài khoản và bảo mật', 'Ai được đăng nhập và các lớp bảo vệ của họ.', ['accounts', 'profiles', 'mfa_totp', 'mfa_credentials', 'mfa_recovery', 'login_fail', 'mfa_fail', 'user_sessions']],
     ['Dữ liệu ca trực', 'Dữ liệu chính của ứng dụng.', ['shifts']],
-    ['Danh mục và cài đặt', 'Bảng tham chiếu dùng để tính lương và điền form.', ['catalog_ranks', 'catalog_types', 'catalog_bus', 'catalog_shifts', 'app_settings']],
+    ['Danh mục và cài đặt', 'Bảng tham chiếu dùng để tính lương và điền form.', ['catalog_ranks', 'catalog_rank_versions', 'catalog_types', 'catalog_bus', 'catalog_shifts', 'app_settings']],
     ['Nhật ký', 'Dùng để truy vết ai đã làm gì và khi nào.', ['admin_log', 'visit_log']]
   ];
   const LOGS = [
@@ -366,7 +380,7 @@
     const kpi = (cls, ic, n, l, go) => '<' + (go ? 'button type="button" data-go="' + go + '"' : 'div') + ' class="kpi ' + cls + '"><span class="ki">' + ico(ic) + '</span><div><b>' + n + '</b><span>' + l + '</span></div></' + (go ? 'button' : 'div') + '>';
     const pr = problems(), bad = pr.filter(p => p[0] !== 'ok').length;
     drawTabs(bad);
-    pane.innerHTML = intro('Tổng quan', 'Tình hình hệ thống trong một màn hình. Số liệu lấy trực tiếp từ cơ sở dữ liệu mỗi lần mở trang.')
+    pane.innerHTML = Ins.chips() + intro('Tổng quan', 'Tình hình hệ thống trong một màn hình. Số liệu lấy trực tiếp từ cơ sở dữ liệu mỗi lần mở trang.')
       + '<div class="kpis">' + kpi('', 'me', u.length, 'Tài khoản', 'users') + kpi('ok', 'check', act, 'Đang hoạt động', 'users')
       + (data.seenOk === false ? '' : kpi('info', 'me', u.filter(x => x.seen && Date.now() - new Date(x.seen) < 7 * 864e5).length, 'Dùng app 7 ngày qua', 'users'))
       + kpi('info', 'lock', with2 + '/' + u.length, 'Đã bật 2 lớp', 'users') + kpi('', 'cal', tot.s, 'Ca trực', 'db')
@@ -411,6 +425,7 @@
       (protect ? '' : '<button class="btn sm" data-a="toggle">' + (u.status === 'ACTIVE' ? 'Khóa tài khoản' : 'Mở khóa') + '</button>' +
       '<button class="btn sm" data-a="role">' + (u.role === 'admin' ? 'Hạ xuống giáo viên' : 'Cấp quyền admin') + '</button>') +
       '<button class="btn sm" data-a="reset">Đặt lại mật khẩu</button>' +
+      (isMe(u) ? '' : '<button class="btn sm" data-a="logoutAll">Đăng xuất mọi thiết bị</button>') +
       (u.fails ? '<button class="btn sm" data-a="unlock">Xóa lần sai</button>' : '') +
       (has2 ? '<button class="btn sm" data-a="rec">Mã dự phòng</button><button class="btn sm" data-a="mfaoff">Tắt 2 lớp</button>' : '') +
       (protect ? '' : '<button class="btn sm danger" data-a="del">Xóa tài khoản</button>') + '</div></div>';
@@ -439,7 +454,7 @@
     selU.clear(); ids.forEach(i => selU.add(i));
     el.hidden = !ids.length;
     el.innerHTML = '<b>Đã chọn ' + ids.length + '</b><button type="button" class="btn sm" data-a="bkAll">Chọn tất cả đang lọc</button><button type="button" class="btn sm" data-a="bkNone">Bỏ chọn</button><span class="grow"></span>' +
-      '<button type="button" class="btn sm" data-a="bkLock">Khóa</button><button type="button" class="btn sm" data-a="bkUnlock">Mở khóa</button><button type="button" class="btn sm" data-a="bkFails">Xóa lần sai</button><button type="button" class="btn sm" data-a="bkCsv">Xuất CSV</button>';
+      '<button type="button" class="btn sm" data-a="bkLock">Khóa</button><button type="button" class="btn sm" data-a="bkUnlock">Mở khóa</button><button type="button" class="btn sm" data-a="bkFails">Xóa lần sai</button><button type="button" class="btn sm" data-a="bkLogout">Đăng xuất thiết bị</button><button type="button" class="btn sm" data-a="bkCsv">Xuất CSV</button>';
   }
   async function bulk(a) {
     if (a === 'bkNone') { selU.clear(); return drawUserList(); }
@@ -447,10 +462,10 @@
     const ids = [...selU];
     if (!ids.length) return toast('Chưa chọn tài khoản nào');
     if (a === 'bkCsv') return csvUsers(new Set(ids));
-    const op = { bkLock: 'lock', bkUnlock: 'unlock', bkFails: 'clearFails' }[a];
-    const L = { lock: 'Khóa', unlock: 'Mở khóa', clearFails: 'Xóa số lần nhập sai của' }[op];
+    const op = { bkLock: 'lock', bkUnlock: 'unlock', bkFails: 'clearFails', bkLogout: 'logout' }[a];
+    const L = { lock: 'Khóa', unlock: 'Mở khóa', clearFails: 'Xóa số lần nhập sai của', logout: 'Đăng xuất mọi thiết bị của' }[op];
     const names = ids.slice(0, 10).join(', ') + (ids.length > 10 ? ' và ' + (ids.length - 10) + ' tài khoản khác' : '');
-    if (!await ask({ title: L + ' hàng loạt', msg: L + ' ' + ids.length + ' tài khoản?\n' + names, ok: L.split(' ')[0], danger: op === 'lock' })) return;
+    if (!await ask({ title: L + ' hàng loạt', msg: L + ' ' + ids.length + ' tài khoản?\n' + names, ok: op === 'logout' ? 'Đăng xuất' : L.split(' ')[0], danger: op === 'lock' })) return;
     const r = await api('userBulk', { uids: ids, op });
     selU.clear(); await loadUsers(); drawUsers(); toast('Đã xử lý ' + r.done + ' tài khoản');
   }
@@ -541,6 +556,10 @@
       return;
     }
     if (a === 'unlock') { await api('userUnlock', { uid }); return refresh('Đã xóa số lần nhập sai của ' + uid); }
+    if (a === 'logoutAll') {
+      if (!await ask({ title: 'Đăng xuất mọi thiết bị', msg: 'Đăng xuất ' + uid + ' khỏi mọi thiết bị? Có hiệu lực sau tối đa 30 giây. Mật khẩu không đổi.', ok: 'Đăng xuất' })) return;
+      await api('userLogout', { uid }); return refresh('Đã đăng xuất mọi thiết bị của ' + uid);
+    }
     if (a === 'mfaoff') {
       if (!await ask({ title: 'Tắt xác thực 2 lớp', msg: 'Tắt toàn bộ xác thực 2 lớp (ứng dụng, passkey, mã dự phòng) của ' + uid + '? Chỉ làm khi họ mất thiết bị.', ok: 'Tắt', danger: true })) return;
       await api('userMfaOff', { uid }); return refresh('Đã tắt xác thực 2 lớp của ' + uid);
@@ -669,7 +688,8 @@
       '<p class="hint">Thứ tự dòng là thứ tự hiển thị. Lưu sẽ thay toàn bộ bảng này; dòng để trống bị bỏ qua.</p></div>';
   function drawCatalog() {
     if (tab !== 'catalog' || !cat) return;
-    pane.innerHTML = intro('Danh mục', 'Dữ liệu tham chiếu của ứng dụng: bậc lương, cơ sở, ca và quy tắc từng loại trực. Mỗi bảng được lưu riêng.') + Object.keys(NAMES).map(cardHtml).join('');
+    pane.innerHTML = intro('Danh mục', 'Dữ liệu tham chiếu của ứng dụng: bậc lương, cơ sở, ca và quy tắc từng loại trực. Mỗi bảng được lưu riêng.') + Object.keys(NAMES).map(cardHtml).join('') + '<div id="verHost"></div>';
+    Ins.versions();
   }
   pane.addEventListener('click', e => {
     if (tab !== 'catalog') return;
@@ -724,7 +744,7 @@
 
   let dbMeta = [], T = null, cur = null, logName = 'admin_log';
   const St = { page: 0, size: 50, q: '', order: '', dir: 'desc', rows: [], total: 0, sel: new Set(), days: '', f: {} };
-  const ACTS = [['userSet', 'Khóa / đổi quyền'], ['userReset', 'Đặt lại mật khẩu'], ['userUnlock', 'Xóa lần sai'], ['userMfaOff', 'Tắt 2 lớp'], ['recShow', 'Xem mã dự phòng'], ['recIssue', 'Cấp mã dự phòng'], ['userDelete', 'Xóa tài khoản'], ['shiftOp', 'Thao tác ca'], ['purgeTrash', 'Dọn thùng rác'], ['settingsSave', 'Lưu cài đặt'], ['catalogSave', 'Lưu danh mục'], ['dbSave', 'Sửa / thêm dòng DB'], ['dbDelete', 'Xóa dòng DB'], ['userBulk', 'Thao tác hàng loạt'], ['userRestore', 'Khôi phục tài khoản'], ['userPurge', 'Xóa vĩnh viễn tài khoản'], ['sweepNow', 'Dọn dẹp']];
+  const ACTS = [['userSet', 'Khóa / đổi quyền'], ['userReset', 'Đặt lại mật khẩu'], ['userUnlock', 'Xóa lần sai'], ['userMfaOff', 'Tắt 2 lớp'], ['recShow', 'Xem mã dự phòng'], ['recIssue', 'Cấp mã dự phòng'], ['userDelete', 'Xóa tài khoản'], ['shiftOp', 'Thao tác ca'], ['purgeTrash', 'Dọn thùng rác'], ['settingsSave', 'Lưu cài đặt'], ['catalogSave', 'Lưu danh mục'], ['dbSave', 'Sửa / thêm dòng DB'], ['dbDelete', 'Xóa dòng DB'], ['userBulk', 'Thao tác hàng loạt'], ['userRestore', 'Khôi phục tài khoản'], ['userPurge', 'Xóa vĩnh viễn tài khoản'], ['sweepNow', 'Dọn dẹp'], ['userLogout', 'Đăng xuất thiết bị'], ['versionSave', 'Lưu đơn giá theo ngày'], ['versionDelete', 'Xóa đơn giá theo ngày'], ['backupCreate', 'Tạo sao lưu'], ['backupRestore', 'Khôi phục sao lưu']];
   const logFilters = () => {
     let x = '';
     if (T.cols.some(c => c.n === 'at')) x += '<select id="lgDays" aria-label="Khoảng thời gian"><option value="">Mọi lúc</option><option value="1">24 giờ qua</option><option value="7">7 ngày qua</option><option value="30">30 ngày qua</option></select>';
@@ -904,7 +924,7 @@
     pane.innerHTML = '<p class="hint adm-load">Đang tải…</p>';
     window.scrollTo({ top: 0 });
     await run(async () => {
-      if (t === 'home') { await loadUsers(); await drawHome(); }
+      if (t === 'home') { if (Ins.view() === 'now') { await loadUsers(); await drawHome(); } else await Ins.draw(); }
       else if (t === 'users') { await loadUsers(); drawUsers(); }
       else if (t === 'settings') { await loadUsers(); drawSettings(); }
       else if (t === 'db') await dbHome();
@@ -912,6 +932,7 @@
       else { cat = await api('catalog'); drawCatalog(); }
     });
   }
+  const Ins = AdminInsights({ pane, api, run, ask, intro, short, tab: () => tab, show, getCat: () => cat });
   $('tabbar').onclick = e => { const b = e.target.closest('[data-t]'); if (b) show(b.dataset.t); };
   $('goApp').onclick = () => { location.href = 'index.html'; };
   document.querySelectorAll('[data-ic]').forEach(el => { el.innerHTML = ico(el.dataset.ic); });

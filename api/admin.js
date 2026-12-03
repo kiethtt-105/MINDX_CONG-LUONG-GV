@@ -1,5 +1,7 @@
 const crypto = require('crypto');
-const { route, readBody, HttpError, hashPassword, loadSettings, getAll, cfg } = require('./_lib');
+const { route, readBody, HttpError, hashPassword, checkPassword, sessions, loadSettings, getAll, cfg } = require('./_lib');
+const insights = require('./_insights');
+const backup = require('./_backup');
 const sb = require('./_sb');
 const M = require('./_mfa');
 const { sweep, hardDeleteUser } = require('./_sweep');
@@ -68,8 +70,8 @@ const diffRow = (oldR, body) => {
   });
   return o;
 };
-const QUIET = ['users', 'shifts', 'catalog', 'dbTables', 'dbRows'];      // chỉ đọc: không ghi log
-const SELF_LOG = ['dbSave', 'dbDelete', 'catalogSave', 'sweepNow'];                   // tự ghi log (kèm giá trị trước/sau) sau khi thành công
+const QUIET = ['users', 'shifts', 'catalog', 'dbTables', 'dbRows', 'report', 'trend', 'anomalies', 'health', 'backupInspect'];      // chỉ đọc: không ghi log
+const SELF_LOG = ['dbSave', 'dbDelete', 'catalogSave', 'sweepNow', 'versionSave', 'versionDelete', 'backupCreate', 'backupRestore'];                   // tự ghi log (kèm giá trị trước/sau) sau khi thành công
 const logAct = (actor, action, target, detail) =>
   sb.sbq('POST', 'admin_log', { body: { actor, action, target: String(target || '').slice(0, 200), detail }, prefer: 'return=minimal' })
     .catch(e => console.error('[admin_log]', e.detail || e.message));
@@ -95,6 +97,8 @@ const DB = {
   mfa_recovery: TB('2 lớp · Mã dự phòng', ['user_id', 'code_hash'], 'user_id:t used_at:d code_hash:d', { add: false, edit: false }),
   mfa_fail: TB('Sai mã 2 lớp', ['user_id'], 'user_id:t n:d first_at:d', { add: false, edit: false }),
   login_fail: TB('Sai mật khẩu', ['user_id'], 'user_id:t n:d first_at:d', { add: false, edit: false }),
+  user_sessions: TB('Phiên đăng nhập', ['sid'], 'sid:d user_id:t ua:t geo:t started_at:d last_seen_at:d expires_at:d revoked_at:d', { add: false, edit: false, del: false, sort: 'last_seen_at', dir: 'desc' }),
+  catalog_rank_versions: TB('Danh mục · Đơn giá theo ngày', ['effective_from'], 'effective_from:d note:t ranks:d created_by:t created_at:d', { add: false, edit: false, del: false, sort: 'effective_from', dir: 'desc' }),
   admin_log: TB('Nhật ký quản trị', ['id'], 'id:d at:d actor:t action:t target:t detail:j', { add: false, edit: false, del: false, sort: 'at', dir: 'desc' }),
   visit_log: TB('Nhật ký truy cập', ['id'], 'id:d at:d user_id:t result:t geo:t ua:t', { add: false, edit: false, del: false, sort: 'at', dir: 'desc' })
 };
@@ -135,7 +139,78 @@ const patchAcc = async (qs, body) => {
   }
 };
 
+// Thu hồi phiên kèm theo thao tác khác: chưa chạy migrate thì chỉ ghi log, không làm hỏng thao tác chính.
+const kick = (id, keep) => sessions.revokeAll(id, keep).catch(e => console.error('[revoke]', e.detail || e.message));
+
+// Xác nhận lại mật khẩu admin trước thao tác nhạy cảm (sao lưu / khôi phục).
+async function needPassword(uid, pw) {
+  const acc = await sb.accGet(uid);
+  if (acc.wait) throw new HttpError(429, 'TOO_MANY_ATTEMPTS', `Nhập sai quá nhiều lần, thử lại sau ${acc.wait} phút`);
+  if (!acc.found || !(await checkPassword(String(pw || ''), acc.hash))) {
+    await sb.failHit(uid).catch(() => {});
+    throw bad('Sai mật khẩu quản trị');     // không dùng 401 để trang quản trị khỏi đăng xuất
+  }
+  if (acc.fails) await sb.failClear(uid).catch(() => {});
+}
+
 const ACTIONS = {
+  userLogout: async (b, me, audit, ses) => {
+    const id = uidOf(b.uid);
+    await sessions.revokeAll(id, id === me ? ses.sid : '');
+    return true;
+  },
+
+  report: b => insights.report(b),
+  trend: b => insights.trend(b),
+  anomalies: b => insights.anomalies(b),
+  health: () => insights.health(),
+
+  versionSave: async (b, me, audit) => {
+    const from = s(b.from, 10);
+    const d = new Date(from + 'T00:00:00Z');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || isNaN(d) || d.toISOString().slice(0, 10) !== from) throw bad('Ngày hiệu lực không hợp lệ');
+    if (!Array.isArray(b.rows) || !b.rows.length || b.rows.length > 500) throw bad('Phiên bản đơn giá phải có từ 1 đến 500 dòng');
+    const rows = b.rows.map(r => CAT.ranks.f(r || {}));
+    if (rows.some(r => !CAT.ranks.ok(r))) throw bad('Có dòng thiếu bậc hoặc loại trực');
+    if (new Set(rows.map(CAT.ranks.key)).size !== rows.length) throw bad('Trùng bậc + loại trực');
+    const old = (await sb.sbq('GET', 'catalog_rank_versions?select=ranks&effective_from=eq.' + from))[0];
+    if (old && b.replace !== true) throw bad('Đã có phiên bản cho ngày này, hãy chọn "Sửa" ở phiên bản đó');
+    await sb.sbq('POST', 'catalog_rank_versions?on_conflict=effective_from', {
+      body: { effective_from: from, ranks: rows, note: s(b.note, 200), created_by: me }, prefer: 'resolution=merge-duplicates,return=minimal'
+    });
+    sb.catalogBust();
+    await audit('versionSave', from, { rows: rows.length, replaced: !!old, ...(old ? catDiff(CAT.ranks, old.ranks, rows) : {}) });
+    return true;
+  },
+
+  versionDelete: async (b, me, audit) => {
+    const from = s(b.from, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(from)) throw bad('Ngày hiệu lực không hợp lệ');
+    const got = await sb.sbq('DELETE', 'catalog_rank_versions?effective_from=eq.' + from, { prefer: 'return=representation' });
+    if (!got.length) throw bad('Không tìm thấy phiên bản');
+    sb.catalogBust();
+    await audit('versionDelete', from, { rows: clipObj(got[0].ranks) });
+    return true;
+  },
+
+  backupCreate: async (b, me, audit) => {
+    await needPassword(me, b.pw);
+    const out = await backup.create(b.passphrase);
+    await audit('backupCreate', '', { counts: out.counts });
+    return out;
+  },
+  backupInspect: b => backup.inspect(b.file, b.passphrase),
+  backupRestore: async (b, me, audit) => {
+    await needPassword(me, b.pw);
+    if (s(b.confirm, 20).toUpperCase() !== 'KHOI PHUC') throw bad('Gõ KHOI PHUC để xác nhận');
+    if (!['missing', 'overwrite'].includes(b.mode)) throw bad('Chế độ khôi phục không hợp lệ');
+    const out = await backup.restore(b.file, b.passphrase, b.mode);
+    sb.catalogBust();
+    await loadSettings(true);
+    await audit('backupRestore', b.mode, out);
+    return out;
+  },
+
   users: async () => {
     const [accR, sh, tp, pk, lf, set, rc] = await Promise.all([
       // select=* để không lỗi khi cột last_seen_at / deleted_at chưa có; hash chỉ nằm trong RAM máy chủ, không gửi ra
@@ -187,13 +262,15 @@ const ACTIONS = {
     }
     const got = await patchAcc('user_id=eq.' + q(id), body);
     if (!got.length) throw bad('Tài khoản không tồn tại hoặc đang nằm trong thùng rác');
+    if (body.status === 'DISABLED') await kick(id);
     return true;
   },
 
-  userReset: async b => {
+  userReset: async (b, me, audit, ses) => {
     const id = uidOf(b.uid);
     const pw = crypto.randomBytes(9).toString('base64url');
     await sb.accSetPass(id, await hashPassword(pw));
+    await kick(id, id === me ? ses.sid : '');
     await sb.failClear(id).catch(() => {});
     return { password: pw };
   },
@@ -234,7 +311,13 @@ const ACTIONS = {
     }
     if (b.op === 'lock' || b.op === 'unlock') {
       const got = await patchAcc(inList, { status: b.op === 'lock' ? 'DISABLED' : 'ACTIVE' });
+      if (b.op === 'lock') for (const a of got) await kick(a.user_id);
       return { done: got.length };
+    }
+    if (b.op === 'logout') {
+      const others = ids.filter(id => id !== me);
+      for (const id of others) await sessions.revokeAll(id);
+      return { done: others.length };
     }
     if (b.op === 'clearFails') {
       for (const id of ids) await sb.failClear(id).catch(() => {});
@@ -264,6 +347,7 @@ const ACTIONS = {
       if (colMissing(e)) throw bad('Chưa có cột accounts.deleted_at: hãy chạy migrate_deleted_at.sql trên Supabase');
       throw e;
     }
+    await kick(id);
     return true;
   },
 
@@ -482,5 +566,5 @@ module.exports = route(['POST'], async req => {
   const ua = String(req.headers['user-agent'] || '').slice(0, 160);
   const audit = (action, target, detail) => logAct(me, action, target, { ...detail, ip, ua });
   if (!QUIET.includes(b.action) && !SELF_LOG.includes(b.action)) await audit(b.action, b.uid || b.table || '', pick(b));
-  return fn(b, me, audit);
+  return fn(b, me, audit, req.session);
 });

@@ -24,7 +24,7 @@ const ACTIONS = {
       sb.catalog(true),
       sb.profileGet(uid)
     ]);
-    return { ranks: cat.ranks, bus: cat.bus, shifts: cat.shifts, types: cat.types, cfg: prof.config, keys: prof.keys, rows, uid };
+    return { ranks: cat.ranks, rankVersions: cat.rankVersions, bus: cat.bus, shifts: cat.shifts, types: cat.types, cfg: prof.config, keys: prof.keys, rows, uid };
   },
   catalog: () => sb.catalog(true),
   list: (b, uid) => sb.sbList(uid, parseYear(b.year)),

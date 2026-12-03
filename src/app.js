@@ -60,6 +60,10 @@ const saveDraft = () => { try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify
 const needClass = t => !!ruleOf(t).needClass;
 
 let rows = [], ranks = [], BUS = [], shifts = [], TYPES = [];
+// Đơn giá theo ngày: rankVers = [{ from, ranks }] xếp tăng dần; ranks là bảng gốc dùng trước phiên bản đầu tiên.
+let rankVers = [];
+const ranksAt = date => { let r = ranks; for (const v of rankVers) { if (v.from <= date) r = v.ranks; else break; } return r; };
+const allRanks = () => ranks.concat(...rankVers.map(v => v.ranks));
 let queue = [], flushing = false, lastSig = '';
 const conf = new Set();
 let rej = {}, qIds = new Set(), confBusy = false, confSnooze = false;
@@ -77,7 +81,7 @@ const MASK = '••••••';
 const mny = n => (showSal ? money(n) : MASK);
 
 function saveCache() {
-  writeCache({ uid: UID, rows, ranks, cfg, BUS, shifts, ruleRows: RULE_ROWS, sig: lastSig, keys: KEYS, savedAt: Date.now() });
+  writeCache({ uid: UID, rows, ranks, rankVers, cfg, BUS, shifts, ruleRows: RULE_ROWS, sig: lastSig, keys: KEYS, savedAt: Date.now() });
 }
 
 function loadCache() {
@@ -86,6 +90,7 @@ function loadCache() {
     if (!d || (d.uid && d.uid !== UID)) return false;
     rows = d.rows || [];
     ranks = d.ranks || [];
+    rankVers = d.rankVers || [];
     cfg = d.cfg || {};
     BUS = d.BUS || [];
     shifts = d.shifts || [];
@@ -222,7 +227,7 @@ function calcSalary(r) {
     if (r.cancel) return PAY.FIXED.cancel;
     return Math.min(PAY.FIXED.base + students * PAY.FIXED.perStudent, PAY.FIXED.cap);
   }
-  const k = ranks.find(x => x.rank === rankAt(r.date) && x.type === r.type);
+  const k = ranksAt(r.date).find(x => x.rank === rankAt(r.date) && x.type === r.type);
   if (!k) return 0;
   if (r.type === 'MAKEUP') return Math.round(k.rate * hours * (pctOf(r) / 100));
   if (k.usePct) return Math.round(k.rate * hours * ((r.pct || 100) / 100));
@@ -277,7 +282,7 @@ async function pull() {
       gotoLogin('expired');
       throw new Api.ApiError('Phiên thuộc tài khoản khác', 'SESSION_EXPIRED', 401);
     }
-    const sig = JSON.stringify([d.rows, d.ranks, d.cfg, d.bus, d.shifts, d.keys, d.types]);
+    const sig = JSON.stringify([d.rows, d.ranks, d.cfg, d.bus, d.shifts, d.keys, d.types, d.rankVersions]);
     lastPullAt = lastSyncAt = Date.now();
     if (sig === lastSig && !queue.length) { setSync('ok'); return true; }
     lastSig = sig;
@@ -287,6 +292,7 @@ async function pull() {
       putLocal(keep);
     }
     ranks = d.ranks || [];
+    rankVers = d.rankVersions || [];
     cfg = d.cfg || {};
     BUS = d.bus || [];
     shifts = d.shifts || [];
@@ -507,7 +513,7 @@ function basicOk(r, skipSt) {
 }
 
 function syncTypes() {
-  TYPES = [...new Set([...ranks.map(r => r.type), ...rows.map(r => r.type)].filter(Boolean))];
+  TYPES = [...new Set([...allRanks().map(r => r.type), ...rows.map(r => r.type)].filter(Boolean))];
 }
 
 let openedId = '';
@@ -781,10 +787,10 @@ function vProfile() {
     const v = !lock && Object.hasOwn(cfgDraft, k) ? cfgDraft[k] : saved;
     return `<label class="f"><span>${l}</span><input data-k="${k}" type="text"${ty === 'date' ? ' data-pk="date"' : ''} value="${esc(v)}"${lock ? ' readonly class="ro"' : ''} autocomplete="off" /></label>`;
   }).join('');
-  const rankOpts = [...new Set(ranks.map(r => r.rank))].map(n => `<option value="${esc(n)}"${n === now ? ' selected' : ''}>${esc(n)}</option>`).join('');
+  const rankOpts = [...new Set(allRanks().map(r => r.rank))].map(n => `<option value="${esc(n)}"${n === now ? ' selected' : ''}>${esc(n)}</option>`).join('');
   const curFrom = (h.filter(y => y.from <= t).pop() || h[0] || {}).from;
   const hist = h.length ? `<table class="tbl"><thead><tr><th>Từ ngày</th><th>Rank</th><th></th></tr></thead><tbody>${[...h].reverse().map(x => `<tr><td>${x.from <= SEED_FROM ? 'Trước đó' : fmtFull(x.from)}</td><td><b>${esc(x.rank)}</b>${x.from === curFrom ? ' <span class="tag" style="--th:150">Hiện tại</span>' : ''}</td><td class="n"><button type="button" class="btn sm danger" data-act="delRank" data-from="${esc(x.from)}">Xóa</button></td></tr>`).join('')}</tbody></table>` : '';
-  const mine = now ? ranks.filter(r => r.rank === now) : [];
+  const mine = now ? ranksAt(t).filter(r => r.rank === now) : [];
   const price = mine.length ? `<table class="tbl"><thead><tr><th>Phân loại</th><th class="n">Đơn giá</th><th class="c">%</th></tr></thead><tbody>${mine.map(r => `<tr><td>${esc(r.type)}</td><td class="n">${money(r.rate)}${r.flat ? ' / ca' : '/giờ'}</td><td class="c">${r.usePct ? 'Có' : 'Không'}</td></tr>`).join('')}</tbody></table>` : '';
   return `<div class="card"><div class="head"><h3>Thông tin cá nhân</h3></div>${fields}<button type="button" class="btn primary block" id="cfgSave" data-act="saveCfg" disabled>Lưu thông tin</button></div>`
     + `<div class="card"><div class="head"><h3>Rank</h3><span class="tag" style="--th:0">${esc(now || 'Chưa chọn')}</span></div>`
@@ -916,7 +922,7 @@ function rcPatch(x, cols) {
   const h = x.h, r = { ...m };
   if (cols.includes('role')) {
     const t = rcTypeOf(h.role);
-    if (t === 'FIXED' || ranks.some(z => z.type === t)) { r.type = t; if (t === 'FIXED') r.classCode = ''; else r.cancel = false; }
+    if (t === 'FIXED' || allRanks().some(z => z.type === t)) { r.type = t; if (t === 'FIXED') r.classCode = ''; else r.cancel = false; }
   }
   if (cols.includes('bu') && h.bu) r.bu = rcBuOf(h.bu);
   if (cols.includes('lop') && r.type !== 'FIXED' && h.lop) r.classCode = h.lop;
@@ -1687,7 +1693,7 @@ async function fixDiff() {
   const list = diffRows();
   if (!list.length) return toast('Không có ca nào lệch đơn giá', { kind: 'info' });
   const fixed = list.map(r => ({ ...r, salary: calcSalary(r) }));
-  const ok = await showConfirm(`Tính lại lương ${list.length} ca theo đơn giá hiện tại? Tổng lương ${mny(sumSal(list))} → ${mny(sumSal(fixed))}.`, 'Sửa lương hàng loạt');
+  const ok = await showConfirm(`Tính lại lương ${list.length} ca theo đơn giá hiệu lực tại ngày của từng ca? Tổng lương ${mny(sumSal(list))} → ${mny(sumSal(fixed))}.`, 'Sửa lương hàng loạt');
   if (!ok) return;
   commitRows(fixed, 'Đã sửa lương ' + fixed.length + ' ca');
   if ($('fltDlg').open) $('fltBody').innerHTML = fltHtml();
@@ -1743,6 +1749,7 @@ const ACT = {
     try {
       const d = await Api.catalog();
       ranks = d.ranks || [];
+      rankVers = d.rankVersions || [];
       BUS = d.bus || [];
       shifts = d.shifts || [];
       setRules(d.types);
@@ -1792,7 +1799,7 @@ const ACT = {
     const t = rcTypeOf(h.role), p = { date: h.date, start: h.start };
     if (h.end) p.end = h.end;
     else if (h.cong > 0 && h.start) { const e = addMinS(h.start, Math.round(h.cong * 60)); if (e) p.end = e; }
-    if (t === 'FIXED' || ranks.some(z => z.type === t)) p.type = t;
+    if (t === 'FIXED' || allRanks().some(z => z.type === t)) p.type = t;
     if (h.bu) p.bu = rcBuOf(h.bu);
     if (t !== 'FIXED' && h.lop) p.classCode = h.lop;
     if (h.students) p.students = Math.min(MAX_STUDENTS, Math.max(0, h.students));
