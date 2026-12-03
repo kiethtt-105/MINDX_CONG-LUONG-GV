@@ -28,7 +28,6 @@ const hue = t => CONFIG.TYPE_HUES[t] ?? CONFIG.HUE_POOL[[...String(t || '')].red
 const SEED_FROM = '2000-01-01';
 const MAX_REPEAT = 120;
 const MAX_STUDENTS = 50;
-// Quy tắc bắt buộc theo loại trực: lấy từ bảng catalog_types (server), mặc định dưới đây nếu bảng trống.
 const DEFAULT_RULES = {
   LEC: { needStudents: true, needClass: true }, TA: { needStudents: true, needClass: true },
   FIXED: { needLink: true }, MAKEUP: { needLink: true, needStudents: true, needClass: true },
@@ -508,8 +507,8 @@ function markOpened(id) {
 }
 const coStat = r => {
   const co = r.checkouts || [], n = Math.max(1, Number(r.students) || 0);
-  const l = co.filter(x => x && (x.link || x.tps)).length, c = co.filter(x => x && x.crm).length, p = co.filter(x => x && x.status === 'PASSED').length;
-  return String(r.type).toUpperCase() === 'FIXED' && (l || c || p) ? [l ? 'Checkout ' + l + '/' + n : '', c ? 'CRM ' + c + '/' + n : '', p ? 'Passed ' + p + '/' + n : ''].filter(Boolean).join(' · ') : '';
+  const l = co.filter(x => x && (x.link || x.tps)).length, p = co.filter(x => x && x.status === 'PASSED').length;
+  return String(r.type).toUpperCase() === 'FIXED' && (l || p) ? [l ? 'Checkout ' + l + '/' + n : '', p ? 'Passed ' + p + '/' + n : ''].filter(Boolean).join(' · ') : '';
 };
 
 function item(r) {
@@ -672,7 +671,6 @@ function refreshFlt() {
 
 const noRankHtml = () => (booting || !ranks.length || rankAt(today()) ? '' : '<section class="card"><div class="head"><h3>Chưa chọn rank</h3></div><p class="hint">Tài khoản này chưa có rank nên lương các ca TA / LEC / MAKEUP đang tính = 0 đ. Vào Hồ sơ để chọn rank và ngày hiệu lực.</p><button type="button" class="btn primary block" data-act="goProfile">Mở Hồ sơ</button></section>');
 
-// Cảnh báo tự động ở Tổng quan: những ca cần xử lý trong tháng đang xem
 function monthIssues() {
   const t = today(), list = monthRows().filter(r => !r.cancel);
   const nolink = list.filter(r => !r.link).length;
@@ -834,7 +832,6 @@ function compareHr(hr) {
 }
 
 const TPS_HEAD = /^\s*(\d{1,2}):(\d{2})\s+(\d{1,2})\/(\d{1,2})\/(\d{4})/;
-// TPS bản mới ghi "Đã xác nhận" / "Chưa xác nhận" thay cho Checked / Unchecked
 const tpsState = s => { const v = String(s).trim().toLowerCase(); return /^(checked|đã xác nhận)$/.test(v) ? 'checked' : /^(unchecked|chưa xác nhận)$/.test(v) ? 'unchecked' : ''; };
 function parseTps(text) {
   const recs = [];
@@ -899,7 +896,6 @@ const rcTypeOf = role => { const n = normS(role); return n === 'fixed' ? 'FIXED'
 const addMinS = (t, mins) => { const v = toMin(t) + mins; return v >= 1440 ? '' : hmS(Math.floor(v / 60), v % 60); };
 const rcBuOf = s => { const t = nBu(s); const hit = [...BUS.map(b => b.bu), ...rows.map(r => r.bu)].find(b => b && nBu(b) === t); return hit || matchBu(s) || String(s).trim(); };
 
-// Đưa các cột lệch của 1 ca trong sổ về đúng giá trị TPS. Trả về ca đã sửa (hoặc null nếu không đổi gì).
 function rcPatch(x, cols) {
   const m = x.m && findRow(x.m.id);
   if (!m) return null;
@@ -1004,7 +1000,6 @@ function fillRc() {
   if (cmp) {
     const ms = rcMonths(), set = new Set(ms);
     const all = rows.filter(r => set.has(r.date.slice(0, 7))), chk = all.filter(r => r.check).length, left = all.length - chk;
-    // Chỉ "hoàn tất" khi không còn dòng lệch nào (khác Khớp) VÀ mọi ca trong sổ đã check. Trước đây 0/0 ca trong sổ bị tính là hoàn tất dù TPS có dòng thiếu.
     const off = rcResult.filter(x => x.s !== 'ok').length;
     done = `<div class="rc-done${left || off ? '' : ' ok'}"><div><b>${off ? 'Chưa hoàn tất · còn ' + off + ' dòng lệch' : left ? 'Chưa hoàn tất' : 'Hoàn tất đối soát'}</b><span>${chk}/${all.length} ca trong sổ đã check · ${ms.map(monthLabel).join(', ')}</span></div>${left ? `<button type="button" class="btn sm primary" data-act="rcAll">Check tất cả ${left} ca còn lại</button>` : ''}</div>`;
   }
@@ -1201,14 +1196,19 @@ function onShiftChange() {
 }
 
 const CO_ST = ['WAITING', 'PASSED', 'FAIL', 'CANCELED'];
-const coBlank = () => ({ title: '', createdAt: '', candidate: '', course: '', status: 'WAITING', link: '', note: '', crm: '', open: false });
+const CO_BASE = 'https://www.tpsmindx.com/public/checkout/';
+const coId = v => {
+  const t = String(v || '').trim(), m = t.match(/checkout\/([^/?#\s]+)/i);
+  return (m ? m[1] : t).replace(/[^\w-]/g, '');
+};
+const coUrl = id => (id ? CO_BASE + id : '');
+const coBlank = () => ({ candidate: '', course: '', status: 'WAITING', link: '', note: '' });
 let coVals = [];
-// Ca FIXED luôn có ít nhất 1 ô checkout, kể cả khi 0 học viên hoặc ca bị cancel (vẫn tính công)
 const coCount = () => (formType === 'FIXED' ? Math.min(MAX_STUDENTS, Math.max(1, Number($('fStudents').value) || 0)) : 0);
 function coRead() {
   document.querySelectorAll('#coList .co-row').forEach((row, i) => {
     const g = c => row.querySelector('.' + c).value.trim();
-    coVals[i] = { title: g('co-title'), createdAt: g('co-at'), candidate: g('co-cand'), course: g('co-course'), status: g('co-st') || 'WAITING', link: g('co-link'), note: g('co-note'), crm: g('co-crm'), open: row.querySelector('.co-more').open };
+    coVals[i] = { candidate: g('co-cand'), course: g('co-course'), status: g('co-st') || 'WAITING', link: coUrl(coId(g('co-id'))), note: g('co-note') };
   });
 }
 function renderCo() {
@@ -1216,25 +1216,19 @@ function renderCo() {
   const box = $('coBox');
   box.hidden = formType !== 'FIXED';
   if (box.hidden) { $('coList').innerHTML = ''; return; }
-  const n = coCount(), hv = Number($('fStudents').value) || 0;
-  $('coHint').textContent = (hv ? hv + ' học viên' : 'Chưa có học viên · vẫn nhập được 1 dòng') + ' · mỗi học viên 1 link checkout (chính là link TPS) và 1 ghi chú riêng. Link LMS của cả ca nhập ở phía trên.';
-  const fld = (cls, ph, val) => { const u = safeUrl(val); return `<div class="lnk-row"><input type="url" class="${cls}" inputmode="url" autocomplete="off" placeholder="${ph}" value="${esc(val || '')}" /><a class="btn sm co-open" target="_blank" rel="noopener"${u ? ` href="${esc(u)}"` : ' hidden'}>Mở ↗</a></div>`; };
+  const n = coCount();
   const txt = (cls, lb, val, ph = '') => `<label class="co-fl"><span>${lb}</span><input type="text" class="${cls}" autocomplete="off" placeholder="${ph}" value="${esc(val || '')}" /></label>`;
   let h = '';
   for (let i = 0; i < n; i++) {
     const v = { ...coBlank(), ...(coVals[i] || {}) };
+    const id = coId(v.link);
     const opts = CO_ST.map(x => `<option value="${x}"${x === v.status ? ' selected' : ''}>${x}</option>`).join('');
-    const ext = v.open || v.crm || v.title || v.createdAt;
     h += `<div class="co-row"><b class="co-n">HV ${i + 1}</b><div class="co-f">`
       + `<div class="row3">${txt('co-cand', 'Candidate', v.candidate)}${txt('co-course', 'Course', v.course, 'ROB4B')}`
       + `<label class="co-fl"><span>Status</span><select class="co-st st-${v.status.toLowerCase()}">${opts}</select></label></div>`
-      + `<label class="co-fl"><span>Link checkout (= link TPS)</span>${fld('co-link', 'https://...', v.link)}</label>`
+      + `<label class="co-fl"><span>ID checkout</span><div class="lnk-row"><input type="text" class="co-id" inputmode="numeric" autocomplete="off" value="${esc(id)}" /><a class="btn sm co-open" target="_blank" rel="noopener"${id ? ` href="${esc(coUrl(id))}"` : ' hidden'}>Mở ↗</a></div></label>`
       + `<label class="co-fl"><span>Ghi chú học viên</span><textarea class="co-note" rows="2" placeholder="Chỉ cho học viên này">${esc(v.note)}</textarea></label>`
-      + `<details class="co-more"${ext ? ' open' : ''}><summary>Mở rộng: Title, CreatedAt, CRM${v.crm ? ' <em>CRM</em>' : ''}</summary><div class="co-x">`
-      + txt('co-title', 'Title', v.title, '[Giáo viên] - Tên bé - tuổi - giờ')
-      + `<label class="co-fl"><span>CreatedAt</span><input type="datetime-local" class="co-at" value="${esc(v.createdAt)}" /></label>`
-      + `<label class="co-fl"><span>Link CRM</span>${fld('co-crm', 'https://...', v.crm)}</label>`
-      + `</div></details></div></div>`;
+      + `</div></div>`;
   }
   $('coList').innerHTML = h;
 }
@@ -1245,9 +1239,9 @@ function coOut() {
   const out = [];
   for (let i = 0; i < n; i++) {
     const v = { ...coBlank(), ...(coVals[i] || {}) };
-    out.push({ title: v.title, createdAt: v.createdAt, candidate: v.candidate, course: v.course, status: CO_ST.includes(v.status) ? v.status : 'WAITING', link: v.link, note: v.note, crm: v.crm, tps: v.link });
+    out.push({ candidate: v.candidate, course: v.course, status: CO_ST.includes(v.status) ? v.status : 'WAITING', link: v.link, note: v.note, tps: v.link });
   }
-  while (out.length && !['title', 'createdAt', 'candidate', 'course', 'link', 'note', 'crm'].some(k => out[out.length - 1][k]) && out[out.length - 1].status === 'WAITING') out.pop();
+  while (out.length && !['candidate', 'course', 'link', 'note'].some(k => out[out.length - 1][k]) && out[out.length - 1].status === 'WAITING') out.pop();
   return out;
 }
 function syncOpen() {
@@ -1443,7 +1437,7 @@ function openForm(id = null, preset = null, isDup = false) {
   $('fNote').value = r.note || '';
   $('fCheck').checked = !!(id && r.check);
   $('chkWrap').hidden = !id;
-  coVals = (r.checkouts || []).map((x, i) => ({ ...coBlank(), title: x.title || '', createdAt: x.createdAt || '', candidate: x.candidate || '', course: x.course || '', status: CO_ST.includes(x.status) ? x.status : 'WAITING', link: x.link || (i === 0 ? x.tps : '') || '', note: x.note || '', crm: x.crm || '' }));
+  coVals = (r.checkouts || []).map((x, i) => ({ ...coBlank(), candidate: x.candidate || '', course: x.course || '', status: CO_ST.includes(x.status) ? x.status : 'WAITING', link: coUrl(coId(x.link || (i === 0 ? x.tps : '') || '')), note: x.note || '' }));
   $('coList').innerHTML = '';
   $('fDel').hidden = !id;
   $('fDup').hidden = !id;
@@ -1480,21 +1474,6 @@ async function saveForm(next = false) {
   if ($('fEnd').value <= $('fStart').value) return toast('Giờ kết thúc phải sau giờ bắt đầu');
   const link = $('fLink').value.trim();
   if (link && !safeUrl(link)) return toast('Link LMS không hợp lệ');
-  const coBad = (() => {
-    const L = [['link', 'co-link', 'checkout'], ['crm', 'co-crm', 'CRM']];
-    const o = coOut();
-    for (let i = 0; i < o.length; i++) for (const [k, cls, nm] of L) if (o[i][k] && !safeUrl(o[i][k])) return { i, cls, nm };
-    return null;
-  })();
-  if (coBad) {
-    const el = document.querySelectorAll('#coList .co-row')[coBad.i].querySelector('.' + coBad.cls);
-    const det = el.closest('details');
-    if (det) det.open = true;
-    el.classList.add('bad');
-    el.focus();
-    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    return toast('Link ' + coBad.nm + ' của HV ' + (coBad.i + 1) + ' không hợp lệ (phải bắt đầu bằng https://)', { ms: 4500 });
-  }
 
   const old = editId ? findRow(editId) : null;
   let list;
@@ -1993,11 +1972,11 @@ $('fOpen').addEventListener('click', () => { if (editId) markOpened(editId); });
 $('fStudents').addEventListener('input', renderCo);
 $('fCancelled').addEventListener('change', renderCo);
 $('coList').addEventListener('input', e => {
-  if (!/\bco-(link|crm)\b/.test(e.target.className)) return;
-  e.target.classList.remove('bad');
-  const u = safeUrl(e.target.value.trim()), a = e.target.parentElement.querySelector('.co-open');
-  a.hidden = !u;
-  if (u) a.href = u;
+  if (!e.target.classList.contains('co-id')) return;
+  const id = coId(e.target.value), a = e.target.parentElement.querySelector('.co-open');
+  if (e.target.value !== id) e.target.value = id;
+  a.hidden = !id;
+  if (id) a.href = coUrl(id);
 });
 $('coList').addEventListener('change', e => { if (e.target.classList.contains('co-st')) e.target.className = 'co-st st-' + e.target.value.toLowerCase(); });
 document.addEventListener('visibilitychange', () => {
@@ -2093,8 +2072,6 @@ async function leaveTo(url) {
   leaving = true;
   location.href = url;
 }
-// Trình duyệt không cho web đổi chữ trong hộp thoại "Rời khỏi trang web?", nên app tự nói rõ chưa lưu gì:
-// (1) rê/bấm vào nút đồng bộ để xem chi tiết, (2) nếu bấm Hủy/Ở lại ở hộp thoại thì hiện ngay danh sách này.
 function pendingText() {
   const saves = new Map(), dels = new Set();
   queue.forEach(o => { if (o.k === 'save') o.rows.forEach(r => saves.set(r.id, r)); else (o.ids || []).forEach(id => dels.add(id)); });
@@ -2158,7 +2135,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 });
 
-// Làm nóng trạng thái 2FA để mở Cài đặt là hiện ngay (không phải chờ 1-2 giây).
 document.addEventListener('DOMContentLoaded', () => {
   setTimeout(() => {
     if (!UID || !navigator.onLine || document.hidden) return;
@@ -2166,7 +2142,6 @@ document.addEventListener('DOMContentLoaded', () => {
   }, 3000);
 });
 
-// Gắn nhãn cột (data-l) cho từng ô của bảng để CSS biến bảng thành thẻ trên điện thoại.
 (function () {
   let t = 0;
   const label = () => {

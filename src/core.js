@@ -135,7 +135,21 @@ const Fido = (() => {
   const dec = s => { let t = String(s).replace(/-/g, '+').replace(/_/g, '/'); t += '='.repeat((4 - t.length % 4) % 4); return Uint8Array.from(atob(t), c => c.charCodeAt(0)); };
   const ok = () => !!(window.PublicKeyCredential && navigator.credentials && window.isSecureContext);
   async function create(o) {
-    const c = await navigator.credentials.create({ publicKey: { ...o, challenge: dec(o.challenge), user: { ...o.user, id: dec(o.user.id) }, excludeCredentials: (o.excludeCredentials || []).map(x => ({ ...x, id: dec(x.id) })) } });
+    const pk = { ...o, challenge: dec(o.challenge), user: { ...o.user, id: dec(o.user.id) }, excludeCredentials: (o.excludeCredentials || []).map(x => ({ ...x, id: dec(x.id) })) };
+    // Mặc định thuật toán phổ biến nếu máy chủ không gửi (thiếu sẽ ném TypeError)
+    if (!Array.isArray(pk.pubKeyCredParams) || !pk.pubKeyCredParams.length) pk.pubKeyCredParams = [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }];
+    // "direct"/"enterprise" bật hộp thoại xin chứng thực thiết bị, bấm Hủy hoặc không hỗ trợ sẽ báo NotAllowedError
+    if (pk.attestation === 'direct' || pk.attestation === 'enterprise' || pk.attestation === 'indirect') pk.attestation = 'none';
+    // Máy chủ ép khóa gắn liền máy (Windows Hello, vân tay) nhưng máy không có thì bỏ ràng buộc để cho chọn khóa USB / điện thoại
+    const sel = pk.authenticatorSelection;
+    if (sel && sel.authenticatorAttachment === 'platform') {
+      let has = false;
+      try { has = !!(window.PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable && await window.PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()); } catch {}
+      if (!has) pk.authenticatorSelection = { ...sel, authenticatorAttachment: undefined };
+    }
+    let c;
+    try { c = await navigator.credentials.create({ publicKey: pk }); }
+    catch (e) { try { console.warn('[passkey] create thất bại', e.name, e.message, { rpId: pk.rp && pk.rp.id, host: location.hostname, attachment: pk.authenticatorSelection && pk.authenticatorSelection.authenticatorAttachment, attestation: pk.attestation }); } catch {} throw e; }
     return { id: c.id, type: c.type, transports: c.response.getTransports ? c.response.getTransports() : [], response: { clientDataJSON: enc(c.response.clientDataJSON), attestationObject: enc(c.response.attestationObject) } };
   }
   async function get(o) {
@@ -143,7 +157,16 @@ const Fido = (() => {
     const r = c.response;
     return { id: c.id, type: c.type, response: { clientDataJSON: enc(r.clientDataJSON), authenticatorData: enc(r.authenticatorData), signature: enc(r.signature), userHandle: r.userHandle ? enc(r.userHandle) : '' } };
   }
-  const msg = e => (e && (e.name === 'NotAllowedError' || e.name === 'AbortError')) ? 'Đã hủy, hết thời gian chờ hoặc thiết bị/trình duyệt không cho tạo passkey. Thử lại và chọn Windows Hello hoặc quét mã QR bằng điện thoại' : e && e.name === 'InvalidStateError' ? 'Khóa này đã được đăng ký' : (e && e.message) || 'Có lỗi xảy ra';
+  const msg = e => {
+    const n = e && e.name;
+    if (n === 'NotAllowedError') return 'Hộp thoại passkey bị đóng, hết thời gian chờ hoặc máy chưa cài đặt khóa. Thử lại và chọn Windows Hello / khóa USB / quét mã QR bằng điện thoại. Nếu dùng Windows Hello, hãy chắc chắn đã bật PIN hoặc vân tay trong Cài đặt Windows (NotAllowedError)';
+    if (n === 'AbortError') return 'Yêu cầu passkey bị hủy, hãy thử lại (AbortError)';
+    if (n === 'InvalidStateError') return 'Khóa này đã được đăng ký cho tài khoản';
+    if (n === 'SecurityError') return 'Tên miền không khớp với cấu hình passkey của máy chủ (RP ID). Hãy mở đúng địa chỉ chính thức của trang, không dùng IP hoặc tên miền phụ khác (SecurityError)';
+    if (n === 'NotSupportedError') return 'Thiết bị hoặc trình duyệt không hỗ trợ loại khóa mà máy chủ yêu cầu (NotSupportedError)';
+    if (n === 'TypeError') return 'Tùy chọn passkey từ máy chủ không hợp lệ: ' + ((e && e.message) || '') + ' (TypeError)';
+    return (e && e.message) || 'Có lỗi xảy ra';
+  };
   return { ok, create, get, msg };
 })();
 

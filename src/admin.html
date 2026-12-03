@@ -28,62 +28,100 @@
   <link rel="icon" href="/img/logo.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="/img/icons/apple-touch-icon.png" />
   <style>
-    /* Chỉ phần riêng của trang quản trị; màu, bo góc, nút, thẻ, bảng, dialog dùng chung app.css */
-    /* app.css (màn rộng) đẩy .appbar xuống 60px để chừa thanh tab trên cùng của app; trang quản trị không có thanh đó */
-    .adm .appbar{top:0!important;padding-left:max(16px,calc((100% - 1400px)/2 + 16px))!important;padding-right:max(16px,calc((100% - 1400px)/2 + 16px))!important}
-    /* app.css biến .view thành grid/columns trên màn rộng; trang quản trị luôn là 1 cột */
-    .adm main.view{display:block!important;columns:auto!important;grid-template-columns:none!important;padding-bottom:calc(48px + var(--sb))!important}
+    .adm main.view{display:block!important;columns:auto!important;grid-template-columns:none!important;padding-bottom:calc(120px + var(--sb))!important}
     .adm main.view>*{margin-left:0;margin-right:0;max-width:none}
-    .adm .view,.adm .view:not(:has(.col-a)){width:min(100%,1400px);max-width:none;margin:0 auto;padding:6px 16px calc(48px + var(--sb))}
+    @media(min-width:1024px){.adm .tabbar .tab-add::after{content:'Về ứng dụng'}.adm main.view{padding-bottom:calc(48px + var(--sb))!important}}
+    @media(max-width:480px){.adm .tabbar button:not(.tab-add) span{font-size:calc(9.5px*min(var(--fs,1),1.15))!important;letter-spacing:-.01em}}
     #toast{bottom:calc(24px + var(--sb))}
-    .adm-tabs{display:flex;margin:10px 0 14px;overflow-x:auto;scrollbar-width:none}
-    .adm-tabs::-webkit-scrollbar{display:none}
-    .adm-tabs .seg{flex:none}
-    .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-bottom:14px}
-    .kpi{display:grid;gap:2px;padding:14px 16px;border:1px solid var(--line);border-radius:var(--r);background:var(--card);box-shadow:var(--sh)}
+    .mu{color:var(--mut)}
+    .adm-by{margin:28px 0 0;text-align:center;line-height:1.6}
+
+
+    .intro{display:flex;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;gap:8px 16px;margin:0 2px 16px}
+    .intro h2{font-size:calc(22px*var(--fs,1));font-weight:800;letter-spacing:-.01em}
+    .intro p{margin-top:2px;max-width:70ch;font-size:calc(14px*var(--fs,1));color:var(--mut);line-height:1.5}
+
+    .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}
+    .kpi{display:flex;gap:12px;align-items:center;padding:16px;border:1px solid var(--line);border-radius:var(--r);background:var(--card);box-shadow:var(--sh);text-align:left}
+    .kpi .ki{flex:none;width:42px;height:42px;display:grid;place-items:center;border-radius:12px;background:var(--tint);color:var(--pri)}
+    .kpi .ki .ic{width:22px;height:22px}
+    .kpi.ok .ki{background:var(--ok-bg);color:var(--ok-ink)}
+    .kpi.wn .ki{background:var(--warn-bg);color:var(--warn)}
+    .kpi.info .ki{background:var(--info-bg);color:var(--info)}
+    .kpi div{display:grid;gap:0;min-width:0}
     .kpi b{font-size:calc(24px*var(--fs,1));font-weight:800;font-variant-numeric:tabular-nums;line-height:1.2}
-    .kpi span{font-size:calc(12.5px*var(--fs,1));color:var(--mut);font-weight:600}
+    .kpi span{font-size:calc(13px*var(--fs,1));color:var(--mut);font-weight:600}
+    button.kpi{cursor:pointer;transition:border-color .15s,transform .1s}
+    button.kpi:hover{border-color:var(--pri)}
+    button.kpi:active{transform:scale(.99)}
+
+    .adm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px;align-items:start}
+    .adm-grid>.card{margin:0}
+    .al-list{display:grid;gap:8px}
+    .al-it{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:var(--off)}
+    .al-it.wn{background:var(--warn-bg);border-color:transparent}
+    .al-it.bad{background:var(--bad-bg);border-color:transparent}
+    .al-it.ok{background:var(--ok-bg);border-color:transparent}
+    .al-it .ic{flex:none;width:20px;height:20px}
+    .al-it.wn .ic{color:var(--warn)}.al-it.bad .ic{color:var(--bad)}.al-it.ok .ic{color:var(--ok-ink)}
+    .al-it span{flex:1;min-width:0;font-size:calc(14px*var(--fs,1));line-height:1.4}
+    .feed{display:grid;gap:0}
+    .feed-it{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;padding:10px 0;border-top:1px solid var(--line);font-size:calc(13.5px*var(--fs,1))}
+    .feed-it:first-child{border-top:0}
+    .feed-it time{color:var(--mut);white-space:nowrap}
+    .feed-it span{min-width:0;overflow-wrap:anywhere}
+
     .adm-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
-    .adm-tools input[type=search]{flex:1;min-width:180px;max-width:360px}
-    .u{display:grid;gap:10px;margin-bottom:10px;padding:14px 16px;border:1px solid var(--line);border-radius:var(--r);background:var(--card);box-shadow:var(--sh)}
-    .u-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-    .u-id{font-size:calc(15.5px*var(--fs,1));font-weight:700;overflow-wrap:anywhere}
-    .u-meta{font-size:calc(13px*var(--fs,1));color:var(--mut)}
+    .adm-tools .search{flex:1 1 240px;max-width:380px}
+    .adm-tools select{width:auto;min-width:150px;height:44px}
+    .adm-chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+    .u{display:grid;gap:12px;margin-bottom:10px;padding:16px;border:1px solid var(--line);border-radius:var(--r);background:var(--card);box-shadow:var(--sh)}
+    .u-top{display:flex;align-items:center;gap:12px}
+    .u-av{flex:none;width:44px;height:44px;display:grid;place-items:center;border-radius:50%;background:var(--grad);color:#fff;font-weight:800;font-size:calc(17px*var(--fs,1))}
+    .u-main{min-width:0;flex:1;display:grid;gap:4px}
+    .u-id{font-size:calc(16px*var(--fs,1));font-weight:700;overflow-wrap:anywhere}
+    .u-tags{display:flex;gap:6px;flex-wrap:wrap}
+    .u-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+    .u-stats div{display:grid;gap:1px;padding:9px 12px;border-radius:12px;background:var(--off);border:1px solid var(--line)}
+    .u-stats span{font-size:calc(12px*var(--fs,1));color:var(--mut);font-weight:600}
+    .u-stats b{font-size:calc(14px*var(--fs,1));font-weight:700}
     .u-act{display:flex;flex-wrap:wrap;gap:8px}
     .tag.ok{background:var(--ok-bg);color:var(--ok-ink)}
     .tag.wn{background:var(--warn-bg);color:var(--warn)}
     .tag.adm{background:var(--tint);color:var(--pri)}
     .tag.mu{background:var(--seg);color:var(--mut)}
-    .mu{color:var(--mut)}
     tr.gone td{color:var(--mut)}
     .tbl td.act{display:flex;gap:6px;flex-wrap:wrap;white-space:normal}
-    .set-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
+    .set-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px}
+    .set-grid .f small{font-weight:500;color:var(--mut);line-height:1.4}
     .tbl.edit td{padding:6px 6px}
-    .tbl.edit input[type=text],.tbl.edit input[type=number]{height:38px;min-width:96px}
+    .tbl.edit input[type=text],.tbl.edit input[type=number]{height:40px;min-width:96px}
     .tbl.edit input[type=checkbox]{width:20px;height:20px;accent-color:var(--pri)}
     .deny{padding:60px 20px;text-align:center}
     .adm-load{padding:40px 0;text-align:center}
     #askIn{margin-top:4px}
-    .tbl.edit input.bad{border-color:var(--bad)!important;box-shadow:0 0 0 3px rgba(var(--pri-rgb),.14)}
-    .set-grid input.bad{border-color:var(--bad)!important;box-shadow:0 0 0 3px rgba(var(--pri-rgb),.14)}
+    .tbl.edit input.bad,.set-grid input.bad{border-color:var(--bad)!important;box-shadow:0 0 0 3px rgba(var(--pri-rgb),.14)}
     .adm .card .head{flex-wrap:wrap}
-    /* ---- Cơ sở dữ liệu ---- */
-    .db-grp{margin:18px 0 10px;font-size:calc(13px*var(--fs,1));font-weight:700;color:var(--mut)}
+
+    .db-grp{margin:20px 0 4px;font-size:calc(15px*var(--fs,1));font-weight:800}
+    .db-grp+.hint{margin-bottom:10px}
     .db-grp:first-of-type{margin-top:4px}
-    .db-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
-    .db-card{display:grid;gap:2px;text-align:left;padding:14px 16px 12px;border:1px solid var(--line);border-radius:var(--r);background:var(--card);box-shadow:var(--sh);transition:border-color .15s,transform .1s}
+    .db-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
+    .db-card{display:grid;gap:3px;text-align:left;padding:14px 16px 12px;border:1px solid var(--line);border-radius:var(--r);background:var(--card);box-shadow:var(--sh);transition:border-color .15s,transform .1s}
     .db-card:hover{border-color:var(--pri)}
     .db-card:active{transform:scale(.99)}
     .db-card b{font-size:calc(15px*var(--fs,1));font-weight:700}
+    .db-card p{font-size:calc(12.5px*var(--fs,1));color:var(--mut);line-height:1.4}
     .db-card code{display:flex;align-items:center;gap:6px;font-size:calc(12px*var(--fs,1));color:var(--mut)}
     .db-card em{margin-top:8px;font-style:normal;font-weight:800;font-size:calc(26px*var(--fs,1));line-height:1.1;color:var(--pri);font-variant-numeric:tabular-nums}
     .db-card em small{font-size:calc(12px*var(--fs,1));font-weight:600;color:var(--mut);margin-left:4px}
-    .db-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+    .db-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}
     .db-bar h3{display:flex;align-items:baseline;gap:8px;font-size:calc(18px*var(--fs,1));font-weight:800}
     .db-bar h3 small{font-size:calc(13px*var(--fs,1));font-weight:600;color:var(--mut)}
-    .db-bar .btn,.db-bar input,.db-bar select{height:38px;min-height:38px}
+    .db-bar .btn,.db-bar input,.db-bar select{height:40px;min-height:40px}
     .db-bar input[type=search]{flex:0 1 260px;min-width:150px}
     .db-bar select{width:auto;padding-right:30px}
+    .db-desc{margin:0 0 12px}
     .dbc{padding:0;gap:0;overflow:hidden}
     #dbBox{overflow-x:auto}
     .dbt{border-collapse:separate;border-spacing:0}
@@ -93,43 +131,48 @@
     .dbt th[data-sort]{cursor:pointer;user-select:none}
     .dbt th[data-sort]:hover,.dbt th.on{color:var(--pri)}
     .dbt tbody tr{cursor:pointer;transition:background .12s}
-    .dbt tbody tr:hover{background:var(--tint)}
-    .dbt tbody tr.on{background:var(--tint)}
+    .dbt tbody tr:hover,.dbt tbody tr.on{background:var(--tint)}
     .dbt td.pk{font-weight:700}
     .dbt .ck{width:44px;padding-right:0}
     .dbt input[type=checkbox]{width:18px;height:18px;accent-color:var(--pri);cursor:pointer}
     .nul{color:var(--mut2,var(--mut));opacity:.6}
-    .tag.adm{background:var(--tint);color:var(--pri)}
-    .tag.ok{background:var(--ok-bg);color:var(--ok-ink,var(--ok))}
-    .tag.wn{background:var(--warn-bg);color:var(--warn)}
-    .tag.mu{background:var(--seg);color:var(--mut)}
     .pager{display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:10px 14px;border-top:1px solid var(--line)}
     .pager .mu{margin-right:auto;font-size:calc(13px*var(--fs,1))}
+    .empty-log{display:grid;gap:8px;justify-items:center;padding:34px 20px;text-align:center}
+    .empty-log b{font-size:calc(16px*var(--fs,1))}
+    .empty-log ul{text-align:left;max-width:560px;margin:4px 0 0 18px;font-size:calc(13.5px*var(--fs,1));color:var(--mut);line-height:1.6}
     #rowDlg.sheet{width:min(100%,720px)}
     #rowBody{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px 14px}
     #rowBody .span{grid-column:1/-1}
     #rowBody .f small{font-weight:500;color:var(--mut)}
     textarea.mono{height:auto;padding:10px 12px;font:13px/1.45 ui-monospace,Menlo,Consolas,monospace}
     #rowBody textarea.bad{border-color:var(--bad)}
+    @media(max-width:700px){.intro h2{font-size:calc(20px*var(--fs,1))}.adm-grid{grid-template-columns:1fr}}
   </style>
 </head>
 <body class="adm">
-  <header class="appbar">
-    <h1>Quản trị</h1>
-    <span class="grow"></span>
-    <span class="sync" id="sync" data-s="ok" role="status"><i></i><span id="syncTxt">Đã tải</span></span>
-    <a class="btn sm" href="index.html">Về ứng dụng</a>
-  </header>
+  <div id="app">
+    <header class="appbar">
+      <h1 id="abTitle">Tổng quan</h1>
+      <span class="grow"></span>
+      <span class="sync" id="sync" data-s="ok" role="status"><i></i><span id="syncTxt">Đã tải</span></span>
+    </header>
 
-  <main class="view" id="main" tabindex="-1">
-    <div class="adm-tabs"><div class="seg" id="tabs" role="tablist">
-      <button type="button" role="tab" class="on" data-t="users" aria-selected="true">Người dùng</button>
-      <button type="button" role="tab" data-t="db" aria-selected="false">Cơ sở dữ liệu</button>
-      <button type="button" role="tab" data-t="settings" aria-selected="false">Cài đặt</button>
-      <button type="button" role="tab" data-t="catalog" aria-selected="false">Danh mục</button>
-    </div></div>
-    <div id="pane"></div>
-  </main>
+    <main class="view" id="main" tabindex="-1">
+      <div id="pane"></div>
+      <p class="by adm-by">BCC · Design by <b>Tuấn Kiệt</b><br />© 2026 Tuấn Kiệt. Bảo lưu mọi quyền.</p>
+    </main>
+
+    <nav class="tabbar" id="tabbar" aria-label="Các mục quản trị">
+      <button type="button" data-t="home"><i data-ic="home"></i><span>Tổng quan</span><em id="homeN" hidden></em></button>
+      <button type="button" data-t="users"><i data-ic="me"></i><span>Người dùng</span></button>
+      <button type="button" data-t="log"><i data-ic="list"></i><span>Nhật ký</span></button>
+      <button type="button" class="tab-add" id="goApp" aria-label="Về ứng dụng"><i data-ic="back"></i></button>
+      <button type="button" data-t="db"><i data-ic="key"></i><span>Dữ liệu</span></button>
+      <button type="button" data-t="catalog"><i data-ic="cal"></i><span>Danh mục</span></button>
+      <button type="button" data-t="settings"><i data-ic="set"></i><span>Cài đặt</span></button>
+    </nav>
+  </div>
 
   <dialog id="askDlg" class="sheet small" aria-labelledby="askT">
     <div class="sh-head"><h2 id="askT">Xác nhận</h2></div>
@@ -149,29 +192,37 @@
   </dialog>
 
   <div id="toast" role="status" aria-live="polite"></div>
+  <script src="core.js"></script>
 
 <script>
 (function () {
-  const $ = id => document.getElementById(id);
-  const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const pane = $('pane');
   const ME = (() => { try { return (localStorage.getItem('gv_uid') || '').toLowerCase(); } catch (e) { return ''; } })();
   const isMe = u => u.id.toLowerCase() === ME;
   const adminCount = () => data.users.filter(u => u.role === 'admin' && u.status === 'ACTIVE').length;
-  // admin hoạt động cuối cùng: không cho khóa / hạ quyền / xóa
   const isLastAdmin = u => u.role === 'admin' && u.status === 'ACTIVE' && adminCount() <= 1;
   const dirty = new Set();
-  let tab = 'users', data = null, filter = '', openUid = '', shifts = [], cat = null;
+  const TABS = [
+    ['home', 'Tổng quan', 'home'], ['users', 'Người dùng', 'me'], ['log', 'Nhật ký', 'list'],
+    ['db', 'Cơ sở dữ liệu', 'key'], ['catalog', 'Danh mục', 'cal'], ['settings', 'Cài đặt', 'set']
+  ];
+  let tab = 'home', data = null, filter = '', ufilter = '', usort = 'id', openUid = '', shifts = [], cat = null;
 
-  function toast(m) {
-    const t = $('toast'); t.textContent = m; t.classList.add('on');
-    clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 2600);
-  }
-  function sync(s, txt) {
-    $('sync').dataset.s = s; $('syncTxt').textContent = txt;
-  }
+  function sync(s, txt) { $('sync').dataset.s = s; $('syncTxt').textContent = txt; }
 
-  // Hộp thoại dùng chung thay cho confirm()/prompt(): trả về true / chuỗi nhập / null (hủy)
+  const TITLE = Object.fromEntries(TABS.map(([k, l]) => [k, l]));
+  function drawTabs(extra) {
+    document.querySelectorAll('#tabbar [data-t]').forEach(b => {
+      const on = b.dataset.t === tab;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-current', on ? 'page' : 'false');
+    });
+    $('abTitle').textContent = TITLE[tab] || 'Quản trị';
+    $('homeN').hidden = !extra;
+    $('homeN').textContent = extra || '';
+  }
+  const intro = (t, d, right) => '<div class="intro"><div><h2>' + esc(t) + '</h2><p>' + d + '</p></div>' + (right || '') + '</div>';
+
   function ask(o) {
     return new Promise(resolve => {
       const d = $('askDlg'), inp = $('askIn');
@@ -227,45 +278,154 @@
   }
   const run = async (fn, okMsg) => {
     try { const r = await fn(); if (okMsg) toast(okMsg); return r; }
-    catch (e) { if (e.message !== 'forbidden') toast(e.message); }
+    catch (e) { if (e.message !== 'forbidden') toast('Lỗi: ' + e.message); }
   };
 
   async function loadUsers() { data = await api('users'); }
 
-  /* ---------- Người dùng ---------- */
+  const TBL = {
+    accounts: ['Tài khoản', 'Danh sách tài khoản đăng nhập: mã giáo viên, quyền, trạng thái khóa.'],
+    profiles: ['Hồ sơ giáo viên', 'Họ tên, email, chi nhánh, rank lương và lịch sử rank của từng giáo viên.'],
+    mfa_totp: ['Xác thực 2 lớp: ứng dụng', 'Khóa TOTP (Google/Microsoft Authenticator). Khóa bí mật luôn bị ẩn.'],
+    mfa_credentials: ['Xác thực 2 lớp: passkey', 'Các passkey / khóa bảo mật đã đăng ký cho từng tài khoản.'],
+    mfa_recovery: ['Mã dự phòng 2 lớp', 'Mã dự phòng dùng khi mất điện thoại hoặc khóa. Mã luôn lưu dạng băm.'],
+    login_fail: ['Đăng nhập sai (mật khẩu)', 'Số lần nhập sai mật khẩu để tạm khóa khi sai quá nhiều lần.'],
+    mfa_fail: ['Đăng nhập sai (mã 2 lớp)', 'Số lần nhập sai mã xác thực 2 lớp.'],
+    shifts: ['Ca trực', 'Toàn bộ ca của mọi giáo viên, kể cả ca đã xóa mềm (nằm trong thùng rác).'],
+    catalog_ranks: ['Danh mục: bậc lương', 'Đơn giá theo bậc và loại trực dùng để tính lương.'],
+    catalog_types: ['Danh mục: loại trực', 'Quy tắc loại trực: loại nào bắt buộc nhập link, số học viên, mã lớp.'],
+    catalog_bus: ['Danh mục: cơ sở', 'Danh sách mã cơ sở, tên và khu vực.'],
+    catalog_shifts: ['Danh mục: ca', 'Danh sách ca và khung giờ để chọn khi thêm ca.'],
+    app_settings: ['Cài đặt hệ thống', 'Giá trị cấu hình (mở đăng ký, thời gian phiên, giới hạn đăng nhập...).'],
+    admin_log: ['Nhật ký quản trị', 'Ghi lại mỗi thao tác của admin: khóa/mở khóa, đổi quyền, xóa tài khoản, sửa dữ liệu.'],
+    visit_log: ['Nhật ký truy cập', 'Ghi lại các lượt đăng nhập và truy cập vào ứng dụng.']
+  };
+  const GROUPS = [
+    ['Tài khoản và bảo mật', 'Ai được đăng nhập và các lớp bảo vệ của họ.', ['accounts', 'profiles', 'mfa_totp', 'mfa_credentials', 'mfa_recovery', 'login_fail', 'mfa_fail']],
+    ['Dữ liệu ca trực', 'Dữ liệu chính của ứng dụng.', ['shifts']],
+    ['Danh mục và cài đặt', 'Bảng tham chiếu dùng để tính lương và điền form.', ['catalog_ranks', 'catalog_types', 'catalog_bus', 'catalog_shifts', 'app_settings']],
+    ['Nhật ký', 'Dùng để truy vết ai đã làm gì và khi nào.', ['admin_log', 'visit_log']]
+  ];
+  const LOGS = [
+    ['admin_log', 'Thao tác quản trị', 'Mỗi lần admin khóa, mở khóa, đổi quyền, đặt lại mật khẩu, xóa hay sửa dữ liệu phải có 1 dòng ở đây.'],
+    ['visit_log', 'Lượt truy cập', 'Mỗi lần giáo viên đăng nhập hoặc mở ứng dụng nên có 1 dòng ở đây.'],
+    ['login_fail', 'Đăng nhập sai', 'Số lần sai mật khẩu hiện tại của từng tài khoản. Chỉ có dòng khi có người nhập sai.'],
+    ['mfa_fail', 'Sai mã 2 lớp', 'Số lần sai mã xác thực 2 lớp. Chỉ có dòng khi có người nhập sai.']
+  ];
+  const tlabel = t => (TBL[t.name] && TBL[t.name][0]) || t.label || t.name;
+  const tdesc = t => (TBL[t.name] && TBL[t.name][1]) || '';
+
+  function problems() {
+    const u = data.users, list = [];
+    const adm2 = u.filter(x => x.role === 'admin' && x.status === 'ACTIVE' && !x.totp && !x.passkeys);
+    if (adm2.length) list.push(['bad', 'alert', adm2.length + ' tài khoản admin chưa bật xác thực 2 lớp: ' + adm2.map(x => x.id).slice(0, 4).join(', ') + '. Nên bật vì admin có quyền xóa mọi dữ liệu.', 'users']);
+    const fl = u.filter(x => x.fails);
+    if (fl.length) list.push(['wn', 'alert', fl.length + ' tài khoản có lần nhập sai mật khẩu gần đây: ' + fl.map(x => x.id + ' (' + x.fails + ')').slice(0, 4).join(', ') + '.', 'users']);
+    const lk = u.filter(x => x.status !== 'ACTIVE');
+    if (lk.length) list.push(['wn', 'lock', lk.length + ' tài khoản đang bị khóa.', 'users']);
+    const tr = u.reduce((s, x) => s + (x.trash || 0), 0);
+    if (tr) list.push(['wn', 'trash', tr + ' ca đang trong thùng rác. Vào mục Người dùng, bấm "Dọn thùng rác" để xóa vĩnh viễn ca cũ.', 'users']);
+    if (!list.length) list.push(['ok', 'check', 'Không có vấn đề nào cần xử lý.', '']);
+    return list;
+  }
+  const rowTime = (m, r) => { const c = m.cols.find(x => x.t === 'd'); return c && r[c.n] ? short(String(r[c.n])) : ''; };
+  const rowText = (m, r) => m.cols.filter(c => c.t !== 'd' && !m.pk.includes(c.n) && r[c.n] != null && r[c.n] !== '').slice(0, 4)
+    .map(c => c.n + ': ' + (typeof r[c.n] === 'object' ? JSON.stringify(r[c.n]) : String(r[c.n])).slice(0, 60)).join(' · ') || m.pk.map(k => r[k]).join(' ');
+
+  async function recentLog(name) {
+    try {
+      if (!dbMeta.length) dbMeta = (await api('dbTables')).tables;
+      const m = dbMeta.find(t => t.name === name);
+      if (!m) return { m: null, rows: [], total: 0 };
+      const r = await api('dbRows', { table: name, page: 0, size: 6, q: '', order: m.sort, dir: m.dir });
+      return { m, rows: r.rows, total: r.total };
+    } catch (e) { return { m: null, rows: [], total: 0, err: e.message }; }
+  }
+
+  async function drawHome() {
+    if (tab !== 'home' || !data) return;
+    const u = data.users, tot = u.reduce((a, x) => ({ s: a.s + x.shifts, t: a.t + x.trash }), { s: 0, t: 0 });
+    const act = u.filter(x => x.status === 'ACTIVE').length, with2 = u.filter(x => x.totp || x.passkeys).length;
+    const kpi = (cls, ic, n, l, go) => '<' + (go ? 'button type="button" data-go="' + go + '"' : 'div') + ' class="kpi ' + cls + '"><span class="ki">' + ico(ic) + '</span><div><b>' + n + '</b><span>' + l + '</span></div></' + (go ? 'button' : 'div') + '>';
+    const pr = problems(), bad = pr.filter(p => p[0] !== 'ok').length;
+    drawTabs(bad);
+    pane.innerHTML = intro('Tổng quan', 'Tình hình hệ thống trong một màn hình. Số liệu lấy trực tiếp từ cơ sở dữ liệu mỗi lần mở trang.')
+      + '<div class="kpis">' + kpi('', 'me', u.length, 'Tài khoản', 'users') + kpi('ok', 'check', act, 'Đang hoạt động', 'users')
+      + kpi('info', 'lock', with2 + '/' + u.length, 'Đã bật 2 lớp', 'users') + kpi('', 'cal', tot.s, 'Ca trực', 'db')
+      + kpi('wn', 'trash', tot.t, 'Ca trong thùng rác', 'users') + '</div>'
+      + '<div class="adm-grid"><section class="card"><div class="head"><h3>Cần chú ý</h3></div><div class="al-list">'
+      + pr.map(p => '<div class="al-it ' + p[0] + '">' + ico(p[1]) + '<span>' + esc(p[2]) + '</span>' + (p[3] ? '<button type="button" class="btn sm" data-go="' + p[3] + '">Xem</button>' : '') + '</div>').join('') + '</div></section>'
+      + '<section class="card"><div class="head"><h3>Thao tác quản trị gần đây</h3><button type="button" class="btn sm" data-go="log">Mở nhật ký</button></div><div id="feedA" class="hint">Đang tải…</div></section>'
+      + '<section class="card"><div class="head"><h3>Lượt truy cập gần đây</h3><button type="button" class="btn sm" data-go="log">Mở nhật ký</button></div><div id="feedV" class="hint">Đang tải…</div></section></div>';
+    const fill = async (id, name, empty) => {
+      const r = await recentLog(name);
+      if (tab !== 'home' || !$(id)) return;
+      $(id).className = '';
+      $(id).innerHTML = r.rows.length ? '<div class="feed">' + r.rows.map(x => '<div class="feed-it"><time>' + esc(rowTime(r.m, x)) + '</time><span>' + esc(rowText(r.m, x)) + '</span></div>').join('') + '</div>'
+        : '<p class="hint">' + (r.err ? 'Không đọc được bảng: ' + esc(r.err) : empty) + '</p>';
+    };
+    fill('feedA', 'admin_log', 'Chưa có dòng nào. Mỗi thao tác của admin đáng lẽ phải được ghi vào đây, xem mục Nhật ký để biết cách kiểm tra.');
+    fill('feedV', 'visit_log', 'Chưa có dòng nào. Mỗi lượt đăng nhập đáng lẽ phải được ghi vào đây, xem mục Nhật ký để biết cách kiểm tra.');
+  }
+
   function userRow(u) {
     const protect = isMe(u) || isLastAdmin(u);
-    const mfa = [u.totp ? 'TOTP' : '', u.passkeys ? u.passkeys + ' passkey' : ''].filter(Boolean).join(', ');
-    return '<div class="u" data-u="' + esc(u.id) + '"><div class="u-top"><span class="u-id">' + esc(u.id) + '</span>' +
-      (u.role === 'admin' ? '<span class="tag adm">admin</span>' : '') + (isMe(u) ? '<span class="tag mu">Bạn</span>' : '') +
+    const has2 = u.totp || u.passkeys;
+    const mfa = [u.totp ? 'Ứng dụng' : '', u.passkeys ? u.passkeys + ' passkey' : ''].filter(Boolean).join(' + ');
+    return '<div class="u" data-u="' + esc(u.id) + '"><div class="u-top"><span class="u-av">' + esc(u.id.charAt(0).toUpperCase()) + '</span><div class="u-main"><span class="u-id">' + esc(u.id) + '</span><div class="u-tags">' +
+      (u.role === 'admin' ? '<span class="tag adm">Quản trị viên</span>' : '<span class="tag mu">Giáo viên</span>') + (isMe(u) ? '<span class="tag mu">Bạn</span>' : '') +
       (u.status === 'ACTIVE' ? '<span class="tag ok">Hoạt động</span>' : '<span class="tag wn">Đã khóa</span>') +
-      (u.fails ? '<span class="tag wn">sai ' + u.fails + ' lần</span>' : '') + '</div>' +
-      '<div class="u-meta">' + u.shifts + ' ca' + (u.trash ? ' (+' + u.trash + ' trong thùng rác)' : '') + ' · 2 lớp: ' + (mfa ? esc(mfa) + (u.rec ? ' · mã dự phòng còn ' + u.rec.left : '') : 'chưa bật') + '</div>' +
+      (u.fails ? '<span class="tag wn">Sai mật khẩu ' + u.fails + ' lần</span>' : '') + '</div></div></div>' +
+      '<div class="u-stats"><div><span>Ca trực</span><b>' + u.shifts + (u.trash ? ' (+' + u.trash + ' trong thùng rác)' : '') + '</b></div>' +
+      '<div><span>Xác thực 2 lớp</span><b>' + (has2 ? esc(mfa) : 'Chưa bật') + '</b></div>' +
+      '<div><span>Mã dự phòng</span><b>' + (u.rec ? 'còn ' + u.rec.left : '—') + '</b></div></div>' +
       '<div class="u-act"><button class="btn sm" data-a="shifts">Xem ca</button>' +
-      (protect ? '' : '<button class="btn sm" data-a="toggle">' + (u.status === 'ACTIVE' ? 'Khóa' : 'Mở khóa') + '</button>' +
-      '<button class="btn sm" data-a="role">' + (u.role === 'admin' ? 'Hạ quyền' : 'Cấp admin') + '</button>') +
+      (protect ? '' : '<button class="btn sm" data-a="toggle">' + (u.status === 'ACTIVE' ? 'Khóa tài khoản' : 'Mở khóa') + '</button>' +
+      '<button class="btn sm" data-a="role">' + (u.role === 'admin' ? 'Hạ xuống giáo viên' : 'Cấp quyền admin') + '</button>') +
       '<button class="btn sm" data-a="reset">Đặt lại mật khẩu</button>' +
       (u.fails ? '<button class="btn sm" data-a="unlock">Xóa lần sai</button>' : '') +
-      (u.totp || u.passkeys ? '<button class="btn sm" data-a="rec">Mã dự phòng</button><button class="btn sm" data-a="mfaoff">Tắt 2 lớp</button>' : '') +
-      (protect ? '' : '<button class="btn sm danger" data-a="del">Xóa</button>') + '</div></div>';
+      (has2 ? '<button class="btn sm" data-a="rec">Mã dự phòng</button><button class="btn sm" data-a="mfaoff">Tắt 2 lớp</button>' : '') +
+      (protect ? '' : '<button class="btn sm danger" data-a="del">Xóa tài khoản</button>') + '</div></div>';
   }
-
+  const UF = [['all', 'Tất cả'], ['admin', 'Quản trị viên'], ['locked', 'Đã khóa'], ['no2fa', 'Chưa bật 2 lớp'], ['fails', 'Có lần sai']];
+  function userList() {
+    const q = filter.trim().toLowerCase();
+    let l = data.users.filter(u => u.id.includes(q));
+    if (ufilter === 'admin') l = l.filter(u => u.role === 'admin');
+    else if (ufilter === 'locked') l = l.filter(u => u.status !== 'ACTIVE');
+    else if (ufilter === 'no2fa') l = l.filter(u => !u.totp && !u.passkeys);
+    else if (ufilter === 'fails') l = l.filter(u => u.fails);
+    const by = { id: (a, b) => a.id.localeCompare(b.id), shifts: (a, b) => b.shifts - a.shifts, fails: (a, b) => (b.fails || 0) - (a.fails || 0) };
+    return l.sort(by[usort] || by.id);
+  }
   function drawUserList() {
-    const list = data.users.filter(u => u.id.includes(filter.trim().toLowerCase()));
+    const list = userList();
+    $('uCnt').textContent = list.length + '/' + data.users.length + ' tài khoản';
     $('uList').innerHTML = list.length ? list.map(userRow).join('') : '<div class="empty"><b>Không có tài khoản phù hợp</b></div>';
   }
-
+  function csvUsers() {
+    const head = ['Mã', 'Quyền', 'Trạng thái', 'Số ca', 'Ca trong thùng rác', 'TOTP', 'Số passkey', 'Lần sai'];
+    const c = v => { let s = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+    const csv = '\ufeff' + [head, ...userList().map(u => [u.id, u.role, u.status, u.shifts, u.trash, u.totp ? 'Có' : 'Không', u.passkeys || 0, u.fails || 0])].map(r => r.map(c).join(',')).join('\r\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    a.download = 'nguoi-dung.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    toast('Đã xuất danh sách người dùng');
+  }
   function drawUsers() {
     if (tab !== 'users' || !data) return;
-    const tot = data.users.reduce((a, u) => ({ s: a.s + u.shifts, t: a.t + u.trash }), { s: 0, t: 0 });
-    pane.innerHTML =
-      '<div class="kpis"><div class="kpi"><b>' + data.users.length + '</b><span>Tài khoản</span></div>' +
-      '<div class="kpi"><b>' + data.users.filter(u => u.status === 'ACTIVE').length + '</b><span>Đang hoạt động</span></div>' +
-      '<div class="kpi"><b>' + tot.s + '</b><span>Ca</span></div>' +
-      '<div class="kpi"><b>' + tot.t + '</b><span>Trong thùng rác</span></div></div>' +
-      '<div class="adm-tools"><input id="q" type="search" placeholder="Tìm mã giáo viên" value="' + esc(filter) + '" aria-label="Tìm mã giáo viên" autocomplete="off" />' +
-      '<span class="grow"></span><button class="btn danger" data-a="purgeAll">Dọn thùng rác</button></div>' +
-      '<div id="uList"></div><div id="shiftBox"></div>';
+    const u = data.users;
+    pane.innerHTML = intro('Người dùng', 'Quản lý tài khoản giáo viên: khóa, đổi quyền, đặt lại mật khẩu, xem hoặc xóa ca của từng người.',
+        '<div class="u-act"><button class="btn" data-a="csv">Xuất CSV</button><button class="btn danger" data-a="purgeAll">Dọn thùng rác</button></div>')
+      + '<div class="adm-tools"><label class="search">' + ico('search') + '<input id="q" type="search" placeholder="Tìm theo mã giáo viên" value="' + esc(filter) + '" aria-label="Tìm theo mã giáo viên" autocomplete="off" /></label>' +
+      '<select id="usort" aria-label="Sắp xếp"><option value="id">Sắp xếp: mã A-Z</option><option value="shifts">Sắp xếp: nhiều ca nhất</option><option value="fails">Sắp xếp: sai mật khẩu nhiều nhất</option></select>' +
+      '<span class="mu" id="uCnt"></span></div>'
+      + '<div class="adm-chips">' + UF.map(([k, l]) => '<button type="button" class="chip' + (ufilter === k ? ' on' : '') + '" data-uf="' + k + '">' + l + '</button>').join('') + '</div>'
+      + '<div id="uList"></div><div id="shiftBox"></div>';
+    $('usort').value = usort;
+    $('usort').onchange = e => { usort = e.target.value; drawUserList(); };
     $('q').oninput = e => { filter = e.target.value; drawUserList(); };
     drawUserList();
     if (openUid) drawShifts();
@@ -273,9 +433,10 @@
 
   function drawShifts() {
     const box = $('shiftBox'); if (!box) return;
-    let h = '<div class="card"><div class="head"><h3>Ca của ' + esc(openUid) + ' <span class="mu">(' + shifts.length + ', tối đa 300 ca mới nhất)</span></h3>' +
+    let h = '<div class="card"><div class="head"><h3>Ca của ' + esc(openUid) + ' <span class="mu">(' + shifts.length + ' ca mới nhất, tối đa 300)</span></h3>' +
       '<button class="btn sm" data-a="closeShifts">Đóng</button></div>' +
-      '<div class="scroll-x"><table class="tbl"><thead><tr><th>Ngày</th><th>Loại</th><th>Cơ sở</th><th>Ca</th><th>Lớp</th><th class="n">HV</th><th></th></tr></thead><tbody>';
+      '<p class="hint">"Xóa mềm" đưa ca vào thùng rác của giáo viên (khôi phục được). "Xóa vĩnh viễn" không thể hoàn tác.</p>' +
+      '<div class="scroll-x"><table class="tbl"><thead><tr><th>Ngày</th><th>Loại</th><th>Cơ sở</th><th>Ca</th><th>Lớp</th><th class="n">Học viên</th><th></th></tr></thead><tbody>';
     shifts.forEach(r => {
       const t = r.start_time && r.end_time ? r.start_time + '–' + r.end_time : r.shift || '';
       h += '<tr data-s="' + esc(r.id) + '"' + (r.deleted_at ? ' class="gone"' : '') + '><td>' + esc(r.date) + '</td><td>' + esc(r.type) +
@@ -287,7 +448,6 @@
     h += shifts.length ? '' : '<tr><td colspan="7" class="mu">Chưa có ca nào.</td></tr>';
     box.innerHTML = h + '</tbody></table></div></div>';
   }
-
   async function openShifts(uid) {
     openUid = uid;
     shifts = await api('shifts', { uid });
@@ -303,16 +463,16 @@
     if (['toggle', 'role', 'del'].includes(a) && (isMe(u) || isLastAdmin(u))) return toast(isMe(u) ? 'Không thể thao tác trên chính tài khoản đang đăng nhập' : 'Không thể thao tác trên admin cuối cùng');
     if (a === 'toggle') {
       const to = u.status === 'ACTIVE' ? 'DISABLED' : 'ACTIVE';
-      if (to === 'DISABLED' && !await ask({ title: 'Khóa tài khoản', msg: 'Khóa ' + uid + '? Họ sẽ bị đăng xuất sau tối đa 60 giây.', ok: 'Khóa', danger: true })) return;
-      await api('userSet', { uid, status: to }); return refresh('Đã cập nhật trạng thái');
+      if (to === 'DISABLED' && !await ask({ title: 'Khóa tài khoản', msg: 'Khóa ' + uid + '? Họ sẽ bị đăng xuất sau tối đa 60 giây và không đăng nhập lại được cho đến khi bạn mở khóa.', ok: 'Khóa', danger: true })) return;
+      await api('userSet', { uid, status: to }); return refresh(to === 'ACTIVE' ? 'Đã mở khóa ' + uid : 'Đã khóa ' + uid);
     }
     if (a === 'role') {
       const up = u.role !== 'admin';
-      if (!await ask({ title: up ? 'Cấp quyền admin' : 'Hạ quyền', msg: (up ? 'Cấp quyền admin cho ' : 'Hạ quyền ') + uid + '?' })) return;
-      await api('userSet', { uid, role: up ? 'admin' : 'user' }); return refresh('Đã đổi quyền');
+      if (!await ask({ title: up ? 'Cấp quyền admin' : 'Hạ quyền admin', msg: up ? 'Cấp quyền quản trị cho ' + uid + '? Họ sẽ xem và sửa được dữ liệu của mọi người.' : 'Đưa ' + uid + ' về giáo viên thường?' })) return;
+      await api('userSet', { uid, role: up ? 'admin' : 'user' }); return refresh('Đã đổi quyền của ' + uid);
     }
     if (a === 'reset') {
-      if (!await ask({ title: 'Đặt lại mật khẩu', msg: 'Tạo mật khẩu tạm cho ' + uid + '? Mật khẩu cũ sẽ mất hiệu lực.', ok: 'Tạo mật khẩu' })) return;
+      if (!await ask({ title: 'Đặt lại mật khẩu', msg: 'Tạo mật khẩu tạm cho ' + uid + '? Mật khẩu cũ mất hiệu lực ngay. Hãy gửi mật khẩu tạm cho họ và bảo họ đổi lại.', ok: 'Tạo mật khẩu' })) return;
       const r = await api('userReset', { uid });
       await refresh();
       await ask({ title: 'Mật khẩu tạm', msg: 'Của ' + uid + '. Chỉ hiện một lần, hãy sao chép ngay.', input: r.password, readonly: true, ok: 'Sao chép', copy: true, single: true });
@@ -328,21 +488,20 @@
       await ask({ title: 'Mã dự phòng của ' + uid, msg: r.codes.map(x => x.code + (x.used ? '  (đã dùng)' : '')).join('\n'), ok: 'Sao chép', copy: true, copyText: r.codes.filter(x => !x.used).map(x => x.code).join('\n'), single: true });
       return;
     }
-    if (a === 'unlock') { await api('userUnlock', { uid }); return refresh('Đã xóa lần nhập sai'); }
+    if (a === 'unlock') { await api('userUnlock', { uid }); return refresh('Đã xóa số lần nhập sai của ' + uid); }
     if (a === 'mfaoff') {
-      if (!await ask({ title: 'Tắt xác thực 2 lớp', msg: 'Tắt toàn bộ xác thực 2 lớp của ' + uid + '?', ok: 'Tắt', danger: true })) return;
-      await api('userMfaOff', { uid }); return refresh('Đã tắt xác thực 2 lớp');
+      if (!await ask({ title: 'Tắt xác thực 2 lớp', msg: 'Tắt toàn bộ xác thực 2 lớp (ứng dụng, passkey, mã dự phòng) của ' + uid + '? Chỉ làm khi họ mất thiết bị.', ok: 'Tắt', danger: true })) return;
+      await api('userMfaOff', { uid }); return refresh('Đã tắt xác thực 2 lớp của ' + uid);
     }
     if (a === 'del') {
-      const c = await ask({ title: 'Xóa tài khoản', msg: 'Xóa vĩnh viễn tài khoản và toàn bộ dữ liệu của ' + uid + '. Không thể khôi phục.', label: 'Gõ lại mã giáo viên để xác nhận', input: '', ok: 'Xóa vĩnh viễn', danger: true });
+      const c = await ask({ title: 'Xóa tài khoản', msg: 'Xóa vĩnh viễn tài khoản và toàn bộ ca, hồ sơ, xác thực 2 lớp của ' + uid + '. Không thể khôi phục.', label: 'Gõ lại mã giáo viên để xác nhận', input: '', ok: 'Xóa vĩnh viễn', danger: true });
       if (c === null) return;
       if (c.trim().toLowerCase() !== uid.toLowerCase()) return toast('Mã nhập lại không khớp, chưa xóa');
       await api('userDelete', { uid, confirm: c });
       if (openUid === uid) openUid = '';
-      return refresh('Đã xóa tài khoản');
+      return refresh('Đã xóa tài khoản ' + uid);
     }
   }
-
   async function shiftAction(a, sid) {
     const op = { sTrash: 'trash', sRestore: 'restore', sPurge: 'purge' }[a];
     if (op === 'purge' && !await ask({ title: 'Xóa vĩnh viễn ca', msg: 'Xóa vĩnh viễn ca này? Không thể khôi phục.', ok: 'Xóa', danger: true })) return;
@@ -352,11 +511,17 @@
   }
 
   pane.addEventListener('click', e => {
-    const b = e.target.closest('[data-a]'); if (!b || tab !== 'users') return;
+    const g = e.target.closest('[data-go]');
+    if (g) return show(g.dataset.go);
+    if (tab !== 'users') return;
+    const uf = e.target.closest('[data-uf]');
+    if (uf) { ufilter = uf.dataset.uf; pane.querySelectorAll('[data-uf]').forEach(x => x.classList.toggle('on', x === uf)); return drawUserList(); }
+    const b = e.target.closest('[data-a]'); if (!b) return;
     const a = b.dataset.a, row = b.closest('[data-u]'), tr = b.closest('tr[data-s]');
     run(async () => {
+      if (a === 'csv') return csvUsers();
       if (a === 'purgeAll') {
-        const d = await ask({ title: 'Dọn thùng rác', msg: 'Xóa vĩnh viễn mọi ca trong thùng rác đã xóa quá bao nhiêu ngày? (0 = tất cả)', label: 'Số ngày', input: '30', ok: 'Dọn', danger: true });
+        const d = await ask({ title: 'Dọn thùng rác', msg: 'Xóa vĩnh viễn mọi ca trong thùng rác đã bị xóa quá bao nhiêu ngày? Nhập 0 để xóa tất cả.', label: 'Số ngày', input: '30', ok: 'Dọn', danger: true });
         if (d === null) return;
         if (!/^\d+$/.test(String(d).trim())) return toast('Số ngày phải là số nguyên từ 0 trở lên');
         const r = await api('purgeTrash', { days: Number(d) }); await loadUsers(); drawUsers(); return toast('Đã xóa ' + r.removed + ' ca');
@@ -367,17 +532,24 @@
     });
   });
 
-  /* ---------- Cài đặt ---------- */
   function drawSettings() {
     if (tab !== 'settings' || !data) return;
-    const D = { SESSION_DAYS: 'Số ngày giữ đăng nhập', LOGIN_MAX_FAILS: 'Số lần sai tối đa', LOGIN_WINDOW_MIN: 'Cửa sổ khóa (phút)', MAX_BATCH: 'Số ca tối đa mỗi lần lưu', TRASH_DAYS: 'Số ngày giữ thùng rác' };
+    const D = {
+      SESSION_DAYS: ['Số ngày giữ đăng nhập', 'Sau số ngày này người dùng phải đăng nhập lại.'],
+      LOGIN_MAX_FAILS: ['Số lần nhập sai tối đa', 'Nhập sai mật khẩu quá số lần này sẽ bị tạm khóa.'],
+      LOGIN_WINDOW_MIN: ['Thời gian tạm khóa (phút)', 'Khoảng thời gian bị khóa hoặc cửa sổ đếm lần sai.'],
+      MAX_BATCH: ['Số ca tối đa mỗi lần lưu', 'Giới hạn gửi lên cùng lúc để tránh quá tải.'],
+      TRASH_DAYS: ['Số ngày giữ thùng rác', 'Ca đã xóa được giữ bấy nhiêu ngày trước khi bị dọn.']
+    };
     const val = k => (data.settings[k] != null && data.settings[k] !== '' ? data.settings[k] : String(data.effective[k]));
     const reg = String(val('REGISTER_ENABLED')).toUpperCase() !== 'FALSE';
-    pane.innerHTML = '<div class="card"><div class="head"><h3>Cài đặt hệ thống</h3></div>' +
-      '<label class="switch"><input type="checkbox" id="setReg"' + (reg ? ' checked' : '') + ' /><i></i><span>Cho phép đăng ký tài khoản mới</span></label>' +
-      '<div class="set-grid">' + Object.keys(D).map(k => '<label class="f"><span>' + esc(D[k]) + '</span><input type="number" min="1" step="1" inputmode="numeric" data-k="' + k + '" value="' + esc(val(k)) + '" /></label>').join('') + '</div>' +
-      '<p class="hint">Máy chủ làm mới cài đặt mỗi 30 giây nên thay đổi có thể chậm một chút.</p>' +
-      '<div><button class="btn primary" id="setSave">Lưu cài đặt</button></div></div>';
+    pane.innerHTML = intro('Cài đặt hệ thống', 'Các thông số áp dụng cho toàn bộ người dùng. Máy chủ làm mới cài đặt mỗi 30 giây nên thay đổi có thể chậm một chút.')
+      + '<div class="card"><div class="head"><h3>Đăng ký tài khoản</h3></div>'
+      + '<label class="switch"><input type="checkbox" id="setReg"' + (reg ? ' checked' : '') + ' /><i></i><span>Cho phép người lạ tự đăng ký tài khoản mới</span></label>'
+      + '<p class="hint">Tắt sau khi mọi giáo viên đã có tài khoản để tránh người ngoài tạo tài khoản.</p></div>'
+      + '<div class="card"><div class="head"><h3>Giới hạn và thời gian</h3></div><div class="set-grid">'
+      + Object.keys(D).map(k => '<label class="f"><span>' + esc(D[k][0]) + '</span><input type="number" min="1" step="1" inputmode="numeric" data-k="' + k + '" value="' + esc(val(k)) + '" /><small>' + esc(D[k][1]) + '</small></label>').join('') + '</div>'
+      + '<div><button class="btn primary" id="setSave">Lưu cài đặt</button></div></div>';
     $('setSave').onclick = () => run(async () => {
       const values = { REGISTER_ENABLED: $('setReg').checked ? 'TRUE' : 'FALSE' };
       let bad = null;
@@ -392,17 +564,22 @@
     }, 'Đã lưu cài đặt');
   }
 
-  /* ---------- Danh mục ---------- */
-  const NAMES = { ranks: 'Bậc lương', bus: 'Cơ sở', shifts: 'Ca', types: 'Quy tắc loại trực (tick = bắt buộc nhập)' };
+  const NAMES = { ranks: 'Bậc lương', bus: 'Cơ sở', shifts: 'Ca', types: 'Quy tắc loại trực' };
+  const NDESC = {
+    ranks: 'Đơn giá theo từng bậc và loại trực. "Tính theo %" = nhân thêm tỷ lệ phần trăm; "Lương cố định" = tính theo ca thay vì theo giờ.',
+    bus: 'Các cơ sở hiển thị trong form thêm ca. Mã cơ sở là giá trị lưu vào ca.',
+    shifts: 'Các ca và khung giờ để chọn nhanh. Khung giờ phải có dạng 08:30-10:30.',
+    types: 'Tick vào loại thông tin nào bắt buộc phải nhập khi tạo ca thuộc loại trực đó.'
+  };
   const COLS = {
     ranks: [['rank', 'Bậc', 'text'], ['type', 'Loại trực', 'text'], ['rate', 'Mức lương', 'number'], ['usePct', 'Tính theo %', 'check'], ['flat', 'Lương cố định', 'check']],
     bus: [['bu', 'Mã cơ sở', 'text'], ['name', 'Tên', 'text'], ['lane', 'Khu vực', 'text']],
     shifts: [['shift', 'Ca', 'text'], ['time', 'Khung giờ', 'text'], ['hours', 'Số giờ', 'number']],
-    types: [['type', 'Loại trực', 'text'], ['needLink', 'Link LMS', 'check'], ['needStudents', 'Học viên', 'check'], ['needClass', 'Mã lớp', 'check']]
+    types: [['type', 'Loại trực', 'text'], ['needLink', 'Bắt buộc link LMS', 'check'], ['needStudents', 'Bắt buộc số học viên', 'check'], ['needClass', 'Bắt buộc mã lớp', 'check']]
   };
   const KEY = { ranks: r => (r.rank + '|' + r.type).toLowerCase(), bus: r => String(r.bu).toLowerCase(), shifts: r => String(r.shift).toLowerCase(), types: r => String(r.type).toLowerCase() };
   const REQ = { ranks: ['rank', 'type'], bus: ['bu'], shifts: ['shift'], types: ['type'] };
-  const TIME_RE = /^\d{1,2}:\d{2}\s*[-–]\s*\d{1,2}:\d{2}$/; // cùng dạng app.js dùng để tự điền giờ bắt đầu/kết thúc
+  const TIME_RE = /^\d{1,2}:\d{2}\s*[-–]\s*\d{1,2}:\d{2}$/;
   function cellHtml(c, v) {
     const lb = ' aria-label="' + esc(c[1]) + '"';
     if (c[2] === 'check') return '<td class="c"><input type="checkbox" data-c="' + c[0] + '"' + lb + (v === true ? ' checked' : '') + ' /></td>';
@@ -410,12 +587,13 @@
   }
   const rowHtml = (t, r) => '<tr>' + COLS[t].map(c => cellHtml(c, r[c[0]])).join('') + '<td><button type="button" class="btn sm danger" data-del>Xóa</button></td></tr>';
   const cardHtml = t => '<div class="card" data-ct="' + t + '"><div class="head"><h3>' + NAMES[t] + ' <span class="mu">(' + cat[t].length + ' dòng)</span></h3>' +
-      '<div class="u-act"><button type="button" class="btn sm" data-add>Thêm dòng</button><button type="button" class="btn sm primary" data-save>Lưu</button></div></div>' +
+      '<div class="u-act"><button type="button" class="btn sm" data-add>Thêm dòng</button><button type="button" class="btn sm primary" data-save>Lưu bảng này</button></div></div>' +
+      '<p class="hint">' + NDESC[t] + '</p>' +
       '<div class="scroll-x"><table class="tbl edit"><thead><tr>' + COLS[t].map(c => '<th' + (c[2] === 'check' ? ' class="c"' : '') + '>' + esc(c[1]) + '</th>').join('') + '<th></th></tr></thead><tbody>' + cat[t].map(r => rowHtml(t, r)).join('') + '</tbody></table></div>' +
-      '<p class="hint">Thứ tự dòng là thứ tự hiển thị. Lưu sẽ thay toàn bộ bảng; dòng trống bị bỏ qua.</p></div>';
+      '<p class="hint">Thứ tự dòng là thứ tự hiển thị. Lưu sẽ thay toàn bộ bảng này; dòng để trống bị bỏ qua.</p></div>';
   function drawCatalog() {
     if (tab !== 'catalog' || !cat) return;
-    pane.innerHTML = Object.keys(NAMES).map(cardHtml).join('');
+    pane.innerHTML = intro('Danh mục', 'Dữ liệu tham chiếu của ứng dụng: bậc lương, cơ sở, ca và quy tắc từng loại trực. Mỗi bảng được lưu riêng.') + Object.keys(NAMES).map(cardHtml).join('');
   }
   pane.addEventListener('click', e => {
     if (tab !== 'catalog') return;
@@ -438,7 +616,7 @@
           const i = tr.querySelector('[data-c="' + c[0] + '"]'); ins[c[0]] = i;
           o[c[0]] = c[2] === 'check' ? i.checked : c[2] === 'number' ? (i.value.trim() === '' ? '' : Number(i.value)) : i.value.trim();
         });
-        if (!COLS[t].some(c => c[2] !== 'check' && o[c[0]] !== '')) return; // dòng trống: bỏ qua
+        if (!COLS[t].some(c => c[2] !== 'check' && o[c[0]] !== '')) return;
         REQ[t].forEach(k => { if (o[k] === '') flag(ins[k], 'Thiếu "' + lb(k) + '"'); });
         COLS[t].forEach(c => { if (c[2] === 'number' && o[c[0]] !== '' && !(o[c[0]] >= 0)) flag(ins[c[0]], '"' + lb(c[0]) + '" phải là số không âm'); });
         if (t === 'shifts' && o.time && !TIME_RE.test(o.time)) flag(ins.time, 'Khung giờ phải dạng 08:30-10:30');
@@ -457,11 +635,10 @@
       await api('catalogSave', { table: t, rows });
       cat = await api('catalog');
       dirty.delete(t);
-      card.outerHTML = cardHtml(t); // chỉ vẽ lại bảng vừa lưu, các bảng khác giữ nguyên phần đang sửa
+      card.outerHTML = cardHtml(t);
       toast('Đã lưu danh mục');
     });
   });
-
   pane.addEventListener('input', e => {
     if (tab !== 'catalog') return;
     const card = e.target.closest('[data-ct]'); if (!card) return;
@@ -469,20 +646,13 @@
   });
   window.addEventListener('beforeunload', e => { if (tab === 'catalog' && dirty.size) { e.preventDefault(); e.returnValue = ''; } });
 
-  /* ---------- Cơ sở dữ liệu ---------- */
-  let dbMeta = [], T = null, cur = null;
+  let dbMeta = [], T = null, cur = null, logName = 'admin_log';
   const St = { page: 0, size: 50, q: '', order: '', dir: 'desc', rows: [], total: 0, sel: new Set() };
   const keyOf = r => T.pk.reduce((o, k) => { o[k] = r[k]; return o; }, {});
   const keyStr = r => JSON.stringify(T.pk.map(k => r[k]));
-  const when = s => /^\d{4}-\d\d-\d\dT/.test(s) ? new Date(s).toLocaleString('vi-VN') : s;
   const CHIP = { ACTIVE: 'ok', DISABLED: 'wn', admin: 'adm', user: 'mu' };
-  const GROUPS = [
-    ['Tài khoản và bảo mật', ['accounts', 'profiles', 'mfa_totp', 'mfa_credentials', 'mfa_recovery', 'login_fail', 'mfa_fail']],
-    ['Dữ liệu ca trực', ['shifts']],
-    ['Danh mục và cài đặt', ['catalog_ranks', 'catalog_types', 'catalog_bus', 'catalog_shifts', 'app_settings']],
-    ['Nhật ký', ['admin_log', 'visit_log']]
-  ];
   const short = s => /^\d{4}-\d\d-\d\dT/.test(s) ? new Date(s).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : s;
+  const H = () => $('dbHost') || pane;
   function cell(c, v) {
     if (v == null || v === '') return '<span class="nul">—</span>';
     if (c.t === 'b') return '<span class="tag ' + (v ? 'ok' : 'mu') + '">' + (v ? 'Có' : 'Không') + '</span>';
@@ -495,20 +665,22 @@
     T = null;
     dbMeta = (await api('dbTables')).tables;
     const by = n => dbMeta.find(t => t.name === n);
-    const card = t => '<button type="button" class="db-card" data-tb="' + t.name + '"><b>' + esc(t.label) + '</b><code>' + t.name + (t.edit ? '' : '<span class="tag mu">chỉ xem</span>') + '</code><em>' + t.count + '<small>dòng</small></em></button>';
-    pane.innerHTML = '<p class="hint">Chọn một bảng để xem, tìm, sửa, thêm hoặc xóa dòng. Hash mật khẩu và khóa TOTP luôn được ẩn.</p>' +
-      GROUPS.map(g => '<h4 class="db-grp">' + g[0] + '</h4><div class="db-grid">' + g[1].map(by).filter(Boolean).map(card).join('') + '</div>').join('');
+    const card = t => '<button type="button" class="db-card" data-tb="' + t.name + '"><b>' + esc(tlabel(t)) + '</b><p>' + esc(tdesc(t)) + '</p><code>' + t.name + (t.edit ? '' : '<span class="tag mu">chỉ xem</span>') + '</code><em>' + t.count + '<small>dòng</small></em></button>';
+    pane.innerHTML = intro('Cơ sở dữ liệu', 'Xem trực tiếp từng bảng: tìm kiếm, sắp xếp, sửa, thêm hoặc xóa dòng. Hash mật khẩu và khóa TOTP luôn được ẩn. Chỉ sửa trực tiếp khi thật sự cần, các thao tác thông thường nên làm ở mục Người dùng.')
+      + GROUPS.map(g => '<h4 class="db-grp">' + g[0] + '</h4><p class="hint">' + g[1] + '</p><div class="db-grid">' + g[2].map(by).filter(Boolean).map(card).join('') + '</div>').join('');
   }
 
-  function dbOpen(name) {
+  function dbOpen(name, logMode) {
     T = dbMeta.find(t => t.name === name);
+    if (!T) return toast('Không tìm thấy bảng ' + name);
     Object.assign(St, { page: 0, q: '', order: T.sort, dir: T.dir, sel: new Set(), size: 50 });
-    pane.innerHTML = '<div class="db-bar"><button type="button" class="btn sm" data-d="back">← Các bảng</button><h3>' + esc(T.label) + ' <small id="dbCnt"></small></h3><span class="grow"></span>' +
+    H().innerHTML = '<div class="db-bar">' + (logMode ? '' : '<button type="button" class="btn sm" data-d="back">← Các bảng</button>') + '<h3>' + esc(tlabel(T)) + ' <small id="dbCnt"></small></h3><span class="grow"></span>' +
       '<input type="search" id="dbQ" placeholder="Tìm trong bảng" aria-label="Tìm trong bảng" autocomplete="off" />' +
       '<select id="dbSize" aria-label="Số dòng mỗi trang"><option value="25">25 dòng</option><option value="50" selected>50 dòng</option><option value="100">100 dòng</option><option value="200">200 dòng</option></select>' +
       '<button type="button" class="btn sm" data-d="reload">Tải lại</button>' +
-      (T.add ? '<button type="button" class="btn sm primary" data-d="add">Thêm dòng</button>' : '') +
+      (T.add && !logMode ? '<button type="button" class="btn sm primary" data-d="add">Thêm dòng</button>' : '') +
       '<button type="button" class="btn sm danger" data-d="delSel" id="dbDelSel" hidden></button></div>' +
+      (tdesc(T) ? '<p class="hint db-desc">' + esc(tdesc(T)) + (T.edit ? '' : ' Bảng này chỉ xem.') + '</p>' : '') +
       '<div class="card dbc"><div id="dbBox"></div><div class="pager" id="dbPg"></div></div>';
     $('dbQ').oninput = e => { clearTimeout(dbOpen.h); dbOpen.h = setTimeout(() => { St.q = e.target.value; St.page = 0; run(dbLoad); }, 300); };
     $('dbSize').onchange = e => { St.size = Number(e.target.value); St.page = 0; run(dbLoad); };
@@ -521,33 +693,38 @@
     dbPaint();
   }
 
+  function emptyHtml(colspan) {
+    if (St.q) return '<tr><td colspan="' + colspan + '" class="mu" style="padding:28px;text-align:center">Không có dòng nào khớp từ khóa.</td></tr>';
+    const lg = LOGS.find(x => x[0] === T.name);
+    if (!lg || tab !== 'log') return '<tr><td colspan="' + colspan + '" class="mu" style="padding:28px;text-align:center">Bảng đang trống.</td></tr>';
+    return '<tr><td colspan="' + colspan + '"><div class="empty-log"><b>Bảng này chưa có dòng nào</b><span class="mu">' + esc(lg[2]) + '</span>'
+      + (T.name === 'admin_log' || T.name === 'visit_log' ? '<ul><li>Thử khóa rồi mở khóa 1 tài khoản (hoặc đăng nhập bằng 1 trình duyệt khác) rồi bấm "Tải lại". Nếu vẫn trống thì <b>máy chủ chưa ghi log</b> (lỗi nằm ở mã API, không phải ở trang này).</li><li>Nguyên nhân hay gặp: câu lệnh ghi log bị lỗi nhưng bị bỏ qua im lặng (try/catch rỗng), tên cột không khớp với bảng, hoặc khóa Supabase đang dùng bị chặn ghi (RLS).</li></ul>' : '')
+      + '</div></td></tr>';
+  }
+
   function dbPaint() {
     if (!T || !$('dbBox')) return;
     const pk = new Set(T.pk), cl = c => (pk.has(c.n) ? 'pk ' : '') + (c.t === 'n' ? 'n' : '');
     $('dbBox').innerHTML = '<table class="tbl dbt"><thead><tr><th class="c ck"><input type="checkbox" id="dbAll" aria-label="Chọn tất cả" /></th>' +
       T.cols.map(c => '<th data-sort="' + c.n + '" class="' + (c.t === 'n' ? 'n ' : '') + (St.order === c.n ? 'on' : '') + '">' + esc(c.n) + (St.order === c.n ? (St.dir === 'asc' ? ' ▲' : ' ▼') : '') + '</th>').join('') + '</tr></thead><tbody>' +
       (St.rows.length ? St.rows.map(r => '<tr data-k="' + esc(keyStr(r)) + '"><td class="c ck"><input type="checkbox" class="sel" aria-label="Chọn dòng" /></td>' +
-        T.cols.map(c => '<td class="' + cl(c) + '">' + cell(c, r[c.n]) + '</td>').join('') + '</tr>').join('') :
-        '<tr><td colspan="' + (T.cols.length + 1) + '" class="mu" style="padding:28px;text-align:center">' + (St.q ? 'Không có dòng nào khớp từ khóa.' : 'Bảng đang trống.') + '</td></tr>') + '</tbody></table>';
+        T.cols.map(c => '<td class="' + cl(c) + '">' + cell(c, r[c.n]) + '</td>').join('') + '</tr>').join('') : emptyHtml(T.cols.length + 1)) + '</tbody></table>';
     const from = St.total ? St.page * St.size + 1 : 0, to = Math.min(St.total, (St.page + 1) * St.size);
     $('dbCnt').textContent = St.total + ' dòng';
     $('dbPg').innerHTML = '<span class="mu">Dòng ' + from + '–' + to + ' / ' + St.total + '</span><button type="button" class="btn sm" data-d="prev"' + (St.page ? '' : ' disabled') + '>Trước</button><button type="button" class="btn sm" data-d="next"' + (to < St.total ? '' : ' disabled') + '>Sau</button>';
     dbSel();
   }
-
   function dbSel() {
     const b = $('dbDelSel'); if (!b) return;
     b.hidden = !St.sel.size;
     pane.querySelectorAll('.dbt tbody tr').forEach(tr => tr.classList.toggle('on', St.sel.has(tr.dataset.k)));
     b.textContent = 'Xóa ' + St.sel.size + ' dòng đã chọn';
   }
+  const dbRowOf = tr => St.rows.find(r => keyStr(r) === tr.dataset.k);
 
-  function dbRowOf(tr) { return St.rows.find(r => keyStr(r) === tr.dataset.k); }
-
-  // Mở form xem / sửa / thêm một dòng
   function dbForm(row) {
     cur = row; const isNew = !row, view = !isNew && !T.edit;
-    $('rowT').textContent = (isNew ? 'Thêm dòng · ' : view ? 'Xem dòng · ' : 'Sửa dòng · ') + T.label;
+    $('rowT').textContent = (isNew ? 'Thêm dòng · ' : view ? 'Xem dòng · ' : 'Sửa dòng · ') + tlabel(T);
     $('rowBody').innerHTML = T.cols.filter(c => !(isNew && c.t === 'd')).map(c => {
       const ro = view || c.t === 'd' || (!isNew && T.pk.includes(c.n)), id = 'rf_' + c.n, v = row ? row[c.n] : null;
       const lb = '<span>' + esc(c.n) + (T.pk.includes(c.n) ? ' <small>khóa</small>' : '') + '</span>';
@@ -556,10 +733,9 @@
       const sv = v == null ? '' : Array.isArray(v) ? v.join(', ') : typeof v === 'object' ? JSON.stringify(v) : String(v);
       return '<label class="f">' + lb + '<input type="' + (c.t === 'n' ? 'number" step="any' : 'text') + '" id="' + id + '" value="' + esc(sv) + '"' + (ro ? ' readonly class="ro"' : '') + (c.t === 'e' ? ' placeholder="trống = null"' : '') + ' autocomplete="off" /></label>';
     }).join('');
-    $('rowDel').hidden = isNew; $('rowSave').hidden = view;
+    $('rowDel').hidden = isNew || !T.edit; $('rowSave').hidden = view;
     $('rowDlg').showModal();
   }
-
   const sameVal = (c, v, old) => c.t === 'j' ? JSON.stringify(v) === JSON.stringify(old == null ? null : old) : c.t === 'b' ? v === (old === true) : String(v == null ? '' : v) === String(old == null ? '' : old);
 
   $('rowForm').onsubmit = e => {
@@ -587,7 +763,7 @@
 
   async function dbDelete(rows) {
     const extra = T.name === 'accounts' ? ' Tài khoản bị xóa sẽ kéo theo toàn bộ ca, hồ sơ và 2 lớp của họ.' : '';
-    if (!await ask({ title: 'Xóa khỏi ' + T.name, msg: 'Xóa vĩnh viễn ' + rows.length + ' dòng? Không thể khôi phục.' + extra, ok: 'Xóa vĩnh viễn', danger: true })) return;
+    if (!await ask({ title: 'Xóa khỏi ' + tlabel(T), msg: 'Xóa vĩnh viễn ' + rows.length + ' dòng? Không thể khôi phục.' + extra, ok: 'Xóa vĩnh viễn', danger: true })) return;
     const r = await api('dbDelete', { table: T.name, keys: rows.map(keyOf) });
     if ($('rowDlg').open) $('rowDlg').close();
     toast('Đã xóa ' + r.done + ' dòng');
@@ -596,7 +772,9 @@
   $('rowDel').onclick = () => run(() => dbDelete([cur]));
 
   pane.addEventListener('click', e => {
-    if (tab !== 'db') return;
+    if (tab !== 'db' && tab !== 'log') return;
+    const lt = e.target.closest('[data-log]');
+    if (lt) { logName = lt.dataset.log; return run(drawLog); }
     const tb = e.target.closest('[data-tb]'); if (tb) return dbOpen(tb.dataset.tb);
     const d = e.target.closest('[data-d]');
     if (d) {
@@ -616,28 +794,39 @@
     const row = dbRowOf(tr); if (row) dbForm(row);
   });
 
-  /* ---------- Chuyển tab ---------- */
+  async function drawLog() {
+    if (!dbMeta.length) dbMeta = (await api('dbTables')).tables;
+    const cnt = n => { const t = dbMeta.find(x => x.name === n); return t ? t.count : 0; };
+    const cur2 = LOGS.find(x => x[0] === logName);
+    pane.innerHTML = intro('Nhật ký', 'Truy vết ai đã làm gì và khi nào. Bấm vào một dòng để xem đầy đủ chi tiết.')
+      + '<div class="adm-chips">' + LOGS.map(([k, l]) => '<button type="button" class="chip' + (logName === k ? ' on' : '') + '" data-log="' + k + '">' + l + ' · ' + cnt(k) + '</button>').join('') + '</div>'
+      + '<div id="dbHost"></div>';
+    dbOpen(logName, true);
+  }
+
   async function show(t) {
     if (tab === 'catalog' && dirty.size) {
       if (!await ask({ title: 'Thay đổi chưa lưu', msg: 'Danh mục đang sửa dở (' + [...dirty].map(k => NAMES[k]).join(', ') + ') chưa được lưu. Rời đi và bỏ các thay đổi này?', ok: 'Bỏ thay đổi', danger: true })) return;
       dirty.clear();
     }
     tab = t;
-    document.querySelectorAll('#tabs button').forEach(b => {
-      const on = b.dataset.t === t;
-      b.classList.toggle('on', on);
-      b.setAttribute('aria-selected', String(on));
-    });
+    T = null;
+    drawTabs();
     pane.innerHTML = '<p class="hint adm-load">Đang tải…</p>';
+    window.scrollTo({ top: 0 });
     await run(async () => {
-      if (t === 'users') { await loadUsers(); drawUsers(); }
+      if (t === 'home') { await loadUsers(); await drawHome(); }
+      else if (t === 'users') { await loadUsers(); drawUsers(); }
       else if (t === 'settings') { await loadUsers(); drawSettings(); }
       else if (t === 'db') await dbHome();
+      else if (t === 'log') await drawLog();
       else { cat = await api('catalog'); drawCatalog(); }
     });
   }
-  $('tabs').onclick = e => { const b = e.target.closest('[data-t]'); if (b) show(b.dataset.t); };
-  show('users');
+  $('tabbar').onclick = e => { const b = e.target.closest('[data-t]'); if (b) show(b.dataset.t); };
+  $('goApp').onclick = () => { location.href = 'index.html'; };
+  document.querySelectorAll('[data-ic]').forEach(el => { el.innerHTML = ico(el.dataset.ic); });
+  show('home');
 })();
 </script>
 </body>
