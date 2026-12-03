@@ -1,5 +1,3 @@
-
-
 const CONFIG = {
   TYPE_HUES: { FIXED: 215, MAKEUP: 28 },
   HUE_POOL: [160, 330, 190, 48, 280, 8, 100, 255],
@@ -60,7 +58,12 @@ try { cfgDraft = JSON.parse(sessionStorage.getItem(DRAFT_KEY) || '{}') || {}; } 
 const saveDraft = () => { try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify(cfgDraft)); } catch {} };
 // Khóa thông tin cá nhân: mờ toàn bộ, nhập mật khẩu mới xem/sửa được (tự khóa sau 2 phút hoặc khi rời tab Hồ sơ)
 let pfUntil = 0, pfTimer = 0, pfShow = false;
-const pfOpen = () => Date.now() < pfUntil;
+// Hồ sơ còn trống hoàn toàn (tài khoản mới đăng ký): cho nhập lần đầu, không cần mật khẩu lại
+let cfgReady = false;
+const pfFresh = () => cfgReady && !FIELDS.some(([k]) => String(cfg[k] || '').trim());
+const pfOpen = () => Date.now() < pfUntil || pfFresh();
+// Rank / ngày hiệu lực đang chọn trong ô nhưng chưa bấm Áp dụng: giữ lại khi vẽ lại trang
+let rkPick = '', rkFromPick = '';
 function pfLock() { pfUntil = 0; pfPin = ''; clearTimeout(pfTimer); if (cur === 'profile') renderAll(); }
 async function verifyPin(pin) {
   // Kiểm tra mật khẩu bằng endpoint riêng (không tạo phiên mới); nếu server chưa có thì tự quay về login
@@ -146,6 +149,7 @@ function loadCache() {
     ranks = d.ranks || [];
     rankVers = d.rankVers || [];
     cfg = d.cfg || {};
+    cfgReady = true;
     BUS = d.BUS || [];
     shifts = d.shifts || [];
     setRules(d.ruleRows);
@@ -371,6 +375,7 @@ async function pull() {
     ranks = d.ranks || [];
     rankVers = d.rankVersions || [];
     cfg = d.cfg || {};
+    cfgReady = true;
     BUS = d.bus || [];
     shifts = d.shifts || [];
     setRules(d.types);
@@ -509,6 +514,8 @@ async function applyRank() {
   if (!h.length && cfg.rank && from > SEED_FROM) h = [{ from: SEED_FROM, rank: cfg.rank }];
   h = h.filter(x => x.from !== from).concat({ from, rank }).sort((a, b) => a.from.localeCompare(b.from));
   await saveHist(h, 'Rank ' + rank + ' có hiệu lực từ ' + fmtFull(from));
+  rkPick = ''; rkFromPick = '';
+  if (cur === 'profile') renderAll();
 }
 
 async function saveCfg() {
@@ -529,7 +536,7 @@ async function saveCfg() {
       if (!/^[a-z0-9._-]{3,30}$/.test(newCode)) return toast('Username gồm 3 đến 30 ký tự: chữ thường, số, dấu chấm, gạch dưới hoặc gạch ngang', { kind: 'err' });
       if (!navigator.onLine) return toast('Đang offline');
       if (queue.length) return toast('Còn ca chưa đồng bộ, hãy đợi đồng bộ xong rồi đổi', { kind: 'err' });
-      if (!pfPin) { pfLock(); return toast('Phiên mở khóa đã hết, hãy nhập lại mật khẩu', { kind: 'err' }); }
+      if (!pfPin && !(await askPin())) return;
       if (!(await showConfirm('Đổi username cũng là đổi mã đăng nhập. Từ lần sau hãy đăng nhập bằng "' + newCode + '". Tiếp tục?', 'Đổi mã đăng nhập'))) return;
     }
   }
@@ -1059,19 +1066,20 @@ function vProfile() {
     const ro = lock || !open;
     return `<label class="f"><span>${l}</span><input data-k="${k}" type="text"${ty === 'date' && open ? ' data-pk="date"' : ''} value="${esc(v)}"${ro ? ' readonly' : ''}${lock ? ' class="ro"' : ''} autocomplete="off" tabindex="${open ? 0 : -1}" /></label>`;
   }).join('');
-  const rankOpts = [...new Set(allRanks().map(r => r.rank))].map(n => `<option value="${esc(n)}"${n === now ? ' selected' : ''}>${esc(n)}</option>`).join('');
+  const shown = rkPick || now;
+  const rankOpts = [...new Set(allRanks().map(r => r.rank))].map(n => `<option value="${esc(n)}"${n === shown ? ' selected' : ''}>${esc(n)}</option>`).join('');
   const curFrom = (h.filter(y => y.from <= t).pop() || h[0] || {}).from;
   const hist = h.length ? `<table class="tbl"><thead><tr><th>Từ ngày</th><th>Rank</th><th></th></tr></thead><tbody>${[...h].reverse().map(x => `<tr><td>${x.from <= SEED_FROM ? 'Trước đó' : fmtFull(x.from)}</td><td><b>${esc(x.rank)}</b>${x.from === curFrom ? ' <span class="tag" style="--th:150">Hiện tại</span>' : ''}</td><td class="n"><button type="button" class="btn sm danger" data-act="delRank" data-from="${esc(x.from)}">Xóa</button></td></tr>`).join('')}</tbody></table>` : '';
-  const mine = now ? ranksAt(t).filter(r => r.rank === now) : [];
+  const mine = shown ? ranksAt(t).filter(r => r.rank === shown) : [];
   const price = mine.length ? `<table class="tbl"><thead><tr><th>Phân loại</th><th class="n">Đơn giá</th><th class="c">%</th></tr></thead><tbody>${mine.map(r => `<tr><td>${esc(r.type)}</td><td class="n">${money(r.rate)}${r.flat ? ' / ca' : '/giờ'}</td><td class="c">${r.usePct ? 'Có' : 'Không'}</td></tr>`).join('')}</tbody></table>` : '';
   const open = pfOpen(), hidden = false;
   const eye = `<button type="button" class="icon-btn" data-act="pfEye" aria-pressed="${!hidden}" aria-label="${hidden ? 'Xem thông tin' : 'Ẩn thông tin'}">${ico(hidden ? 'eyeOff' : 'eye')}</button>`;
-  const edit = open ? '<button type="button" class="btn sm" data-act="lockCfg">Khóa lại</button>' : '<button type="button" class="btn sm primary" data-act="unlockCfg">Sửa (cần mật khẩu)</button>';
+  const edit = open ? (pfFresh() && !pfUntil ? '' : '<button type="button" class="btn sm" data-act="lockCfg">Khóa lại</button>') : '<button type="button" class="btn sm primary" data-act="unlockCfg">Sửa (cần mật khẩu)</button>';
   return `<div class="card pf-lockable${hidden ? ' is-locked' : ''}"><div class="head"><h3>Thông tin cá nhân</h3><span class="pf-hd">${edit}</span></div><div class="pf-fields">${fields}</div>${open ? '<button type="button" class="btn primary block" id="cfgSave" data-act="saveCfg" disabled>Lưu thông tin</button>' : '<p class="hint">' + (hidden ? 'Thông tin đang được ẩn. Bấm con mắt để xem, cần mật khẩu để sửa.' : 'Đang ở chế độ chỉ xem. Cần mật khẩu để sửa.') + '</p>'}</div>`
     + `<div class="card"><div class="head"><h3>Rank</h3><span class="tag" style="--th:0">${esc(now || 'Chưa chọn')}</span></div>`
-    + `<div class="row2"><label class="f"><span>Rank mới</span><select id="rkSel"><option value="">Chọn</option>${rankOpts}</select></label><label class="f"><span>Hiệu lực từ</span><input type="text" data-pk="date" id="rkFrom" value="${t}" /></label></div>`
+    + `<div class="row2"><label class="f"><span>Rank mới</span><select id="rkSel"><option value="">Chọn</option>${rankOpts}</select></label><label class="f"><span>Hiệu lực từ</span><input type="text" data-pk="date" id="rkFrom" value="${rkFromPick || t}" /></label></div>`
     + `<button type="button" class="btn primary block" data-act="applyRank">Áp dụng</button>${hist ? `<div class="scroll-x" style="margin-top:14px">${hist}</div>` : ''}</div>`
-    + `<div class="card"><div class="head"><h3>${now ? 'Đơn giá · Rank ' + esc(now) : 'Đơn giá'}</h3><button type="button" class="btn sm" data-act="rkReload">Tải lại</button></div>${price ? `<div class="scroll-x">${price}</div>` : ''}</div>`;
+    + `<div class="card"><div class="head"><h3>${shown ? 'Đơn giá · Rank ' + esc(shown) + (rkPick && rkPick !== now ? ' (xem trước)' : '') : 'Đơn giá'}</h3><button type="button" class="btn sm" data-act="rkReload">Tải lại</button></div>${price ? `<div class="scroll-x">${price}</div>` : '<p class="hint">Chọn rank ở trên để xem đơn giá.</p>'}</div>`;
 }
 
 const RC = CONFIG.RECON;
@@ -2067,6 +2075,7 @@ const ACT = {
   delRank: b => saveHist(parseHist().filter(x => x.from !== b.dataset.from), 'Đã xóa mốc rank'),
   rkReload: async () => {
     if (!navigator.onLine) return toast('Đang offline');
+    { const s = $('rkSel'), f = $('rkFrom'); if (s) rkPick = s.value; if (f) rkFromPick = f.value; }
     try {
       const d = await Api.catalog();
       ranks = d.ranks || [];
@@ -2201,6 +2210,8 @@ document.addEventListener('keydown', e => {
 document.addEventListener('change', e => {
   const t = e.target;
   if (t.id === 'typeSel') { flt.type = t.value; t.blur(); renderAll(); }
+  else if (t.id === 'rkSel') { rkPick = t.value; setTimeout(renderAll, 0); }
+  else if (t.id === 'rkFrom') rkFromPick = t.value;
 });
 
 document.addEventListener('click', e => {
