@@ -68,25 +68,46 @@
     .set-grid input.bad{border-color:var(--bad)!important;box-shadow:0 0 0 3px rgba(var(--pri-rgb),.14)}
     .adm .card .head{flex-wrap:wrap}
     /* ---- Cơ sở dữ liệu ---- */
-    .db-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
-    .db-card{display:grid;gap:3px;text-align:left;padding:14px 16px;border:1px solid var(--line);border-radius:var(--r);background:var(--card);box-shadow:var(--sh)}
+    .db-grp{margin:18px 0 10px;font-size:calc(13px*var(--fs,1));font-weight:700;color:var(--mut)}
+    .db-grp:first-of-type{margin-top:4px}
+    .db-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+    .db-card{display:grid;gap:2px;text-align:left;padding:14px 16px 12px;border:1px solid var(--line);border-radius:var(--r);background:var(--card);box-shadow:var(--sh);transition:border-color .15s,transform .1s}
     .db-card:hover{border-color:var(--pri)}
-    .db-card b{font-size:calc(15px*var(--fs,1))}
-    .db-card code{font-size:calc(12px*var(--fs,1));color:var(--mut)}
-    .db-card em{font-style:normal;font-weight:800;font-size:calc(22px*var(--fs,1));font-variant-numeric:tabular-nums}
-    .db-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
-    .db-bar h3{font-size:calc(17px*var(--fs,1));font-weight:800}
-    .db-bar input[type=search]{flex:1;min-width:160px;max-width:300px}
-    .db-bar select{width:auto}
+    .db-card:active{transform:scale(.99)}
+    .db-card b{font-size:calc(15px*var(--fs,1));font-weight:700}
+    .db-card code{display:flex;align-items:center;gap:6px;font-size:calc(12px*var(--fs,1));color:var(--mut)}
+    .db-card em{margin-top:8px;font-style:normal;font-weight:800;font-size:calc(26px*var(--fs,1));line-height:1.1;color:var(--pri);font-variant-numeric:tabular-nums}
+    .db-card em small{font-size:calc(12px*var(--fs,1));font-weight:600;color:var(--mut);margin-left:4px}
+    .db-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+    .db-bar h3{display:flex;align-items:baseline;gap:8px;font-size:calc(18px*var(--fs,1));font-weight:800}
+    .db-bar h3 small{font-size:calc(13px*var(--fs,1));font-weight:600;color:var(--mut)}
+    .db-bar .btn,.db-bar input,.db-bar select{height:38px;min-height:38px}
+    .db-bar input[type=search]{flex:0 1 260px;min-width:150px}
+    .db-bar select{width:auto;padding-right:30px}
+    .dbc{padding:0;gap:0;overflow:hidden}
+    #dbBox{overflow-x:auto}
+    .dbt{border-collapse:separate;border-spacing:0}
+    .dbt th{position:sticky;top:0;padding:11px 14px;background:var(--seg);border-bottom:1px solid var(--line);font-size:calc(12.5px*var(--fs,1))}
+    .dbt td{padding:11px 14px;max-width:280px;overflow:hidden;text-overflow:ellipsis;border-bottom:1px solid var(--line)}
+    .dbt tbody tr:last-child td{border-bottom:0}
     .dbt th[data-sort]{cursor:pointer;user-select:none}
-    .dbt th.on{color:var(--pri)}
-    .dbt tbody tr{cursor:pointer}
+    .dbt th[data-sort]:hover,.dbt th.on{color:var(--pri)}
+    .dbt tbody tr{cursor:pointer;transition:background .12s}
     .dbt tbody tr:hover{background:var(--tint)}
-    .dbt td{max-width:260px;overflow:hidden;text-overflow:ellipsis}
+    .dbt tbody tr.on{background:var(--tint)}
     .dbt td.pk{font-weight:700}
-    .dbt input[type=checkbox]{width:18px;height:18px;accent-color:var(--pri)}
-    .pager{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin-top:12px}
-    #rowBody{display:grid;gap:12px}
+    .dbt .ck{width:44px;padding-right:0}
+    .dbt input[type=checkbox]{width:18px;height:18px;accent-color:var(--pri);cursor:pointer}
+    .nul{color:var(--mut2,var(--mut));opacity:.6}
+    .tag.adm{background:var(--tint);color:var(--pri)}
+    .tag.ok{background:var(--ok-bg);color:var(--ok-ink,var(--ok))}
+    .tag.wn{background:var(--warn-bg);color:var(--warn)}
+    .tag.mu{background:var(--seg);color:var(--mut)}
+    .pager{display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:10px 14px;border-top:1px solid var(--line)}
+    .pager .mu{margin-right:auto;font-size:calc(13px*var(--fs,1))}
+    #rowDlg.sheet{width:min(100%,720px)}
+    #rowBody{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px 14px}
+    #rowBody .span{grid-column:1/-1}
     #rowBody .f small{font-weight:500;color:var(--mut)}
     textarea.mono{height:auto;padding:10px 12px;font:13px/1.45 ui-monospace,Menlo,Consolas,monospace}
     #rowBody textarea.bad{border-color:var(--bad)}
@@ -442,34 +463,43 @@
   const keyOf = r => T.pk.reduce((o, k) => { o[k] = r[k]; return o; }, {});
   const keyStr = r => JSON.stringify(T.pk.map(k => r[k]));
   const when = s => /^\d{4}-\d\d-\d\dT/.test(s) ? new Date(s).toLocaleString('vi-VN') : s;
+  const CHIP = { ACTIVE: 'ok', DISABLED: 'wn', admin: 'adm', user: 'mu' };
+  const GROUPS = [
+    ['Tài khoản và bảo mật', ['accounts', 'profiles', 'mfa_totp', 'mfa_credentials', 'mfa_recovery', 'login_fail', 'mfa_fail']],
+    ['Dữ liệu ca trực', ['shifts']],
+    ['Danh mục và cài đặt', ['catalog_ranks', 'catalog_bus', 'catalog_shifts', 'app_settings']],
+    ['Nhật ký', ['admin_log', 'visit_log']]
+  ];
+  const short = s => /^\d{4}-\d\d-\d\dT/.test(s) ? new Date(s).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : s;
   function cell(c, v) {
-    if (v == null) return '<span class="mu">null</span>';
-    if (c.t === 'b') return v ? '✓' : '–';
-    let t = Array.isArray(v) ? v.join(', ') : typeof v === 'object' ? JSON.stringify(v) : when(String(v));
+    if (v == null || v === '') return '<span class="nul">—</span>';
+    if (c.t === 'b') return '<span class="tag ' + (v ? 'ok' : 'mu') + '">' + (v ? 'Có' : 'Không') + '</span>';
+    if ((c.n === 'role' || c.n === 'status') && CHIP[v]) return '<span class="tag ' + CHIP[v] + '">' + esc(v) + '</span>';
+    const t = Array.isArray(v) ? v.join(', ') : typeof v === 'object' ? JSON.stringify(v) : short(String(v));
     return '<span title="' + esc(t.slice(0, 400)) + '">' + esc(t.length > 50 ? t.slice(0, 50) + '…' : t) + '</span>';
   }
 
   async function dbHome() {
     T = null;
     dbMeta = (await api('dbTables')).tables;
-    const sum = dbMeta.reduce((a, t) => a + t.count, 0);
-    pane.innerHTML = '<p class="hint" style="margin-bottom:12px">Toàn bộ ' + dbMeta.length + ' bảng · ' + sum + ' dòng. Chọn bảng để xem, tìm, sửa, thêm, xóa. Hash mật khẩu và khóa TOTP luôn được ẩn.</p><div class="db-grid">' +
-      dbMeta.map(t => '<button type="button" class="db-card" data-tb="' + t.name + '"><b>' + esc(t.label) + '</b><code>' + t.name + (t.edit ? '' : ' · chỉ xem') + '</code><em>' + t.count + '</em></button>').join('') + '</div>';
+    const by = n => dbMeta.find(t => t.name === n);
+    const card = t => '<button type="button" class="db-card" data-tb="' + t.name + '"><b>' + esc(t.label) + '</b><code>' + t.name + (t.edit ? '' : '<span class="tag mu">chỉ xem</span>') + '</code><em>' + t.count + '<small>dòng</small></em></button>';
+    pane.innerHTML = '<p class="hint">Chọn một bảng để xem, tìm, sửa, thêm hoặc xóa dòng. Hash mật khẩu và khóa TOTP luôn được ẩn.</p>' +
+      GROUPS.map(g => '<h4 class="db-grp">' + g[0] + '</h4><div class="db-grid">' + g[1].map(by).filter(Boolean).map(card).join('') + '</div>').join('');
   }
 
   function dbOpen(name) {
     T = dbMeta.find(t => t.name === name);
-    Object.assign(St, { page: 0, q: '', order: T.sort, dir: T.dir, sel: new Set() });
-    pane.innerHTML = '<div class="db-bar"><button type="button" class="btn sm" data-d="back">← Các bảng</button><h3>' + esc(T.label) + ' <span class="mu" id="dbCnt"></span></h3><span class="grow"></span>' +
+    Object.assign(St, { page: 0, q: '', order: T.sort, dir: T.dir, sel: new Set(), size: 50 });
+    pane.innerHTML = '<div class="db-bar"><button type="button" class="btn sm" data-d="back">← Các bảng</button><h3>' + esc(T.label) + ' <small id="dbCnt"></small></h3><span class="grow"></span>' +
       '<input type="search" id="dbQ" placeholder="Tìm trong bảng" aria-label="Tìm trong bảng" autocomplete="off" />' +
-      '<select id="dbSize" aria-label="Số dòng mỗi trang"><option>25</option><option selected>50</option><option>100</option><option>200</option></select>' +
+      '<select id="dbSize" aria-label="Số dòng mỗi trang"><option value="25">25 dòng</option><option value="50" selected>50 dòng</option><option value="100">100 dòng</option><option value="200">200 dòng</option></select>' +
       '<button type="button" class="btn sm" data-d="reload">Tải lại</button>' +
       (T.add ? '<button type="button" class="btn sm primary" data-d="add">Thêm dòng</button>' : '') +
       '<button type="button" class="btn sm danger" data-d="delSel" id="dbDelSel" hidden></button></div>' +
-      '<div class="card scroll-x" id="dbBox"></div><div class="pager" id="dbPg"></div>';
+      '<div class="card dbc"><div id="dbBox"></div><div class="pager" id="dbPg"></div></div>';
     $('dbQ').oninput = e => { clearTimeout(dbOpen.h); dbOpen.h = setTimeout(() => { St.q = e.target.value; St.page = 0; run(dbLoad); }, 300); };
     $('dbSize').onchange = e => { St.size = Number(e.target.value); St.page = 0; run(dbLoad); };
-    St.size = 50;
     run(dbLoad);
   }
 
@@ -481,21 +511,22 @@
 
   function dbPaint() {
     if (!T || !$('dbBox')) return;
-    const pk = new Set(T.pk);
-    $('dbBox').innerHTML = '<table class="tbl dbt"><thead><tr><th class="c"><input type="checkbox" id="dbAll" aria-label="Chọn tất cả" /></th>' +
-      T.cols.map(c => '<th data-sort="' + c.n + '"' + (St.order === c.n ? ' class="on"' : '') + '>' + esc(c.n) + (St.order === c.n ? (St.dir === 'asc' ? ' ▲' : ' ▼') : '') + '</th>').join('') + '</tr></thead><tbody>' +
-      (St.rows.length ? St.rows.map(r => '<tr data-k="' + esc(keyStr(r)) + '"><td class="c"><input type="checkbox" class="sel" aria-label="Chọn dòng" /></td>' +
-        T.cols.map(c => '<td' + (pk.has(c.n) ? ' class="pk"' : '') + '>' + cell(c, r[c.n]) + '</td>').join('') + '</tr>').join('') :
-        '<tr><td colspan="' + (T.cols.length + 1) + '" class="mu">Không có dòng nào.</td></tr>') + '</tbody></table>';
+    const pk = new Set(T.pk), cl = c => (pk.has(c.n) ? 'pk ' : '') + (c.t === 'n' ? 'n' : '');
+    $('dbBox').innerHTML = '<table class="tbl dbt"><thead><tr><th class="c ck"><input type="checkbox" id="dbAll" aria-label="Chọn tất cả" /></th>' +
+      T.cols.map(c => '<th data-sort="' + c.n + '" class="' + (c.t === 'n' ? 'n ' : '') + (St.order === c.n ? 'on' : '') + '">' + esc(c.n) + (St.order === c.n ? (St.dir === 'asc' ? ' ▲' : ' ▼') : '') + '</th>').join('') + '</tr></thead><tbody>' +
+      (St.rows.length ? St.rows.map(r => '<tr data-k="' + esc(keyStr(r)) + '"><td class="c ck"><input type="checkbox" class="sel" aria-label="Chọn dòng" /></td>' +
+        T.cols.map(c => '<td class="' + cl(c) + '">' + cell(c, r[c.n]) + '</td>').join('') + '</tr>').join('') :
+        '<tr><td colspan="' + (T.cols.length + 1) + '" class="mu" style="padding:28px;text-align:center">' + (St.q ? 'Không có dòng nào khớp từ khóa.' : 'Bảng đang trống.') + '</td></tr>') + '</tbody></table>';
     const from = St.total ? St.page * St.size + 1 : 0, to = Math.min(St.total, (St.page + 1) * St.size);
-    $('dbCnt').textContent = '(' + St.total + ' dòng)';
-    $('dbPg').innerHTML = '<span class="mu">' + from + '–' + to + ' / ' + St.total + '</span><button type="button" class="btn sm" data-d="prev"' + (St.page ? '' : ' disabled') + '>Trước</button><button type="button" class="btn sm" data-d="next"' + (to < St.total ? '' : ' disabled') + '>Sau</button>';
+    $('dbCnt').textContent = St.total + ' dòng';
+    $('dbPg').innerHTML = '<span class="mu">Dòng ' + from + '–' + to + ' / ' + St.total + '</span><button type="button" class="btn sm" data-d="prev"' + (St.page ? '' : ' disabled') + '>Trước</button><button type="button" class="btn sm" data-d="next"' + (to < St.total ? '' : ' disabled') + '>Sau</button>';
     dbSel();
   }
 
   function dbSel() {
     const b = $('dbDelSel'); if (!b) return;
     b.hidden = !St.sel.size;
+    pane.querySelectorAll('.dbt tbody tr').forEach(tr => tr.classList.toggle('on', St.sel.has(tr.dataset.k)));
     b.textContent = 'Xóa ' + St.sel.size + ' dòng đã chọn';
   }
 
@@ -508,8 +539,8 @@
     $('rowBody').innerHTML = T.cols.filter(c => !(isNew && c.t === 'd')).map(c => {
       const ro = view || c.t === 'd' || (!isNew && T.pk.includes(c.n)), id = 'rf_' + c.n, v = row ? row[c.n] : null;
       const lb = '<span>' + esc(c.n) + (T.pk.includes(c.n) ? ' <small>khóa</small>' : '') + '</span>';
-      if (c.t === 'b') return '<label class="switch"><input type="checkbox" id="' + id + '"' + (v === true ? ' checked' : '') + (ro ? ' disabled' : '') + ' /><i></i><span>' + esc(c.n) + '</span></label>';
-      if (c.t === 'j') return '<label class="f">' + lb + '<textarea class="mono" id="' + id + '" rows="6"' + (ro ? ' readonly' : '') + '>' + esc(v == null ? '' : JSON.stringify(v, null, 2)) + '</textarea></label>';
+      if (c.t === 'b') return '<label class="switch span"><input type="checkbox" id="' + id + '"' + (v === true ? ' checked' : '') + (ro ? ' disabled' : '') + ' /><i></i><span>' + esc(c.n) + '</span></label>';
+      if (c.t === 'j') return '<label class="f span">' + lb + '<textarea class="mono" id="' + id + '" rows="6"' + (ro ? ' readonly' : '') + '>' + esc(v == null ? '' : JSON.stringify(v, null, 2)) + '</textarea></label>';
       const sv = v == null ? '' : Array.isArray(v) ? v.join(', ') : typeof v === 'object' ? JSON.stringify(v) : String(v);
       return '<label class="f">' + lb + '<input type="' + (c.t === 'n' ? 'number" step="any' : 'text') + '" id="' + id + '" value="' + esc(sv) + '"' + (ro ? ' readonly class="ro"' : '') + (c.t === 'e' ? ' placeholder="trống = null"' : '') + ' autocomplete="off" /></label>';
     }).join('');
