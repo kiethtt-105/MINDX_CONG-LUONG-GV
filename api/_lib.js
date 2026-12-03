@@ -258,6 +258,35 @@ function route(methods, handler, opts = {}) {
   };
 }
 
+// Ghi 1 dòng vào visit_log (đăng nhập / sai mật khẩu...). Lỗi chỉ in ra console, không làm hỏng đăng nhập.
+function logVisit(req, uid, result) {
+  const h = (req && req.headers) || {};
+  const dec = v => { try { return decodeURIComponent(v); } catch { return v; } };
+  const geo = [h['x-vercel-ip-city'], h['x-vercel-ip-country-region'], h['x-vercel-ip-country']].filter(Boolean).map(dec).join(', ').slice(0, 120);
+  return sb('POST', 'visit_log', {
+    body: { at: new Date().toISOString(), user_id: String(uid || '').trim().toLowerCase().slice(0, 40), result, geo, ua: String(h['user-agent'] || '').slice(0, 200) },
+    prefer: 'return=minimal'
+  }).catch(e => console.error('[visit_log]', e.detail || e.message));
+}
+
+// Cập nhật accounts.last_seen_at (tối đa 1 lần / 10 phút / người trên mỗi instance). Chưa có cột thì tạm dừng 1 giờ.
+const seenAt = new Map();
+let seenOffUntil = 0;
+async function touchSeen(uid) {
+  const now = Date.now();
+  if (now < seenOffUntil) return;
+  const last = seenAt.get(uid);
+  if (last && now - last < 600000) return;
+  if (seenAt.size > 500) seenAt.clear();
+  seenAt.set(uid, now);
+  try {
+    await sb('PATCH', 'accounts?user_id=eq.' + encodeURIComponent(uid), { body: { last_seen_at: new Date(now).toISOString() }, prefer: 'return=minimal' });
+  } catch (e) {
+    seenOffUntil = now + 3600000;
+    console.error('[last_seen_at]', e.detail || e.message);
+  }
+}
+
 const str = (v, max = 300) => String(v == null ? '' : v).trim().slice(0, max);
 const num = v => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const HHMM = /^\d{2}:\d{2}$/;
@@ -321,6 +350,6 @@ function cleanConfig(c) {
 
 module.exports = {
   str, HttpError, getEnv, session, limiter, regLimiter, route, readBody, sb, getAll,
-  cfg, loadSettings, REQUIRE_BASE, hashPassword, checkPassword,
+  cfg, loadSettings, REQUIRE_BASE, hashPassword, checkPassword, logVisit, touchSeen,
   parseYear, cleanRows, cleanIds, cleanConfig
 };

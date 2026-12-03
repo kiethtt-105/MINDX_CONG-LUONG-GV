@@ -26,16 +26,28 @@ const idsOf = v => {
 
 // Mỗi bảng danh mục: cột khóa để xóa toàn bộ + hàm chuẩn hóa từng dòng.
 const CAT = {
-  ranks: { t: 'catalog_ranks', k: 'rank', f: r => ({ rank: s(r.rank, 40), type: s(r.type, 40), rate: Math.max(0, n(r.rate)), use_pct: r.usePct === true, flat: r.flat === true }), ok: r => r.rank && r.type },
-  bus: { t: 'catalog_bus', k: 'bu', f: (r, i) => ({ bu: s(r.bu, 40), name: s(r.name, 100), lane: s(r.lane, 40), sort: i }), ok: r => r.bu },
-  types: { t: 'catalog_types', k: 'type', f: (r, i) => ({ type: s(r.type, 40), need_link: r.needLink === true, need_students: r.needStudents === true, need_class: r.needClass === true, sort: i }), ok: r => r.type },
-  shifts: { t: 'catalog_shifts', k: 'shift', f: (r, i) => ({ shift: s(r.shift, 60), time: s(r.time, 40), hours: r.hours === '' || r.hours == null ? null : Math.max(0, n(r.hours)), sort: i }), ok: r => r.shift }
+  ranks: { t: 'catalog_ranks', k: 'rank', key: r => r.rank + '|' + r.type, f: r => ({ rank: s(r.rank, 40), type: s(r.type, 40), rate: Math.max(0, n(r.rate)), use_pct: r.usePct === true, flat: r.flat === true }), ok: r => r.rank && r.type },
+  bus: { t: 'catalog_bus', k: 'bu', key: r => r.bu, f: (r, i) => ({ bu: s(r.bu, 40), name: s(r.name, 100), lane: s(r.lane, 40), sort: i }), ok: r => r.bu },
+  types: { t: 'catalog_types', k: 'type', key: r => r.type, f: (r, i) => ({ type: s(r.type, 40), need_link: r.needLink === true, need_students: r.needStudents === true, need_class: r.needClass === true, sort: i }), ok: r => r.type },
+  shifts: { t: 'catalog_shifts', k: 'shift', key: r => r.shift, f: (r, i) => ({ shift: s(r.shift, 60), time: s(r.time, 40), hours: r.hours === '' || r.hours == null ? null : Math.max(0, n(r.hours)), sort: i }), ok: r => r.shift }
+};
+
+const catDiff = (c, old, rows) => {
+  const strip = r => { const { sort, ...x } = r; return x; };
+  const om = new Map(old.map(r => [c.key(r), strip(r)])), nm = new Map(rows.map(r => [c.key(r), strip(r)]));
+  const added = [], removed = [], changed = [];
+  nm.forEach((v, k) => {
+    if (!om.has(k)) added.push(k);
+    else { const d = diffRow(om.get(k), v); if (Object.keys(d).length) changed.push({ key: k, changes: d }); }
+  });
+  om.forEach((v, k) => { if (!nm.has(k)) removed.push({ key: k, row: v }); });
+  return { n: { added: added.length, removed: removed.length, changed: changed.length }, added: added.slice(0, 30), removed: clipObj(removed.slice(0, 30)), changed: clipObj(changed.slice(0, 30)) };
 };
 
 // Ghi nhật ký thao tác vào bảng admin_log (không làm hỏng thao tác chính nếu ghi lỗi).
 const pick = b => {
   const o = {};
-  ['table', 'op', 'ids', 'days', 'status', 'role', 'key', 'keys'].forEach(k => { if (k in b) o[k] = b[k]; });
+  ['table', 'op', 'ids', 'uids', 'days', 'status', 'role', 'key', 'keys'].forEach(k => { if (k in b) o[k] = b[k]; });
   if (b.action === 'dbSave' && b.values && typeof b.values === 'object') o.fields = Object.keys(b.values);
   return o;
 };
@@ -43,6 +55,20 @@ const pick = b => {
 const decRec = r => {
   try { return r.code_enc ? M._t.open(r.code_enc, r.user_id).toString() : null; } catch { return null; }
 };
+const clip = (v, n = 200) => (typeof v === 'string' && v.length > n ? v.slice(0, n) + '…' : v);
+const clipObj = o => { try { return JSON.parse(JSON.stringify(o === undefined ? null : o, (k, v) => clip(v))); } catch { return null; } };
+// Chỉ giữ các cột thật sự đổi: { cột: [giá trị cũ, giá trị mới] }
+const diffRow = (oldR, body) => {
+  const o = {};
+  Object.keys(body).forEach(k => {
+    const a = oldR && oldR[k] !== undefined ? oldR[k] : null;
+    const b = body[k] === undefined ? null : body[k];
+    if (JSON.stringify(a) !== JSON.stringify(b)) o[k] = [clipObj(a), clipObj(b)];
+  });
+  return o;
+};
+const QUIET = ['users', 'shifts', 'catalog', 'dbTables', 'dbRows'];      // chỉ đọc: không ghi log
+const SELF_LOG = ['dbSave', 'dbDelete', 'catalogSave'];                   // tự ghi log (kèm giá trị trước/sau) sau khi thành công
 const logAct = (actor, action, target, detail) =>
   sb.sbq('POST', 'admin_log', { body: { actor, action, target: String(target || '').slice(0, 200), detail }, prefer: 'return=minimal' })
     .catch(e => console.error('[admin_log]', e.detail || e.message));
@@ -51,7 +77,7 @@ const logAct = (actor, action, target, detail) =>
 // Kiểu cột: t chữ (tìm được) | a chữ sửa được | n số | b true/false | j JSON | e thời gian sửa được (trống = null) | d chỉ xem
 // Không bao giờ gửi ra: accounts.hash, mfa_totp.secret_enc (dùng "Đặt lại mật khẩu" / "Tắt 2 lớp" thay thế).
 const TB = (label, pk, cols, o = {}) => ({
-  label, pk, add: o.add !== false, edit: o.edit !== false, sort: o.sort || pk[0], dir: o.dir || 'asc',
+  label, pk, add: o.add !== false, edit: o.edit !== false, del: o.del !== false, sort: o.sort || pk[0], dir: o.dir || 'asc',
   cols: cols.split(' ').map(x => { const [n, t] = x.split(':'); return { n, t }; })
 });
 const DB = {
@@ -65,11 +91,11 @@ const DB = {
   app_settings: TB('Cài đặt hệ thống', ['key'], 'key:t value:t updated_at:d'),
   mfa_totp: TB('2 lớp · TOTP', ['user_id'], 'user_id:t enabled:b last_step:d created_at:d confirmed_at:d', { add: false, edit: false }),
   mfa_credentials: TB('2 lớp · Passkey', ['credential_id'], 'credential_id:t user_id:t name:t alg:d counter:d transports:d created_at:d last_used_at:d', { add: false, edit: false, sort: 'created_at', dir: 'desc' }),
-  mfa_recovery: TB('2 lớp · Mã dự phòng', ['user_id', 'code_hash'], 'user_id:t code:d used_at:d code_hash:d', { add: false, edit: false }),
+  mfa_recovery: TB('2 lớp · Mã dự phòng', ['user_id', 'code_hash'], 'user_id:t used_at:d code_hash:d', { add: false, edit: false }),
   mfa_fail: TB('Sai mã 2 lớp', ['user_id'], 'user_id:t n:d first_at:d', { add: false, edit: false }),
   login_fail: TB('Sai mật khẩu', ['user_id'], 'user_id:t n:d first_at:d', { add: false, edit: false }),
-  admin_log: TB('Nhật ký quản trị', ['id'], 'id:d at:d actor:t action:t target:t detail:j', { add: false, edit: false, sort: 'at', dir: 'desc' }),
-  visit_log: TB('Nhật ký truy cập', ['id'], 'id:d at:d user_id:t result:t geo:t ua:t', { add: false, edit: false, sort: 'at', dir: 'desc' })
+  admin_log: TB('Nhật ký quản trị', ['id'], 'id:d at:d actor:t action:t target:t detail:j', { add: false, edit: false, del: false, sort: 'at', dir: 'desc' }),
+  visit_log: TB('Nhật ký truy cập', ['id'], 'id:d at:d user_id:t result:t geo:t ua:t', { add: false, edit: false, del: false, sort: 'at', dir: 'desc' })
 };
 const tbl = name => {
   if (!Object.hasOwn(DB, name)) throw bad('Bảng không hợp lệ');
@@ -100,8 +126,10 @@ const coerce = (c, v) => {
 
 const ACTIONS = {
   users: async () => {
-    const [acc, sh, tp, pk, lf, set, rc] = await Promise.all([
-      getAll('accounts?select=user_id,role,status&order=user_id'),
+    const [accR, sh, tp, pk, lf, set, rc] = await Promise.all([
+      // last_seen_at có thể chưa tồn tại (chưa chạy migrate): rơi về truy vấn cũ
+      getAll('accounts?select=user_id,role,status,created_at,last_seen_at&order=user_id').then(r => ({ r, ok: true }))
+        .catch(() => getAll('accounts?select=user_id,role,status,created_at&order=user_id').then(r => ({ r, ok: false }))),
       getAll('shifts?select=user_id,deleted_at&order=id'),
       getAll('mfa_totp?select=user_id&order=user_id'),
       getAll('mfa_credentials?select=user_id&order=user_id'),
@@ -109,6 +137,7 @@ const ACTIONS = {
       sb.sbq('GET', 'app_settings?select=key,value'),
       getAll('mfa_recovery?select=user_id,used_at,code_enc&order=user_id').catch(() => getAll('mfa_recovery?select=user_id,used_at&order=user_id'))
     ]);
+    const acc = accR.r;
     const rec = {};
     rc.forEach(x => { const o = rec[x.user_id] || (rec[x.user_id] = { left: 0, show: 0 }); if (!x.used_at) { o.left++; if (x.code_enc) o.show++; } });
     const cnt = {}, trash = {}, totp = new Set(tp.map(x => x.user_id)), pks = {}, fails = {};
@@ -119,11 +148,12 @@ const ACTIONS = {
     (set || []).forEach(r => { values[r.key] = String(r.value == null ? '' : r.value); });
     return {
       users: acc.map(a => ({
-        id: a.user_id, role: a.role, status: a.status,
+        id: a.user_id, role: a.role, status: a.status, created: a.created_at || null, seen: a.last_seen_at || null,
         shifts: cnt[a.user_id] || 0, trash: trash[a.user_id] || 0,
         totp: totp.has(a.user_id), passkeys: pks[a.user_id] || 0, fails: fails[a.user_id] || 0, rec: rec[a.user_id] || { left: 0, show: 0 }
       })),
       settings: values,
+      seenOk: accR.ok,
       effective: { ...cfg }
     };
   },
@@ -178,6 +208,27 @@ const ACTIONS = {
     const st = await M.status(id);
     if (!st.totp && !st.passkeys.length) throw bad('Tài khoản này chưa bật xác thực 2 lớp');
     return { codes: await M.makeRecovery(id) };
+  },
+
+  // Thao tác hàng loạt: op = lock | unlock | clearFails
+  userBulk: async (b, me) => {
+    const ids = [...new Set((Array.isArray(b.uids) ? b.uids : []).map(uidOf))];
+    if (!ids.length || ids.length > 100) throw bad('Chọn từ 1 đến 100 tài khoản');
+    const inList = 'user_id=in.(' + ids.map(q).join(',') + ')';
+    if (b.op === 'lock') {
+      if (ids.includes(me)) throw bad('Không thể tự khóa chính mình');
+      const adm = await sb.sbq('GET', 'accounts?select=user_id&role=eq.admin&status=eq.ACTIVE');
+      if (!adm.some(a => !ids.includes(a.user_id))) throw bad('Không thể khóa hết admin đang hoạt động');
+    }
+    if (b.op === 'lock' || b.op === 'unlock') {
+      const got = await sb.sbq('PATCH', 'accounts?select=user_id&' + inList, { body: { status: b.op === 'lock' ? 'DISABLED' : 'ACTIVE' }, prefer: 'return=representation' });
+      return { done: got.length };
+    }
+    if (b.op === 'clearFails') {
+      for (const id of ids) await sb.failClear(id).catch(() => {});
+      return { done: ids.length };
+    }
+    throw bad('Thao tác không hợp lệ');
   },
 
   userUnlock: async b => {
@@ -269,7 +320,7 @@ const ACTIONS = {
     tables: (await Promise.all(Object.entries(DB).map(async ([name, t]) => {
       try {
         const r = await sb.sbq('GET', name + '?select=' + t.pk[0] + '&limit=1', { count: true });
-        return { name, label: t.label, pk: t.pk, cols: t.cols, add: t.add, edit: t.edit, sort: t.sort, dir: t.dir, count: r.total };
+        return { name, label: t.label, pk: t.pk, cols: t.cols, add: t.add, edit: t.edit, del: t.del, sort: t.sort, dir: t.dir, count: r.total };
       } catch { return null; }
     }))).filter(Boolean)
   }),
@@ -279,28 +330,30 @@ const ACTIONS = {
     const size = Math.min(200, Math.max(10, Math.floor(n(b.size)) || 50));
     const page = Math.max(0, Math.floor(n(b.page)));
     const names = t.cols.map(c => c.n);
-    const ord = names.includes(b.order) && b.order !== 'code' ? b.order : t.sort;
+    const ord = names.includes(b.order) ? b.order : t.sort;
     const dir = b.dir === 'asc' ? 'asc' : b.dir === 'desc' ? 'desc' : t.dir;
-    const sel = enc => names.filter(x => enc || x !== 'code').map(x => (x === 'code' ? 'code_enc' : x)).join(',');
-    const mk = enc => b.table + '?select=' + sel(enc) + '&order=' + ord + '.' + dir + (t.pk.includes(ord) ? '' : ',' + t.pk[0] + '.asc');
+    const mk = b.table + '?select=' + names.join(',') + '&order=' + ord + '.' + dir + (t.pk.includes(ord) ? '' : ',' + t.pk[0] + '.asc');
     const term = s(b.q, 50).replace(/[,()*%\\"':]/g, ' ').trim();
     const sc = t.cols.filter(c => c.t === 't').map(c => c.n + '.ilike.*' + term + '*');
-    const tail = (term && sc.length ? '&or=' + q('(' + sc.join(',') + ')') : '') + '&limit=' + size + '&offset=' + page * size;
+    const flt = [];
+    if (names.includes('at') && /^\d{1,4}$/.test(String(b.days == null ? '' : b.days).trim()) && Number(b.days) > 0) {
+      flt.push('at=gte.' + q(new Date(Date.now() - Number(b.days) * 864e5).toISOString()));
+    }
+    if (b.f && typeof b.f === 'object') {
+      Object.keys(b.f).forEach(k => {
+        const c = t.cols.find(x => x.n === k && x.t === 't'), v = s(b.f[k], 100);
+        if (c && v) flt.push(k + '=eq.' + q(v));
+      });
+    }
+    const tail = (flt.length ? '&' + flt.join('&') : '') + (term && sc.length ? '&or=' + q('(' + sc.join(',') + ')') : '') + '&limit=' + size + '&offset=' + page * size;
     try {
-      let rows;
-      try { rows = await sb.sbq('GET', mk(true) + tail, { count: true }); }
-      catch (e) { if (b.table !== 'mfa_recovery') throw e; rows = await sb.sbq('GET', mk(false) + tail, { count: true }); } // chưa có cột code_enc
-      const out = [...rows];
-      if (b.table === 'mfa_recovery') {
-        out.forEach(r => { r.code = decRec(r); delete r.code_enc; });
-        await logAct(me, 'viewRecoveryCodes', '', { page: page });
-      }
-      return { rows: out, total: rows.total };
+      const rows = await sb.sbq('GET', mk + tail, { count: true });
+      return { rows: [...rows], total: rows.total };
     } catch (e) { throw dbErr(e); }
   },
 
   // key có = sửa dòng đó (chỉ gửi cột đổi); không có key = thêm dòng mới
-  dbSave: async (b, me) => {
+  dbSave: async (b, me, audit) => {
     const t = tbl(b.table);
     if (b.key && !t.edit) throw bad('Bảng này chỉ cho xem và xóa');
     if (!b.key && !t.add) throw bad('Bảng này không cho thêm dòng');
@@ -316,31 +369,45 @@ const ACTIONS = {
     if (b.table === 'accounts' && b.key && String(b.key.user_id) === me && ((body.status && body.status !== 'ACTIVE') || (body.role && body.role !== 'admin'))) {
       throw bad('Không thể tự khóa hoặc tự hạ quyền chính mình');
     }
+    const names = t.cols.map(c => c.n).join(',');   // luôn chọn cột cụ thể để không trả hash / secret về client
     try {
-      if (!b.key) return (await sb.sbq('POST', b.table, { body, prefer: 'return=representation' }))[0] || true;
-      const got = await sb.sbq('PATCH', b.table + '?' + keyFilter(t, b.key), { body, prefer: 'return=representation' });
+      if (!b.key) {
+        const row = (await sb.sbq('POST', b.table + '?select=' + names, { body, prefer: 'return=representation' }))[0] || true;
+        await audit('dbSave', b.table, { op: 'insert', values: clipObj(body) });
+        return row;
+      }
+      const before = (await sb.sbq('GET', b.table + '?select=' + names + '&' + keyFilter(t, b.key) + '&limit=1'))[0];
+      const got = await sb.sbq('PATCH', b.table + '?select=' + names + '&' + keyFilter(t, b.key), { body, prefer: 'return=representation' });
       if (!got.length) throw bad('Không tìm thấy dòng (có thể đã bị xóa)');
+      await audit('dbSave', b.table, { op: 'update', key: b.key, changes: diffRow(before, body) });
       return got[0];
     } catch (e) { throw dbErr(e); }
   },
 
-  dbDelete: async (b, me) => {
+  dbDelete: async (b, me, audit) => {
     const t = tbl(b.table);
+    if (!t.del) throw bad('Bảng này không cho xóa dòng');
     const keys = Array.isArray(b.keys) ? b.keys.slice(0, 200) : [];
     if (!keys.length) throw bad('Chưa chọn dòng nào');
     if (b.table === 'accounts' && keys.some(k => k && String(k.user_id) === me)) throw bad('Không thể tự xóa chính mình');
     let done = 0;
+    const gone = [], names = t.cols.map(c => c.n).join(',');
     try {
       for (const k of keys) {
-        const got = await sb.sbq('DELETE', b.table + '?select=' + t.pk[0] + '&' + keyFilter(t, k), { prefer: 'return=representation' });
+        const got = await sb.sbq('DELETE', b.table + '?select=' + names + '&' + keyFilter(t, k), { prefer: 'return=representation' });
         done += got.length;
+        gone.push(...got);
       }
     } catch (e) { throw dbErr(e); }
+    finally {
+      // ghi cả khi lỗi giữa chừng: những dòng đã xóa vẫn có dấu vết (kèm bản chụp để khôi phục thủ công)
+      if (gone.length) await audit('dbDelete', b.table, { count: gone.length, rows: clipObj(gone.slice(0, 20)), more: Math.max(0, gone.length - 20) });
+    }
     return { done };
   },
 
   // Thay toàn bộ một bảng danh mục; nếu chèn lỗi thì khôi phục bản cũ.
-  catalogSave: async b => {
+  catalogSave: async (b, me, audit) => {
     const c = Object.hasOwn(CAT, b.table) ? CAT[b.table] : null;
     if (!c) throw bad('Bảng không hợp lệ');
     if (!Array.isArray(b.rows) || b.rows.length > 500) throw bad('Dữ liệu danh mục không hợp lệ');
@@ -355,6 +422,8 @@ const ACTIONS = {
       throw bad('Lưu danh mục thất bại, đã khôi phục bản cũ (có thể trùng khóa)');
     }
     sb.catalogBust();
+    const d = catDiff(c, old, rows);
+    if (d.n.added || d.n.removed || d.n.changed) await audit('catalogSave', b.table, { rows: rows.length, ...d });
     return true;
   }
 };
@@ -368,6 +437,9 @@ module.exports = route(['POST'], async req => {
   }
   const fn = Object.hasOwn(ACTIONS, b.action) ? ACTIONS[b.action] : null;
   if (!fn) throw new HttpError(400, 'UNKNOWN_ACTION', 'Hành động không hợp lệ');
-  if (!['users', 'shifts', 'catalog', 'dbTables', 'dbRows'].includes(b.action)) await logAct(me, b.action, b.uid || b.table || '', pick(b));
-  return fn(b, me);
+  const ip = String(req.headers['x-forwarded-for'] || (req.socket && req.socket.remoteAddress) || '').split(',')[0].trim().slice(0, 64);
+  const ua = String(req.headers['user-agent'] || '').slice(0, 160);
+  const audit = (action, target, detail) => logAct(me, action, target, { ...detail, ip, ua });
+  if (!QUIET.includes(b.action) && !SELF_LOG.includes(b.action)) await audit(b.action, b.uid || b.table || '', pick(b));
+  return fn(b, me, audit);
 });

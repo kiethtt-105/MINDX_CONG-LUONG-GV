@@ -1,4 +1,4 @@
-const { str, HttpError, session, limiter, regLimiter, route, readBody, cfg, hashPassword, checkPassword } = require('./_lib');
+const { str, HttpError, session, limiter, regLimiter, route, readBody, cfg, hashPassword, checkPassword, logVisit } = require('./_lib');
 const sb = require('./_sb');
 const M = require('./_mfa');
 
@@ -29,6 +29,7 @@ const ACTIONS = {
     if (!ok || !acc.found || acc.status !== 'ACTIVE') {
       limiter.fail(req);
       await sb.failHit(code).catch(() => {});
+      await logVisit(req, code, 'fail');
       throw new HttpError(401, 'BAD_LOGIN', 'Sai mã giáo viên hoặc mật khẩu');
     }
     const mfa = await M.methods(code);
@@ -36,6 +37,7 @@ const ACTIONS = {
     limiter.reset(req);
     if (acc.fails) await sb.failClear(code).catch(() => {});
     const s = await session.start(req, res, code);
+    await logVisit(req, code, 'login');
     return { code, role: 'owner', expiresAt: s.exp };
   }, { auth: false }),
 
@@ -55,6 +57,7 @@ const ACTIONS = {
     if (!acc.found || acc.status !== 'ACTIVE') throw new HttpError(401, 'BAD_LOGIN', 'Tài khoản không còn hoạt động');
     limiter.reset(req);
     const s = await session.start(req, res, uid);
+    await logVisit(req, uid, 'login');
     return { code: uid, role: 'owner', expiresAt: s.exp };
   }, { auth: false }),
 
@@ -79,6 +82,7 @@ const ACTIONS = {
     if (!ok) {
       limiter.fail(req);
       await M.failHit(uid);
+      await logVisit(req, uid, 'fail_mfa');
       throw new HttpError(401, 'BAD_MFA', method === 'passkey' ? 'Xác thực passkey thất bại' : 'Mã không đúng hoặc đã dùng rồi');
     }
     const acc = await sb.accInfo(uid);
@@ -87,6 +91,7 @@ const ACTIONS = {
     limiter.reset(req);
     await sb.failClear(uid).catch(() => {});
     const s = await session.start(req, res, uid);
+    await logVisit(req, uid, 'login');
     return { code: uid, role: 'owner', expiresAt: s.exp };
   }, { auth: false }),
 
@@ -100,6 +105,7 @@ const ACTIONS = {
     const hash = await hashPassword(pin);
     await sb.accCreate(code, hash);
     const s = await session.start(req, res, code);
+    await logVisit(req, code, 'register');
     return { code, role: 'owner', expiresAt: s.exp };
   }, { auth: false }),
 

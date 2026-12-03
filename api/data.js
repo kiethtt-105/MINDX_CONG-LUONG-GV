@@ -1,4 +1,4 @@
-const { route, readBody, HttpError, parseYear, cleanRows, cleanIds, cleanConfig } = require('./_lib');
+const { route, readBody, HttpError, parseYear, cleanRows, cleanIds, cleanConfig, touchSeen } = require('./_lib');
 const sb = require('./_sb');
 
 // Chặn tài khoản đã bị khóa dù cookie còn hạn. Cache 60s trong RAM.
@@ -44,5 +44,6 @@ module.exports = route(['POST'], async req => {
   const fn = Object.hasOwn(ACTIONS, b.action) ? ACTIONS[b.action] : null;
   if (!fn) throw new HttpError(400, 'UNKNOWN_ACTION', 'Hành động không hợp lệ');
   await assertActive(req.session.uid);
+  await touchSeen(req.session.uid);
   return fn(b, req.session.uid);
 });
