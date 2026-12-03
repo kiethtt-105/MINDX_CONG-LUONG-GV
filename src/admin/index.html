@@ -10,8 +10,8 @@
   <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
   <meta name="theme-color" content="#150e11" media="(prefers-color-scheme: dark)" />
   <meta name="color-scheme" content="light dark" />
-  <script>try{if(!localStorage.getItem("gv_uid"))location.replace("login.html")}catch(e){}</script>
-  <script src="ui.js"></script>
+  <script>try{if(!localStorage.getItem("gv_uid"))location.replace("/login.html")}catch(e){}</script>
+  <script src="/js/ui.js"></script>
   <meta name="apple-mobile-web-app-title" content="BCC" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
@@ -21,8 +21,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700;800&display=swap" onload="this.onload=null;this.rel='stylesheet'" />
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700;800&display=swap" /></noscript>
-  <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="app.css" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="stylesheet" href="/css/app.css" />
   <link rel="icon" href="/favicon.ico" sizes="any" />
   <link rel="icon" href="/favicon.png" type="image/png" />
   <link rel="icon" href="/img/logo.svg" type="image/svg+xml" />
@@ -206,8 +206,8 @@
   </dialog>
 
   <div id="toast" role="status" aria-live="polite"></div>
-  <script src="core.js"></script>
-  <script src="admin-insights.js"></script>
+  <script src="/js/core.js"></script>
+  <script src="/admin/admin-insights.js"></script>
 
 <script>
 (function () {
@@ -287,7 +287,7 @@
         body: JSON.stringify(Object.assign({}, body, { action }))
       });
       const j = await r.json().catch(() => null);
-      if (r.status === 401) { location.replace('login.html?r=expired'); throw new Error('Phiên đã hết hạn'); }
+      if (r.status === 401) { location.replace('/login.html?r=expired'); throw new Error('Phiên đã hết hạn'); }
       if (r.status === 403) {
         pane.innerHTML = '<div class="empty deny"><b>Không có quyền truy cập</b><p class="hint">Tài khoản này chưa được cấp quyền admin.</p></div>';
         sync('err', 'Không có quyền');
@@ -934,7 +934,35 @@
   }
   const Ins = AdminInsights({ pane, api, run, ask, intro, short, tab: () => tab, show, getCat: () => cat });
   $('tabbar').onclick = e => { const b = e.target.closest('[data-t]'); if (b) show(b.dataset.t); };
-  $('goApp').onclick = () => { location.href = 'index.html'; };
+  $('goApp').onclick = () => { location.href = '/index.html'; };
+  /* Phím tắt quản trị: 1-6 chuyển mục · F tìm kiếm · R tải lại · A về ứng dụng · Ctrl+Enter lưu dòng · Enter xác nhận hộp thoại */
+  const ADM_KEYS = { '1': 'home', '2': 'users', '3': 'log', '4': 'db', '5': 'catalog', '6': 'settings' };
+  document.querySelectorAll('#tabbar [data-t]').forEach(b => {
+    const k = Object.keys(ADM_KEYS).find(x => ADM_KEYS[x] === b.dataset.t);
+    if (k) b.title = (b.textContent.trim() || b.dataset.t) + ' (' + k + ')';
+  });
+  $('goApp').title = 'Về ứng dụng (A)';
+  document.addEventListener('keydown', e => {
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+    const t = e.target;
+    if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return;
+    if (document.querySelector('dialog[open]')) return;
+    const k = normKey(e);
+    if (!k) return;
+    if (ADM_KEYS[k]) { e.preventDefault(); show(ADM_KEYS[k]); }
+    else if (k === 'R') { e.preventDefault(); show(tab); }
+    else if (k === 'A') { e.preventDefault(); location.href = '/index.html'; }
+    else if (k === 'F') { const q = $('q') || $('dbQ') || $('lgWho'); if (q) { e.preventDefault(); q.focus(); q.select(); } }
+  });
+  $('rowForm').addEventListener('keydown', e => {
+    if (e.key !== 'Enter') return;
+    if (e.isComposing || e.keyCode === 229) { e.preventDefault(); return; }
+    if (e.ctrlKey || e.metaKey) { e.preventDefault(); $('rowForm').requestSubmit(); return; }
+    if (e.target.tagName === 'INPUT') e.preventDefault();
+  });
+  $('askIn').addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); $('askOk').click(); }
+  });
   document.querySelectorAll('[data-ic]').forEach(el => { el.innerHTML = ico(el.dataset.ic); });
   show('home');
 })();

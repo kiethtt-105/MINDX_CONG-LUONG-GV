@@ -456,7 +456,7 @@ let cur = 'home', month = ymOf(new Date()), calSel = today(), rcYm = month;
 let selMode = false;
 const sel = new Set();
 const flt = { q: '', type: '', st: '', bu: '', nolink: false, diff: false, all: false };
-const fltCount = () => (flt.all ? 1 : 0) + (flt.bu ? 1 : 0) + (flt.nolink ? 1 : 0) + (flt.diff ? 1 : 0);
+const fltCount = () => (flt.all ? 1 : 0) + (flt.bu ? 1 : 0) + (flt.nolink ? 1 : 0) + (flt.diff ? 1 : 0) + (flt.type ? 1 : 0) + (flt.st ? 1 : 0);
 const resetFlt = () => Object.assign(flt, { q: '', type: '', st: '', bu: '', nolink: false, diff: false, all: false });
 const saveNav = () => { try { sessionStorage.setItem(NAV_KEY, JSON.stringify({ cur, month, calSel, rcYm, flt })); } catch {} };
 let editId = null, formType = '', repeatDows = new Set();
@@ -526,9 +526,9 @@ function markOpened(id) {
   if (id) document.querySelectorAll('#view [data-id="' + CSS.escape(id) + '"]').forEach(x => x.classList.add('opened'));
 }
 const coStat = r => {
-  const co = r.checkouts || [], n = Math.max(1, Number(r.students) || 0);
+  const n = Number(r.students) || 0, co = n ? (r.checkouts || []) : [];
   const l = co.filter(x => x && (x.link || x.tps)).length, p = co.filter(x => x && x.status === 'PASSED').length;
-  return String(r.type).toUpperCase() === 'FIXED' && (l || p) ? [l ? 'Checkout ' + l + '/' + n : '', p ? 'Passed ' + p + '/' + n : ''].filter(Boolean).join(' · ') : '';
+  return String(r.type).toUpperCase() === 'FIXED' && n && (l || p) ? [l ? 'Checkout ' + l + '/' + n : '', p ? 'Passed ' + p + '/' + n : ''].filter(Boolean).join(' · ') : '';
 };
 
 function item(r) {
@@ -589,7 +589,7 @@ async function copyPrevMonth() {
 }
 
 function emptyHtml() {
-  if (flt.q.trim() || flt.type || flt.st || fltCount()) return '<div class="empty"><b>Không có ca khớp</b></div>';
+  if (flt.q.trim() || flt.type || flt.st || fltCount()) return '<div class="empty"><b>Không có ca khớp</b><button type="button" class="btn" data-act="fltClear">Xóa lọc</button></div>';
   const plan = prevMonthPlan();
   return `<div class="empty"><b>Chưa có ca</b><button type="button" class="btn primary" data-act="add">Thêm ca</button>${plan.length ? '<button type="button" class="btn" data-act="copyPrev">Sao chép tháng trước</button>' : ''}</div>`;
 }
@@ -675,7 +675,10 @@ function typeCard(list) {
 function fltHtml() {
   const chip = (act, v, label, on) => `<button type="button" class="chip${on ? ' on' : ''}" data-act="${act}" data-v="${esc(v)}">${esc(label)}</button>`;
   const bus = [...new Set([...BUS.map(b => b.bu), ...rows.map(r => r.bu)].filter(Boolean))];
+  const types = TYPES.filter(Boolean);
   return `<div class="f"><span>Phạm vi</span><div class="chips">${chip('fscope', 'm', 'Tháng đang xem', !flt.all)}${chip('fscope', 'a', 'Tất cả các tháng', flt.all)}</div></div>`
+    + (types.length ? `<div class="f"><span>Loại trực</span><div class="chips">${chip('fftype', '', 'Tất cả', !flt.type)}${types.map(t => chip('fftype', t, t, flt.type === t)).join('')}</div></div>` : '')
+    + `<div class="f"><span>Trạng thái</span><div class="chips">${chip('ffst', '', 'Tất cả', !flt.st)}${chip('ffst', 'da', 'Đã check', flt.st === 'da')}${chip('ffst', 'chua', 'Chưa check', flt.st === 'chua')}</div></div>`
     + (bus.length ? `<div class="f"><span>Cơ sở</span><div class="chips">${chip('fbu', '', 'Tất cả', !flt.bu)}${bus.map(b => chip('fbu', b, b, flt.bu === b)).join('')}</div></div>` : '')
     + `<div class="f"><span>Cần xử lý</span><div class="chips">${chip('fflag', 'nolink', 'Thiếu link LMS', flt.nolink)}${chip('fflag', 'diff', 'Lương lệch đơn giá', flt.diff)}</div></div>`
     + fixBtn();
@@ -1228,7 +1231,7 @@ const coId = v => {
 const coUrl = id => (id ? CO_BASE + id : '');
 const coBlank = () => ({ candidate: '', course: '', status: 'WAITING', link: '', note: '' });
 let coVals = [];
-const coCount = () => (formType === 'FIXED' ? Math.min(MAX_STUDENTS, Math.max(1, Number($('fStudents').value) || 0)) : 0);
+const coCount = () => (formType === 'FIXED' && !$('fCancelled').checked ? Math.min(MAX_STUDENTS, Math.max(0, Number($('fStudents').value) || 0)) : 0);
 function coRead() {
   document.querySelectorAll('#coList .co-row').forEach((row, i) => {
     const g = c => row.querySelector('.' + c).value.trim();
@@ -1238,9 +1241,9 @@ function coRead() {
 function renderCo() {
   coRead();
   const box = $('coBox');
-  box.hidden = formType !== 'FIXED';
-  if (box.hidden) { $('coList').innerHTML = ''; return; }
   const n = coCount();
+  box.hidden = n === 0;
+  if (box.hidden) { $('coList').innerHTML = ''; return; }
   const txt = (cls, lb, val, ph = '') => `<label class="co-fl"><span>${lb}</span><input type="text" class="${cls}" autocomplete="off" placeholder="${ph}" value="${esc(val || '')}" /></label>`;
   let h = '';
   for (let i = 0; i < n; i++) {
@@ -1385,16 +1388,21 @@ function renderQuick() {
   $('quickBox').hidden = !out.length || !!editId;
 }
 
+const startDow = () => { const v = $('fDate').value; return v ? parseYmd(v).getDay() : -1; };
+const effDows = () => { const s = new Set(repeatDows); const d = startDow(); if (d >= 0) s.add(d); return s; };
 function renderDows() {
-  $('fDows').innerHTML = DOW_PILLS.map(([d, l]) => `<button type="button" class="pill${repeatDows.has(d) ? ' on' : ''}" data-d="${d}">${l}</button>`).join('');
+  const lock = startDow();
+  $('fDows').innerHTML = DOW_PILLS.map(([d, l]) => d === lock
+    ? `<button type="button" class="pill on locked" data-d="${d}" disabled title="Thứ của ngày bắt đầu, luôn được lặp">${l}</button>`
+    : `<button type="button" class="pill${repeatDows.has(d) ? ' on' : ''}" data-d="${d}">${l}</button>`).join('');
 }
 
 function repeatDates() {
   const from = $('fDate').value, to = $('fUntil').value;
-  if (!from || !to || to < from || !repeatDows.size) return [];
-  const out = [];
+  if (!from || !to || to < from) return [];
+  const dows = effDows(), out = [];
   for (let d = from; d <= to && out.length <= MAX_REPEAT; d = addDays(d, 1)) {
-    if (repeatDows.has(parseYmd(d).getDay())) out.push(d);
+    if (dows.has(parseYmd(d).getDay())) out.push(d);
   }
   return out;
 }
@@ -1424,10 +1432,7 @@ function updateRepeatUI() {
 function onRepeatToggle() {
   if ($('fRepeat').checked) {
     const from = $('fDate').value;
-    if (from) {
-      if (!repeatDows.size) repeatDows = new Set([parseYmd(from).getDay()]);
-      if (!$('fUntil').value) $('fUntil').value = addDays(from, 84);
-    }
+    if (from && (!$('fUntil').value || $('fUntil').value < from)) $('fUntil').value = addDays(from, 84);
     renderDows();
   }
   updateRepeatUI();
@@ -1488,7 +1493,7 @@ function dupForm() {
   if (!editId) return;
   const r = readForm();
   $('dlg').close();
-  openForm(null, { ...r, date: r.date ? addDays(r.date, 7) : r.date, cancel: false }, true);
+  openForm(null, { ...r, date: today(), cancel: false, check: false, checkouts: [] }, true);
 }
 
 async function saveForm(next = false) {
@@ -1504,7 +1509,6 @@ async function saveForm(next = false) {
   if ($('fRepeat').checked && !editId) {
     const from = $('fDate').value, to = $('fUntil').value;
     if (!to || to < from) return toast('Chọn ngày kết thúc sau ngày bắt đầu');
-    if (!repeatDows.size) return toast('Chọn ít nhất 1 thứ trong tuần');
     const plan = repeatPlan();
     if (plan.dates.length > MAX_REPEAT) return toast('Tối đa ' + MAX_REPEAT + ' ca mỗi lần');
     if (!plan.fresh.length) return toast('Các ca này đã có');
@@ -1540,7 +1544,7 @@ function openDup() {
   const list = [...sel].map(findRow).filter(Boolean).sort(byDateAsc);
   if (!list.length) return;
   $('dupTitle').textContent = 'Nhân đôi ' + list.length + ' ca';
-  $('dupFrom').value = addDays(list[0].date, 7);
+  $('dupFrom').value = today();
   $('dupDlg').showModal();
 }
 
@@ -1734,6 +1738,9 @@ const ACT = {
   openFlt,
   fscope: b => { flt.all = b.dataset.v === 'a'; refreshFlt(); },
   fbu: b => { flt.bu = flt.bu === b.dataset.v ? '' : b.dataset.v; refreshFlt(); },
+  fftype: b => { flt.type = flt.type === b.dataset.v ? '' : b.dataset.v; refreshFlt(); },
+  ffst: b => { flt.st = flt.st === b.dataset.v ? '' : b.dataset.v; refreshFlt(); },
+  fltClear: () => { resetFlt(); const q = $('q'); if (q) q.value = ''; refreshFlt(); },
   fflag: b => { flt[b.dataset.v] = !flt[b.dataset.v]; refreshFlt(); },
   selMode: () => { selMode = !selMode; if (!selMode) sel.clear(); renderAll(); },
   selChk: bulkCheck,
@@ -1981,12 +1988,13 @@ $('mdGrid').onclick = e => {
 $('fClose').onclick = () => $('dlg').close();
 $('dupClose').onclick = () => $('dupDlg').close();
 $('fltClose').onclick = $('fltOk').onclick = () => $('fltDlg').close();
-$('fltReset').onclick = () => { Object.assign(flt, { bu: '', nolink: false, diff: false, all: false }); refreshFlt(); };
+$('fltReset').onclick = () => ACT.fltClear();
 $('fType').onclick = e => { const b = e.target.closest('[data-t]'); if (b) setType(b.dataset.t); };
 $('fDows').onclick = e => {
   const b = e.target.closest('[data-d]');
   if (!b) return;
   const d = Number(b.dataset.d);
+  if (b.disabled) return;
   if (repeatDows.has(d)) repeatDows.delete(d);
   else repeatDows.add(d);
   renderDows();
@@ -2027,16 +2035,37 @@ $('fPlus').onclick = () => stepStudents(1);
 $('fCancelled').addEventListener('change', () => { syncStepper(); updateSalaryPreview(); });
 $('fRepeat').addEventListener('change', onRepeatToggle);
 $('fDate').addEventListener('change', () => {
-  if ($('fRepeat').checked && repeatDows.size <= 1 && $('fDate').value) {
-    repeatDows = new Set([parseYmd($('fDate').value).getDay()]);
-    renderDows();
-  }
+  const from = $('fDate').value;
+  if (!$('fRepeat').checked || !from) return;
+  repeatDows.delete(parseYmd(from).getDay());
+  if (!$('fUntil').value || $('fUntil').value < from) $('fUntil').value = addDays(from, 84);
+  renderDows();
+  updateRepeatUI();
 });
 const onFormEdit = e => { const f = e.target.closest('.f'); if (f) f.classList.remove('invalid'); updateSalaryPreview(); };
 $('f').addEventListener('input', onFormEdit);
 $('f').addEventListener('change', onFormEdit);
-$('f').addEventListener('submit', e => { e.preventDefault(); saveForm(false); });
-$('fNext').onclick = () => saveForm(true);
+let saving = false;
+const guardSave = async next => {
+  if (saving) return;
+  saving = true;
+  try { await saveForm(next); } finally { saving = false; }
+};
+$('f').addEventListener('submit', e => { e.preventDefault(); guardSave(false); });
+/* Enter: sang ô kế tiếp (không lưu); Ctrl/Cmd+Enter: lưu; Ctrl/Cmd+Shift+Enter: lưu & thêm; bỏ qua khi đang gõ tiếng Việt (IME) */
+$('f').addEventListener('keydown', e => {
+  if (e.key !== 'Enter') return;
+  if (e.isComposing || e.keyCode === 229) return;
+  const t = e.target;
+  if (e.ctrlKey || e.metaKey) { e.preventDefault(); if (!editId && e.shiftKey) guardSave(true); else guardSave(false); return; }
+  if (t.tagName === 'TEXTAREA' || t.tagName === 'BUTTON' || t.tagName === 'A' || t.tagName === 'SELECT') return;
+  e.preventDefault();
+  if (t.matches('input[data-pk]')) return;
+  const list = [...$('f').querySelectorAll('input:not([type=checkbox]):not([disabled]), textarea, select')].filter(x => x.offsetParent && !x.closest('[hidden]'));
+  const nx = list[list.indexOf(t) + 1];
+  if (nx) nx.focus(); else guardSave(false);
+});
+$('fNext').onclick = () => guardSave(true);
 $('fDup').onclick = dupForm;
 $('fDel').onclick = async () => {
   const r = editId && findRow(editId);

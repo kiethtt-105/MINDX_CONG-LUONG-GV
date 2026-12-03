@@ -1,5 +1,9 @@
 {
   "outputDirectory": "src",
+  "redirects": [
+    { "source": "/admin.html", "destination": "/admin/", "permanent": true },
+    { "source": "/admin", "destination": "/admin/", "permanent": true }
+  ],
   "functions": {
     "api/*.js": {
       "maxDuration": 15

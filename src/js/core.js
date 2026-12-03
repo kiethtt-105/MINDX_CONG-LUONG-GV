@@ -39,7 +39,7 @@ function gotoLogin(reason = '', msg = '') {
   if (reason) q.set('r', reason);
   if (msg) q.set('m', msg);
   if (/settings\.html$/.test(location.pathname)) q.set('next', 'settings.html');
-  location.replace('login.html' + (q.toString() ? '?' + q : ''));
+  location.replace('/login.html' + (q.toString() ? '?' + q : ''));
 }
 
 const Busy = (() => {
@@ -541,7 +541,7 @@ const Dd = (() => {
       return;
     }
     const s = e.target;
-    if (s && s.tagName === 'SELECT' && fine() && ['ArrowDown', 'Enter', ' '].includes(e.key)) { e.preventDefault(); open(s); }
+    if (s && s.tagName === 'SELECT' && fine() && !e.ctrlKey && !e.metaKey && ['ArrowDown', 'Enter', ' '].includes(e.key)) { e.preventDefault(); open(s); }
   }, true);
   document.addEventListener('click', e => {
     const b = e.target.closest && e.target.closest('.dd-o');
@@ -646,7 +646,7 @@ const Pk = (() => {
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && pop) { e.preventDefault(); e.stopPropagation(); const el = cur; close(); if (el) el.focus(); return; }
     const t = e.target;
-    if (t && t.matches && t.matches('input[data-pk]') && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open(t); }
+    if (t && t.matches && t.matches('input[data-pk]') && (e.key === 'Enter' || e.key === ' ') && !e.ctrlKey && !e.metaKey && !e.isComposing) { e.preventDefault(); open(t); }
   }, true);
   window.addEventListener('resize', close);
   window.addEventListener('scroll', e => { if (pop && !(e.target.closest && e.target.closest('.pk-pop'))) close(); }, true);

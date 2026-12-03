@@ -30,18 +30,21 @@ function mfaCard() {
     + `<button type="button" class="btn primary lg block" data-act="go" data-v="mfa">Quản lý bảo mật 2 lớp</button></div>`;
 }
 
-function vMfa() {
-  if (mfaErr) return `<div class="empty"><b>${esc(mfaErr)}</b><button type="button" class="btn" data-act="mfaReload">Thử lại</button></div>`;
-  if (!mfa) return '<p class="hint more">Đang tải…</p>';
-  let h = '';
-  if (mfaCodes) {
-    h += `<div class="card"><div class="head"><h3>Mã dự phòng</h3></div><p class="hint">Lưu các mã này ở nơi an toàn (trình quản lý mật khẩu hoặc in ra). Mỗi mã chỉ dùng được <b>một lần</b> khi mất điện thoại hoặc khóa. Mã sẽ <b>không hiển thị lại</b>.</p>`
-      + `<div class="mfa-codes">${mfaCodes.map(c => `<span>${esc(c)}</span>`).join('')}</div>`
-      + `<div class="mfa-act"><button type="button" class="btn" data-act="mfaCodesCopy">Sao chép</button><button type="button" class="btn primary" data-act="mfaCodesDone">Tôi đã lưu</button></div></div>`;
-  }
-  h += `<div class="card"><div class="head"><h3>Xác nhận mật khẩu</h3></div><label class="f"><span>Mật khẩu hiện tại (cần để thay đổi)</span><input type="password" id="mfaPw" autocomplete="current-password" /></label></div>`;
+const mfaHead = (t, rk) => `<div class="card"><div class="head"><h3>${t}</h3><span class="rk">${rk}</span></div>`;
+const mfaDate = t => esc(new Date(t).toLocaleDateString('vi-VN'));
 
-  h += `<div class="card"><div class="head"><h3>Ứng dụng xác thực (TOTP)</h3><span class="rk">${mfa.totp ? 'Đã bật' : 'Chưa bật'}</span></div>`;
+function mfaSummary() {
+  const n = (mfa.totp ? 1 : 0) + mfa.passkeys.length;
+  if (!n) return mfaHead('Tài khoản chưa được bảo vệ 2 lớp', 'Nên bật') + `<p class="hint">Chỉ cần bật một cách bên dưới. Passkey (vân tay, khuôn mặt) nhanh nhất, ứng dụng xác thực dùng được trên mọi máy.</p></div>`;
+  const low = mfa.recovery <= 2;
+  return mfaHead('Đang bảo vệ bằng 2 lớp', 'Đang bảo vệ')
+    + `<div class="mfa-st"><div><b>Ứng dụng xác thực</b><span>${mfa.totp ? 'Mã 6 số khi đăng nhập' : 'Chưa dùng'}</span></div><em class="mfa-b ${mfa.totp ? 'on' : ''}">${mfa.totp ? 'Đã bật' : 'Chưa bật'}</em></div>`
+    + `<div class="mfa-st"><div><b>Passkey / khóa bảo mật</b><span>${mfa.passkeys.length ? mfa.passkeys.length + ' khóa đã đăng ký' : 'Chưa dùng'}</span></div><em class="mfa-b ${mfa.passkeys.length ? 'on' : ''}">${mfa.passkeys.length ? 'Đã bật' : 'Chưa bật'}</em></div>`
+    + `<div class="mfa-st"><div><b>Mã dự phòng</b><span>${low ? (mfa.recovery ? 'Sắp hết, nên tạo mã mới' : 'Đã hết, hãy tạo mã mới') : 'Còn ' + mfa.recovery + ' mã'}</span></div><em class="mfa-b ${low ? '' : 'on'}">${low ? 'Cần xử lý' : 'Ổn'}</em></div></div>`;
+}
+
+function mfaTotpCard() {
+  let h = mfaHead('Ứng dụng xác thực (TOTP)', mfa.totp ? 'Đã bật' : mfaSetup ? 'Đang cài' : 'Chưa bật');
   if (mfa.totp) {
     h += `<p class="hint">Khi đăng nhập sẽ cần thêm mã 6 số từ ứng dụng.</p><button type="button" class="btn danger block" data-act="mfaTotpOff">Tắt TOTP</button>`;
   } else if (mfaSetup) {
@@ -52,24 +55,45 @@ function vMfa() {
       + `<label class="f"><span>Mã 6 số</span><input type="text" id="mfaCode" inputmode="numeric" autocomplete="one-time-code" maxlength="8" /></label>`
       + `<div class="mfa-act"><button type="button" class="btn" data-act="mfaTotpCancel">Hủy</button><button type="button" class="btn primary" data-act="mfaTotpOk">Xác nhận và bật</button></div>`;
   } else {
-    h += `<p class="hint">Dùng Google Authenticator, Microsoft Authenticator, Authy, 1Password, ...</p><button type="button" class="btn primary block" data-act="mfaTotpOn">Bật TOTP</button>`;
+    h += `<p class="hint">Dùng Google Authenticator, Microsoft Authenticator, Authy, 1Password, ...</p><button type="button" class="btn${mfaOn() ? '' : ' primary'} block" data-act="mfaTotpOn">Bật TOTP</button>`;
   }
-  h += `</div>`;
+  return h + `</div>`;
+}
 
-  h += `<div class="card"><div class="head"><h3>Passkey / khóa bảo mật (FIDO2)</h3><span class="rk">${mfa.passkeys.length} khóa</span></div>`;
-  h += mfa.passkeys.map(k => `<div class="mfa-st"><div><b>${esc(k.name || 'Khóa bảo mật')}</b><span>Thêm ${esc(new Date(k.createdAt).toLocaleDateString('vi-VN'))}${k.lastUsedAt ? ' · dùng ' + esc(new Date(k.lastUsedAt).toLocaleDateString('vi-VN')) : ''}</span></div><button type="button" class="btn sm danger" data-act="mfaKeyDel" data-id="${esc(k.id)}">Xóa</button></div>`).join('');
+function mfaKeyCard() {
+  let h = mfaHead('Passkey / khóa bảo mật (FIDO2)', mfa.passkeys.length ? mfa.passkeys.length + ' khóa' : Fido.ok() ? 'Khuyên dùng' : 'Không hỗ trợ');
+  h += mfa.passkeys.map(k => `<div class="mfa-st"><div><b>${esc(k.name || 'Khóa bảo mật')}</b><span>Thêm ${mfaDate(k.createdAt)}${k.lastUsedAt ? ' · dùng ' + mfaDate(k.lastUsedAt) : ''}</span></div><button type="button" class="btn sm danger" data-act="mfaKeyDel" data-id="${esc(k.id)}">Xóa</button></div>`).join('');
   if (Fido.ok()) {
-    h += `<label class="f"><span>Tên gợi nhớ (tùy chọn)</span><input type="text" id="mfaKeyName" maxlength="60" placeholder="VD: YubiKey, Điện thoại" /></label>`
-      + `<button type="button" class="btn primary block" data-act="mfaKeyAdd">Thêm passkey / khóa bảo mật</button>`;
+    h += `<label class="f"><span>${mfa.passkeys.length ? 'Thêm khóa khác' : 'Tên gợi nhớ'} (tùy chọn)</span><input type="text" id="mfaKeyName" maxlength="60" placeholder="VD: YubiKey, Điện thoại" /></label>`
+      + `<button type="button" class="btn${mfaOn() ? '' : ' primary'} block" data-act="mfaKeyAdd">Thêm passkey / khóa bảo mật</button>`;
   } else {
     h += `<p class="hint">Trình duyệt hoặc kết nối này không hỗ trợ passkey (cần HTTPS và trình duyệt mới).</p>`;
   }
-  h += `</div>`;
+  return h + `</div>`;
+}
 
-  if (mfaOn()) {
-    h += `<div class="card"><div class="head"><h3>Mã dự phòng</h3><span class="rk">còn ${mfa.recovery}</span></div><p class="hint">Dùng khi mất điện thoại hoặc khóa. Tạo mã mới sẽ vô hiệu các mã cũ.</p><button type="button" class="btn block" data-act="mfaRecNew">Tạo mã dự phòng mới</button></div>`;
+function mfaRecCard() {
+  return mfaHead('Mã dự phòng', 'còn ' + mfa.recovery) + `<p class="hint">Dùng khi mất điện thoại hoặc khóa. Tạo mã mới sẽ vô hiệu các mã cũ.</p><button type="button" class="btn block" data-act="mfaRecNew">Tạo mã dự phòng mới</button></div>`;
+}
+
+/* Sắp xếp theo việc cần làm: mã vừa tạo → tổng quan → mật khẩu → bước đang dở → việc khẩn (hết mã) → phương thức đã bật → chưa bật */
+function vMfa() {
+  if (mfaErr) return `<div class="empty"><b>${esc(mfaErr)}</b><button type="button" class="btn" data-act="mfaReload">Thử lại</button></div>`;
+  if (!mfa) return '<p class="hint more">Đang tải…</p>';
+  let h = '';
+  if (mfaCodes) {
+    h += `<div class="card"><div class="head"><h3>Mã dự phòng</h3></div><p class="hint">Lưu các mã này ở nơi an toàn (trình quản lý mật khẩu hoặc in ra). Mỗi mã chỉ dùng được <b>một lần</b> khi mất điện thoại hoặc khóa. Mã sẽ <b>không hiển thị lại</b>.</p>`
+      + `<div class="mfa-codes">${mfaCodes.map(c => `<span>${esc(c)}</span>`).join('')}</div>`
+      + `<div class="mfa-act"><button type="button" class="btn" data-act="mfaCodesCopy">Sao chép</button><button type="button" class="btn primary" data-act="mfaCodesDone">Tôi đã lưu</button></div></div>`;
   }
-  return h;
+  h += mfaSummary();
+  h += `<div class="card"><div class="head"><h3>Xác nhận mật khẩu</h3></div><label class="f"><span>Mật khẩu hiện tại (cần để bật, tắt hoặc xóa)</span><input type="password" id="mfaPw" autocomplete="current-password" /></label></div>`;
+  const cards = [];
+  const totp = { on: mfa.totp, html: mfaTotpCard }, key = { on: mfa.passkeys.length > 0, html: mfaKeyCard };
+  let order = mfaSetup ? [totp, key] : mfaOn() ? [totp, key].sort((a, b) => (b.on ? 1 : 0) - (a.on ? 1 : 0)) : Fido.ok() ? [key, totp] : [totp, key];
+  order.forEach(c => cards.push(c.html()));
+  if (mfaOn()) cards[mfa.recovery <= 2 ? 'unshift' : 'push'](mfaRecCard());
+  return h + cards.join('');
 }
 
 function afterMfa() {

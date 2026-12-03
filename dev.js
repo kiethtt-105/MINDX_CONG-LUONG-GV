@@ -72,5 +72,6 @@ function serveStatic(res, u) {
 http.createServer((req, res) => {
   const u = new URL(req.url, 'http://localhost');
   if (u.pathname.startsWith('/api/')) return runApi(req, res, u);
+  if (u.pathname === '/admin' || u.pathname === '/admin.html') { res.statusCode = 301; res.setHeader('Location', '/admin/'); return res.end(); }
   serveStatic(res, u);
 }).listen(PORT, () => console.log('Local: http://localhost:' + PORT));
