@@ -64,9 +64,23 @@ const fromDb = r => ({
   updatedAt: r.updated_at || ''
 });
 
+// Mỗi dòng = 1 học viên của ca FIXED (giống bảng Appointments của LMS).
+// link = link checkout (cũng là link TPS), note = ghi chú riêng của học viên đó.
+const CO_STATUS = ['WAITING', 'PASSED', 'FAIL', 'CANCELED'];
+const CO_KEYS = ['title', 'createdAt', 'candidate', 'course', 'link', 'note', 'crm', 'tps'];
 const coClean = v => {
-  const a = (Array.isArray(v) ? v : []).slice(0, 50).map(x => ({ link: String((x && x.link) || '').trim().slice(0, 500), crm: String((x && x.crm) || '').trim().slice(0, 500), tps: String((x && x.tps) || '').trim().slice(0, 500) }));
-  while (a.length && !a[a.length - 1].link && !a[a.length - 1].crm && !a[a.length - 1].tps) a.pop();
+  const t = (x, n) => String(x == null ? '' : x).trim().slice(0, n);
+  const a = (Array.isArray(v) ? v : []).slice(0, 50).map(x => {
+    x = x || {};
+    const st = t(x.status, 20).toUpperCase();
+    return {
+      title: t(x.title, 200), createdAt: t(x.createdAt, 32), candidate: t(x.candidate, 100), course: t(x.course, 60),
+      status: CO_STATUS.includes(st) ? st : 'WAITING',
+      link: t(x.link, 500), note: t(x.note, 1000), crm: t(x.crm, 500), tps: t(x.tps, 500)
+    };
+  });
+  // bỏ các dòng cuối còn trống (WAITING mặc định không tính là có dữ liệu)
+  while (a.length && !CO_KEYS.some(k => a[a.length - 1][k]) && a[a.length - 1].status === 'WAITING') a.pop();
   return a;
 };
 

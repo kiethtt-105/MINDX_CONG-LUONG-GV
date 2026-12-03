@@ -495,8 +495,8 @@ function markOpened(id) {
 }
 const coStat = r => {
   const co = r.checkouts || [], n = Math.max(1, Number(r.students) || 0);
-  const l = co.filter(x => x && x.link).length, c = co.filter(x => x && x.crm).length, t = co.some(x => x && x.tps);
-  return String(r.type).toUpperCase() === 'FIXED' && (l || c || t) ? [l ? 'Checkout ' + l + '/' + n : '', c ? 'CRM ' + c + '/' + n : '', t ? 'TPS ✓' : ''].filter(Boolean).join(' · ') : '';
+  const l = co.filter(x => x && (x.link || x.tps)).length, c = co.filter(x => x && x.crm).length, p = co.filter(x => x && x.status === 'PASSED').length;
+  return String(r.type).toUpperCase() === 'FIXED' && (l || c || p) ? [l ? 'Checkout ' + l + '/' + n : '', c ? 'CRM ' + c + '/' + n : '', p ? 'Passed ' + p + '/' + n : ''].filter(Boolean).join(' · ') : '';
 };
 
 function item(r) {
@@ -1183,14 +1183,15 @@ function onShiftChange() {
   $('fEnd').value = m ? pad(m[3]) + ':' + m[4] : '';
 }
 
-let coVals = [], coTps = '';
+const CO_ST = ['WAITING', 'PASSED', 'FAIL', 'CANCELED'];
+const coBlank = () => ({ title: '', createdAt: '', candidate: '', course: '', status: 'WAITING', link: '', note: '', crm: '', open: false });
+let coVals = [];
 // Ca FIXED luôn có ít nhất 1 ô checkout, kể cả khi 0 học viên hoặc ca bị cancel (vẫn tính công)
 const coCount = () => (formType === 'FIXED' ? Math.min(MAX_STUDENTS, Math.max(1, Number($('fStudents').value) || 0)) : 0);
 function coRead() {
-  const t = document.querySelector('#coList .co-tps');
-  if (t) coTps = t.value.trim();
   document.querySelectorAll('#coList .co-row').forEach((row, i) => {
-    coVals[i] = { link: row.querySelector('.co-link').value.trim(), crm: row.querySelector('.co-crm').value.trim(), open: row.querySelector('.co-more').open };
+    const g = c => row.querySelector('.' + c).value.trim();
+    coVals[i] = { title: g('co-title'), createdAt: g('co-at'), candidate: g('co-cand'), course: g('co-course'), status: g('co-st') || 'WAITING', link: g('co-link'), note: g('co-note'), crm: g('co-crm'), open: row.querySelector('.co-more').open };
   });
 }
 function renderCo() {
@@ -1199,12 +1200,24 @@ function renderCo() {
   box.hidden = formType !== 'FIXED';
   if (box.hidden) { $('coList').innerHTML = ''; return; }
   const n = coCount(), hv = Number($('fStudents').value) || 0;
-  $('coHint').textContent = hv ? hv + ' học viên · mỗi học viên 1 link checkout (CRM không bắt buộc), cả ca chỉ có 1 link TPS' : 'Chưa có học viên · vẫn nhập được 1 link checkout, cả ca chỉ có 1 link TPS';
+  $('coHint').textContent = (hv ? hv + ' học viên' : 'Chưa có học viên · vẫn nhập được 1 dòng') + ' · mỗi học viên 1 link checkout (chính là link TPS) và 1 ghi chú riêng. Link LMS của cả ca nhập ở phía trên.';
   const fld = (cls, ph, val) => { const u = safeUrl(val); return `<div class="lnk-row"><input type="url" class="${cls}" inputmode="url" autocomplete="off" placeholder="${ph}" value="${esc(val || '')}" /><a class="btn sm co-open" target="_blank" rel="noopener"${u ? ` href="${esc(u)}"` : ' hidden'}>Mở ↗</a></div>`; };
-  let h = `<div class="co-row"><b class="co-n">TPS</b><div class="co-f"><label><span>Link TPS (1 link cho cả ca)</span>${fld('co-tps', 'https://...', coTps)}</label></div></div>`;
+  const txt = (cls, lb, val, ph = '') => `<label class="co-fl"><span>${lb}</span><input type="text" class="${cls}" autocomplete="off" placeholder="${ph}" value="${esc(val || '')}" /></label>`;
+  let h = '';
   for (let i = 0; i < n; i++) {
-    const v = coVals[i] || { link: '', crm: '' };
-    h += `<div class="co-row"><b class="co-n">HV ${i + 1}</b><div class="co-f">${fld('co-link', 'Link checkout', v.link)}<details class="co-more"${v.open || v.crm ? ' open' : ''}><summary>Mở rộng: CRM${v.crm ? ' <em>CRM</em>' : ''}</summary><div class="co-x"><label><span>Link CRM</span>${fld('co-crm', 'https://...', v.crm)}</label></div></details></div></div>`;
+    const v = { ...coBlank(), ...(coVals[i] || {}) };
+    const opts = CO_ST.map(x => `<option value="${x}"${x === v.status ? ' selected' : ''}>${x}</option>`).join('');
+    const ext = v.open || v.crm || v.title || v.createdAt;
+    h += `<div class="co-row"><b class="co-n">HV ${i + 1}</b><div class="co-f">`
+      + `<div class="row3">${txt('co-cand', 'Candidate', v.candidate)}${txt('co-course', 'Course', v.course, 'ROB4B')}`
+      + `<label class="co-fl"><span>Status</span><select class="co-st st-${v.status.toLowerCase()}">${opts}</select></label></div>`
+      + `<label class="co-fl"><span>Link checkout (= link TPS)</span>${fld('co-link', 'https://...', v.link)}</label>`
+      + `<label class="co-fl"><span>Ghi chú học viên</span><textarea class="co-note" rows="2" placeholder="Chỉ cho học viên này">${esc(v.note)}</textarea></label>`
+      + `<details class="co-more"${ext ? ' open' : ''}><summary>Mở rộng: Title, CreatedAt, CRM${v.crm ? ' <em>CRM</em>' : ''}</summary><div class="co-x">`
+      + txt('co-title', 'Title', v.title, '[Giáo viên] - Tên bé - tuổi - giờ')
+      + `<label class="co-fl"><span>CreatedAt</span><input type="datetime-local" class="co-at" value="${esc(v.createdAt)}" /></label>`
+      + `<label class="co-fl"><span>Link CRM</span>${fld('co-crm', 'https://...', v.crm)}</label>`
+      + `</div></details></div></div>`;
   }
   $('coList').innerHTML = h;
 }
@@ -1213,8 +1226,11 @@ function coOut() {
   if (!n) return [];
   coRead();
   const out = [];
-  for (let i = 0; i < n; i++) out.push({ link: (coVals[i] && coVals[i].link) || '', crm: (coVals[i] && coVals[i].crm) || '', tps: i === 0 ? coTps : '' });
-  while (out.length && !out[out.length - 1].link && !out[out.length - 1].crm && !out[out.length - 1].tps) out.pop();
+  for (let i = 0; i < n; i++) {
+    const v = { ...coBlank(), ...(coVals[i] || {}) };
+    out.push({ title: v.title, createdAt: v.createdAt, candidate: v.candidate, course: v.course, status: CO_ST.includes(v.status) ? v.status : 'WAITING', link: v.link, note: v.note, crm: v.crm, tps: v.link });
+  }
+  while (out.length && !['title', 'createdAt', 'candidate', 'course', 'link', 'note', 'crm'].some(k => out[out.length - 1][k]) && out[out.length - 1].status === 'WAITING') out.pop();
   return out;
 }
 function syncOpen() {
@@ -1410,8 +1426,7 @@ function openForm(id = null, preset = null, isDup = false) {
   $('fNote').value = r.note || '';
   $('fCheck').checked = !!(id && r.check);
   $('chkWrap').hidden = !id;
-  coVals = (r.checkouts || []).map(x => ({ link: x.link || '', crm: x.crm || '' }));
-  coTps = ((r.checkouts || []).find(x => x && x.tps) || {}).tps || '';
+  coVals = (r.checkouts || []).map((x, i) => ({ ...coBlank(), title: x.title || '', createdAt: x.createdAt || '', candidate: x.candidate || '', course: x.course || '', status: CO_ST.includes(x.status) ? x.status : 'WAITING', link: x.link || (i === 0 ? x.tps : '') || '', note: x.note || '', crm: x.crm || '' }));
   $('coList').innerHTML = '';
   $('fDel').hidden = !id;
   $('fDup').hidden = !id;
@@ -1451,18 +1466,17 @@ async function saveForm(next = false) {
   const coBad = (() => {
     const L = [['link', 'co-link', 'checkout'], ['crm', 'co-crm', 'CRM']];
     const o = coOut();
-    if (o[0] && o[0].tps && !safeUrl(o[0].tps)) return { i: -1, cls: 'co-tps', nm: 'TPS' };
     for (let i = 0; i < o.length; i++) for (const [k, cls, nm] of L) if (o[i][k] && !safeUrl(o[i][k])) return { i, cls, nm };
     return null;
   })();
   if (coBad) {
-    const el = coBad.i < 0 ? document.querySelector('#coList .co-tps') : document.querySelectorAll('#coList .co-row')[coBad.i + 1].querySelector('.' + coBad.cls);
+    const el = document.querySelectorAll('#coList .co-row')[coBad.i].querySelector('.' + coBad.cls);
     const det = el.closest('details');
     if (det) det.open = true;
     el.classList.add('bad');
     el.focus();
     el.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    return toast('Link ' + coBad.nm + (coBad.i < 0 ? '' : ' của HV ' + (coBad.i + 1)) + ' không hợp lệ (phải bắt đầu bằng https://)', { ms: 4500 });
+    return toast('Link ' + coBad.nm + ' của HV ' + (coBad.i + 1) + ' không hợp lệ (phải bắt đầu bằng https://)', { ms: 4500 });
   }
 
   const old = editId ? findRow(editId) : null;
@@ -1961,12 +1975,13 @@ $('fOpen').addEventListener('click', () => { if (editId) markOpened(editId); });
 $('fStudents').addEventListener('input', renderCo);
 $('fCancelled').addEventListener('change', renderCo);
 $('coList').addEventListener('input', e => {
-  if (!/\bco-(link|crm|tps)\b/.test(e.target.className)) return;
+  if (!/\bco-(link|crm)\b/.test(e.target.className)) return;
   e.target.classList.remove('bad');
   const u = safeUrl(e.target.value.trim()), a = e.target.parentElement.querySelector('.co-open');
   a.hidden = !u;
   if (u) a.href = u;
 });
+$('coList').addEventListener('change', e => { if (e.target.classList.contains('co-st')) e.target.className = 'co-st st-' + e.target.value.toLowerCase(); });
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible' || !openedId) return;
   const el = document.querySelector('#view [data-id="' + CSS.escape(openedId) + '"]');

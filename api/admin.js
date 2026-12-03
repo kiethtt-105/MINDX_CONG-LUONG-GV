@@ -150,7 +150,9 @@ const ACTIONS = {
   },
 
   purgeTrash: async b => {
-    const days = Math.max(0, Math.floor(n(b.days)));
+    // days rỗng / không phải số trước đây thành 0 và xóa sạch thùng rác của mọi người
+    if (!/^\d{1,5}$/.test(String(b.days == null ? '' : b.days).trim())) throw bad('Số ngày phải là số nguyên từ 0 trở lên');
+    const days = Number(String(b.days).trim());
     const cut = new Date(Date.now() - days * 864e5).toISOString();
     const got = await sb.sbq('DELETE', 'shifts?select=id&deleted_at=lt.' + q(cut), { prefer: 'return=representation' });
     return { removed: got.length };
