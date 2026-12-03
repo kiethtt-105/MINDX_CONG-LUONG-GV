@@ -1,5 +1,3 @@
-
-
 const CONFIG = {
   TYPE_HUES: { FIXED: 215, MAKEUP: 28 },
   HUE_POOL: [160, 330, 190, 48, 280, 8, 100, 255],
@@ -503,7 +501,16 @@ const bootAdd = () => {
   const pg = document.body.dataset.page;
   if (pg && Object.hasOwn(TITLES, pg)) cur = pg;
 })();
-const goPage = tab => { saveNav(); return leaveTo(PAGE[tab]); };
+const SPA_TABS = ['home', 'cal', 'up', 'recon', 'profile'];
+const PAGE_TITLE = { home: 'Bảng Công Giáo Viên', cal: 'Lịch · Bảng Công Giáo Viên', up: 'Sắp tới · Bảng Công Giáo Viên', recon: 'Đối soát · Bảng Công Giáo Viên', profile: 'Hồ sơ · Bảng Công Giáo Viên' };
+// Chuyển tab ngay trong trang (không tải lại HTML) -> mượt, không nháy trắng
+const goPage = tab => {
+  if (SPA_TABS.includes(tab)) { if (tab !== cur) go(tab); return; }
+  saveNav();
+  return leaveTo(PAGE[tab]);
+};
+// Chuẩn hóa URL + history của trang đầu tiên để nút Back / Forward chạy đúng giữa các tab
+try { history.replaceState({ tab: cur }, '', PAGE[cur] || location.pathname); } catch {}
 const stKey = r => (r.check ? 'da' : 'chua');
 const monthRows = () => rows.filter(r => r.date.startsWith(month));
 const baseRows = () => monthRows().filter(r => r.date <= today());
@@ -1121,9 +1128,23 @@ function go(v, opts = {}) {
   if (!['home', 'cal', 'up'].includes(v)) { selMode = false; sel.clear(); }
   const ae = document.activeElement;
   if (ae && ae.blur) ae.blur();
+  if (was !== v && SPA_TABS.includes(v)) {
+    if (!opts.pop) { try { history.pushState({ tab: v }, '', PAGE[v]); } catch {} }
+    document.body.dataset.page = v;
+    document.title = PAGE_TITLE[v] || document.title;
+  }
   const swap = () => { renderAll(); window.scrollTo(0, 0); };
-  if (was !== v && document.startViewTransition && !matchMedia('(prefers-reduced-motion:reduce)').matches) document.startViewTransition(swap);
-  else swap();
+  const vt = was !== v && document.startViewTransition && !matchMedia('(prefers-reduced-motion:reduce)').matches;
+  if (vt) document.startViewTransition(swap);
+  else {
+    swap();
+    if (was !== v && !matchMedia('(prefers-reduced-motion:reduce)').matches) {
+      const el = $('view');
+      el.classList.remove('fade');
+      void el.offsetWidth;
+      el.classList.add('fade');
+    }
+  }
 }
 
 const monthKey = () => (cur === 'recon' ? rcYm : month);
@@ -1866,8 +1887,8 @@ const KEY_ACT = {
   next: () => { if (['home', 'cal', 'recon'].includes(cur)) navPeriod(1); },
   sal: toggleSal,
   find: () => {
-    if (cur !== 'home') { saveNav(); leaveTo('index.html#find'); return; }
-    setTimeout(() => { const q = $('q'); if (q) { q.focus(); q.select(); } }, 0);
+    if (cur !== 'home') go('home');
+    setTimeout(() => { const q = $('q'); if (q) { q.focus(); q.select(); } }, cur === 'home' ? 0 : 320);
   },
   all: () => {
     if (!inList()) return;
@@ -1983,7 +2004,11 @@ $('back').onclick = () => {
   if (history.state && history.state.v) history.back();
   else go(SUB[cur] || 'home', { pop: true });
 };
-window.addEventListener('popstate', () => { if (SUB[cur]) go(SUB[cur], { pop: true }); });
+window.addEventListener('popstate', e => {
+  const t = e.state && e.state.tab;
+  if (t && SPA_TABS.includes(t) && t !== cur) go(t, { pop: true });
+  else if (SUB[cur]) go(SUB[cur], { pop: true });
+});
 $('salEye').onclick = toggleSal;
 $('sync').onclick = () => { if (queue.length) { const t = pendingText(); if (t) toast(t, { ms: 7000 }); } loadAll(true); };
 
