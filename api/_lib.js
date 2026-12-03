@@ -38,13 +38,32 @@ function applySettings(rows) {
   ['SESSION_DAYS', 'LOGIN_MAX_FAILS', 'LOGIN_WINDOW_MIN', 'MAX_BATCH', 'TRASH_DAYS', 'ACCOUNT_TRASH_DAYS', 'LOG_DAYS'].forEach(k => { cfg[k] = n(k); });
 }
 
-async function loadSettings(force) {
-  if (!force && Date.now() - cfgAt < 30000) return cfg;
-  cfgAt = Date.now();
-  try {
-    applySettings(await sb('GET', 'app_settings?select=key,value'));
-  } catch {}
-  return cfg;
+let cfgOk = false, cfgJob = null, cfgSeq = 0, cfgApplied = 0;
+// true khi đã đọc được app_settings ít nhất một lần; chưa đọc được thì cfg chỉ là giá trị mặc định
+const settingsReady = () => cfgOk;
+
+function loadSettings(force) {
+  if (!force) {
+    if (cfgOk && Date.now() - cfgAt < 30000) return Promise.resolve(cfg);
+    if (cfgJob) return cfgJob;   // các request đến cùng lúc chờ chung một lần tải
+  }
+  const seq = ++cfgSeq;
+  const job = (async () => {
+    try {
+      const rows = await sb('GET', 'app_settings?select=key,value');
+      if (seq > cfgApplied) {
+        applySettings(rows);
+        cfgApplied = seq;
+        cfgAt = Date.now();
+        cfgOk = true;
+      }
+    } catch (e) {
+      console.error('[settings]', e.detail || e.message);
+    }
+    return cfg;
+  })().finally(() => { if (cfgJob === job) cfgJob = null; });
+  cfgJob = job;
+  return job;
 }
 
 const sessionMs = () => cfg.SESSION_DAYS * 86400000;
@@ -90,6 +109,8 @@ async function sb(method, path, opts = {}) {
     const e = new HttpError(502, 'SUPABASE_ERROR', 'Lỗi Supabase');
     e.pg = json && json.code ? String(json.code) : '';
     e.detail = json && json.message ? String(json.message) : text.slice(0, 200);
+    // lỗi dữ liệu / ràng buộc (SQLSTATE 22xxx, 23xxx): gửi lại cũng vẫn lỗi, không trả 502
+    if (/^2[23]/.test(e.pg)) { e.status = 400; e.code = 'BAD_DATA'; e.message = 'Dữ liệu không được cơ sở dữ liệu chấp nhận'; console.error('[db]', e.pg, e.detail); }
     throw e;
   }
   if (opts.count && Array.isArray(json)) {
@@ -358,6 +379,6 @@ function cleanConfig(c) {
 
 module.exports = {
   str, HttpError, getEnv, session, sessions, limiter, regLimiter, route, readBody, sb, getAll,
-  cfg, loadSettings, REQUIRE_BASE, hashPassword, checkPassword, logVisit, touchSeen,
+  cfg, loadSettings, settingsReady, REQUIRE_BASE, hashPassword, checkPassword, logVisit, touchSeen,
   parseYear, cleanRows, cleanIds, cleanConfig
 };

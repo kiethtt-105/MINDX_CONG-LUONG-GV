@@ -1,4 +1,4 @@
-const { route, readBody, HttpError, str, checkPassword } = require('./_lib');
+const { route, readBody, HttpError, str } = require('./_lib');
 const sb = require('./_sb');
 const M = require('./_mfa');
 const q = encodeURIComponent;
@@ -6,13 +6,7 @@ const q = encodeURIComponent;
 const show = e => e;
 
 async function needPassword(uid, pw) {
-  const acc = await sb.accGet(uid);
-  if (acc.wait) throw new HttpError(429, 'TOO_MANY_ATTEMPTS', `Nhập sai quá nhiều lần, thử lại sau ${acc.wait} phút`);
-  if (!acc.found || !(await checkPassword(String(pw || ''), acc.hash))) {
-    await sb.failHit(uid).catch(() => {});
-    throw new HttpError(401, 'BAD_LOGIN', 'Sai mật khẩu hiện tại');
-  }
-  if (acc.fails) await sb.failClear(uid).catch(() => {});
+  if (!(await sb.tryPassword(uid, pw)).ok) throw new HttpError(401, 'BAD_LOGIN', 'Sai mật khẩu hiện tại');
 }
 
 async function firstRecovery(uid) {
@@ -30,9 +24,8 @@ const ACTIONS = {
   },
 
   totpConfirm: async (b, uid) => {
-    await M.failCheck(uid);
+    await M.attempt(uid);
     if (!(await M.confirmTotp(uid, b.code))) {
-      await M.failHit(uid);
       throw new HttpError(400, 'BAD_MFA', 'Mã không đúng, kiểm tra lại giờ trên điện thoại');
     }
     await M.failClear(uid);

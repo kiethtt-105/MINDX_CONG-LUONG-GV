@@ -1,5 +1,5 @@
 // Dọn dẹp dữ liệu quá hạn. Dùng chung cho admin ("Dọn ngay") và cron hằng ngày (cron.js).
-const { cfg } = require('./_lib');
+const { cfg, settingsReady, HttpError } = require('./_lib');
 const sb = require('./_sb');
 const M = require('./_mfa');
 const q = encodeURIComponent;
@@ -21,6 +21,7 @@ async function hardDeleteUser(id) {
 }
 
 async function sweep() {
+  if (!settingsReady()) throw new HttpError(503, 'SETTINGS_UNAVAILABLE', 'Chưa đọc được cài đặt hệ thống, đã hủy dọn dẹp');
   const out = { shifts: 0, accounts: 0, logs: 0 };
   // 1) ca trong thùng rác quá TRASH_DAYS
   out.shifts = (await sb.sbq('DELETE', 'shifts?select=id&deleted_at=lt.' + q(iso(cfg.TRASH_DAYS)), { prefer: 'return=representation' })).length;

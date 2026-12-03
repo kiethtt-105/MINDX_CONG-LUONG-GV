@@ -1,5 +1,5 @@
 const crypto = require('crypto');
-const { route, readBody, HttpError, hashPassword, checkPassword, sessions, loadSettings, getAll, cfg } = require('./_lib');
+const { route, readBody, HttpError, hashPassword, sessions, loadSettings, getAll, cfg } = require('./_lib');
 const insights = require('./_insights');
 const backup = require('./_backup');
 const sb = require('./_sb');
@@ -144,13 +144,8 @@ const kick = (id, keep) => sessions.revokeAll(id, keep).catch(e => console.error
 
 // Xác nhận lại mật khẩu admin trước thao tác nhạy cảm (sao lưu / khôi phục).
 async function needPassword(uid, pw) {
-  const acc = await sb.accGet(uid);
-  if (acc.wait) throw new HttpError(429, 'TOO_MANY_ATTEMPTS', `Nhập sai quá nhiều lần, thử lại sau ${acc.wait} phút`);
-  if (!acc.found || !(await checkPassword(String(pw || ''), acc.hash))) {
-    await sb.failHit(uid).catch(() => {});
-    throw bad('Sai mật khẩu quản trị');     // không dùng 401 để trang quản trị khỏi đăng xuất
-  }
-  if (acc.fails) await sb.failClear(uid).catch(() => {});
+  // không dùng 401 để trang quản trị khỏi đăng xuất
+  if (!(await sb.tryPassword(uid, pw)).ok) throw bad('Sai mật khẩu quản trị');
 }
 
 const ACTIONS = {
@@ -538,13 +533,17 @@ const ACTIONS = {
     if (!Array.isArray(b.rows) || b.rows.length > 500) throw bad('Dữ liệu danh mục không hợp lệ');
     const rows = b.rows.map((r, i) => c.f(r || {}, i));
     if (rows.some(r => !c.ok(r))) throw bad('Có dòng thiếu trường bắt buộc');
+    if (!rows.length && ['ranks', 'bus'].includes(b.table)) throw bad('Không lưu danh mục rỗng cho bảng này');
+    if (new Set(rows.map(c.key)).size !== rows.length) throw bad('Danh mục có dòng trùng khóa');
     const old = await getAll(c.t + '?select=*&order=' + c.k);
     await sb.sbq('DELETE', c.t + '?' + c.k + '=not.is.null', { prefer: 'return=minimal' });
     try {
       if (rows.length) await sb.sbq('POST', c.t, { body: rows, prefer: 'return=minimal' });
     } catch (e) {
-      if (old.length) await sb.sbq('POST', c.t, { body: old, prefer: 'return=minimal' }).catch(() => {});
-      throw bad('Lưu danh mục thất bại, đã khôi phục bản cũ (có thể trùng khóa)');
+      let restored = true;
+      if (old.length) await sb.sbq('POST', c.t, { body: old, prefer: 'return=minimal' }).catch(x => { restored = false; console.error('[catalogSave] mất bản cũ', c.t, JSON.stringify(old), x.detail || x.message); });
+      sb.catalogBust();
+      throw bad(restored ? 'Lưu danh mục thất bại, đã khôi phục bản cũ' : 'Lưu danh mục thất bại và KHÔNG khôi phục được bản cũ. Hãy khôi phục từ tệp sao lưu hoặc nhật ký máy chủ');
     }
     sb.catalogBust();
     const d = catDiff(c, old, rows);

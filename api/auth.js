@@ -1,4 +1,4 @@
-const { str, HttpError, session, sessions, limiter, regLimiter, route, readBody, cfg, hashPassword, checkPassword, logVisit } = require('./_lib');
+const { str, HttpError, session, sessions, limiter, regLimiter, route, readBody, cfg, settingsReady, hashPassword, logVisit } = require('./_lib');
 const sb = require('./_sb');
 const M = require('./_mfa');
 
@@ -23,19 +23,15 @@ const ACTIONS = {
     const code = userCode(body.code);
     const pin = String(body.pin || '');
     if (!pin) throw new HttpError(400, 'NO_PIN', 'Vui lòng nhập mật khẩu');
-    const acc = await sb.accGet(code);
-    if (acc.wait) throw new HttpError(429, 'TOO_MANY_ATTEMPTS', `Nhập sai quá nhiều lần, thử lại sau ${acc.wait} phút`);
-    const ok = await checkPassword(pin, acc.found ? acc.hash : '');
-    if (!ok || !acc.found || acc.status !== 'ACTIVE') {
+    const acc = await sb.tryPassword(code, pin);
+    if (!acc.ok || acc.status !== 'ACTIVE') {
       limiter.fail(req);
-      await sb.failHit(code).catch(() => {});
       await logVisit(req, code, 'fail');
       throw new HttpError(401, 'BAD_LOGIN', 'Sai mã giáo viên hoặc mật khẩu');
     }
     const mfa = await M.methods(code);
     if (mfa.length) return { mfa: true, code, methods: mfa, token: M.signToken({ t: 'mfa', uid: code }) };
     limiter.reset(req);
-    if (acc.fails) await sb.failClear(code).catch(() => {});
     const s = await session.start(req, res, code);
     await logVisit(req, code, 'login');
     return { code, role: 'owner', expiresAt: s.exp };
@@ -72,16 +68,15 @@ const ACTIONS = {
     limiter.check(req);
     const body = readBody(req);
     const uid = M.readToken(body.token, 'mfa').uid;
-    await M.failCheck(uid);
     const method = String(body.method || '');
+    if (!['totp', 'recovery', 'passkey'].includes(method)) throw new HttpError(400, 'BAD_REQUEST', 'Phương thức không hợp lệ');
+    await M.attempt(uid);
     let ok = false;
     if (method === 'totp') ok = await M.checkTotp(uid, body.code);
     else if (method === 'recovery') ok = await M.useRecovery(uid, body.code);
-    else if (method === 'passkey') ok = await M.authVerify(req, uid, body);
-    else throw new HttpError(400, 'BAD_REQUEST', 'Phương thức không hợp lệ');
+    else ok = await M.authVerify(req, uid, body);
     if (!ok) {
       limiter.fail(req);
-      await M.failHit(uid);
       await logVisit(req, uid, 'fail_mfa');
       throw new HttpError(401, 'BAD_MFA', method === 'passkey' ? 'Xác thực passkey thất bại' : 'Mã không đúng hoặc đã dùng rồi');
     }
@@ -98,6 +93,7 @@ const ACTIONS = {
   register: route(['POST'], async (req, res) => {
     regLimiter.check(req);
     regLimiter.fail(req);
+    if (!settingsReady()) throw new HttpError(503, 'SETTINGS_UNAVAILABLE', 'Máy chủ chưa sẵn sàng, hãy thử lại sau');
     if (!cfg.REGISTER_ENABLED) throw new HttpError(403, 'REGISTER_OFF', 'Đăng ký đang tắt');
     const body = readBody(req);
     const code = userCode(body.code);
@@ -112,18 +108,18 @@ const ACTIONS = {
   password: route(['POST'], async req => {
     const body = readBody(req);
     const uid = req.session.uid;
-    const acc = await sb.accGet(uid);
-    if (acc.wait) throw new HttpError(429, 'TOO_MANY_ATTEMPTS', `Nhập sai quá nhiều lần, thử lại sau ${acc.wait} phút`);
-    if (!acc.found || !(await checkPassword(String(body.old || ''), acc.hash))) {
-      await sb.failHit(uid).catch(() => {});
-      throw new HttpError(401, 'BAD_LOGIN', 'Sai mật khẩu hiện tại');
-    }
+    if (!(await sb.tryPassword(uid, body.old)).ok) throw new HttpError(401, 'BAD_LOGIN', 'Sai mật khẩu hiện tại');
     const pin = newPin(body.pin);
     const hash = await hashPassword(pin);
     await sb.accSetPass(uid, hash);
     // đổi mật khẩu thì đăng xuất các thiết bị khác (bỏ qua nếu chưa chạy migrate)
     await sessions.revokeAll(uid, req.session.sid).catch(e => console.error('[revoke]', e.detail || e.message));
-    if (acc.fails) await sb.failClear(uid).catch(() => {});
+    return true;
+  }),
+
+  // Chỉ kiểm tra mật khẩu của người đang đăng nhập, không tạo phiên mới
+  verifyPassword: route(['POST'], async req => {
+    if (!(await sb.tryPassword(req.session.uid, readBody(req).pin)).ok) throw new HttpError(401, 'BAD_LOGIN', 'Sai mật khẩu');
     return true;
   }),
 
@@ -131,13 +127,7 @@ const ACTIONS = {
     const body = readBody(req);
     const old = req.session.uid, code = userCode(body.code);
     if (code === old) throw new HttpError(400, 'BAD_CODE', 'Mã mới phải khác mã hiện tại');
-    const acc = await sb.accGet(old);
-    if (acc.wait) throw new HttpError(429, 'TOO_MANY_ATTEMPTS', `Nhập sai quá nhiều lần, thử lại sau ${acc.wait} phút`);
-    if (!acc.found || !(await checkPassword(String(body.pin || ''), acc.hash))) {
-      await sb.failHit(old).catch(() => {});
-      throw new HttpError(401, 'BAD_LOGIN', 'Sai mật khẩu hiện tại');
-    }
-    if (acc.fails) await sb.failClear(old).catch(() => {});
+    if (!(await sb.tryPassword(old, body.pin)).ok) throw new HttpError(401, 'BAD_LOGIN', 'Sai mật khẩu hiện tại');
     const mfa = await M.rekey(old, code);
     try {
       await sb.sbq('POST', 'rpc/change_user_code', { body: { p_old: old, p_new: code, p_totp: mfa.totp, p_rec: mfa.rec } });

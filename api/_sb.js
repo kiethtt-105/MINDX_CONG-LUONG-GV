@@ -1,5 +1,5 @@
 const crypto = require('crypto');
-const { HttpError, REQUIRE_BASE, cfg, sb, getAll } = require('./_lib');
+const { HttpError, REQUIRE_BASE, cfg, settingsReady, checkPassword, sb, getAll } = require('./_lib');
 
 const ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
 const ISO_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -258,7 +258,11 @@ async function sbSave(uid, rows, sets) {
   return out;
 }
 
-const purge = () => sb('DELETE', 'shifts?deleted_at=lt.' + q(new Date(Date.now() - cfg.TRASH_DAYS * 864e5).toISOString()), { prefer: 'return=minimal' });
+// Chưa đọc được cài đặt thì không xóa gì: số ngày mặc định có thể ngắn hơn số admin đã đặt
+const purge = async () => {
+  if (!settingsReady()) return;
+  await sb('DELETE', 'shifts?deleted_at=lt.' + q(new Date(Date.now() - cfg.TRASH_DAYS * 864e5).toISOString()), { prefer: 'return=minimal' });
+};
 
 async function sbRemove(uid, ids) {
   const clean = [...new Set(ids.map(String))].filter(x => ID_RE.test(x));
@@ -384,9 +388,29 @@ async function accGet(uid) {
 const failHit = uid => sb('POST', 'rpc/login_fail_hit', { body: { p_uid: uid, p_win_sec: cfg.LOGIN_WINDOW_MIN * 60 } });
 const failClear = uid => sb('DELETE', 'login_fail?user_id=eq.' + q(uid), { prefer: 'return=minimal' });
 
+const tooMany = mins => new HttpError(429, 'TOO_MANY_ATTEMPTS', `Nhập sai quá nhiều lần, thử lại sau ${mins} phút`);
+// Đếm lần thử TRƯỚC khi so mật khẩu, để nhiều request song song không cùng lọt qua giới hạn. Đúng mật khẩu thì xóa bộ đếm.
+async function tryPassword(uid, pw) {
+  const acc = await accGet(uid);
+  if (acc.wait) throw tooMany(acc.wait);
+  if (acc.found) {
+    await failHit(uid);
+    const st = await failState(uid);
+    if (st.n > cfg.LOGIN_MAX_FAILS) throw tooMany(st.wait || cfg.LOGIN_WINDOW_MIN);
+  }
+  const ok = (await checkPassword(String(pw || ''), acc.found ? acc.hash : '')) && acc.found;
+  if (ok) await failClear(uid).catch(() => {});
+  else if (!acc.found) await failHit(uid).catch(() => {});
+  return { ...acc, ok };
+}
+
 async function accCreate(uid, hash) {
+  const body = { user_id: uid, hash, role: 'user', status: 'ACTIVE' };
+  const post = b => sb('POST', 'accounts', { body: b, prefer: 'return=minimal' });
   try {
-    await sb('POST', 'accounts', { body: { user_id: uid, hash, role: 'user', status: 'ACTIVE' }, prefer: 'return=minimal' });
+    // mốc này vô hiệu cookie còn hạn của tài khoản cũ từng dùng cùng mã
+    try { await post({ ...body, sessions_valid_after: new Date().toISOString() }); }
+    catch (e) { if (!require('./_sessreg').missing(e)) throw e; await post(body); }
   } catch (e) {
     if (e.pg === '23505') throw new HttpError(409, 'EXISTS', 'Mã giáo viên đã được đăng ký');
     throw e;
@@ -402,6 +426,6 @@ async function accSetPass(uid, hash) {
 
 module.exports = {
   sbq: sb, sbList, sbSave, sbRemove, sbTrash, sbRestore, catalogSets, catalog, catalogBust,
-  profileGet, profileSave, accInfo, accGet, accCreate, accSetPass, failHit, failClear,
+  profileGet, profileSave, accInfo, accGet, tryPassword, accCreate, accSetPass, failHit, failClear,
   calcSalary, ranksAt
 };

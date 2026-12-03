@@ -118,6 +118,13 @@ async function failCheck(uid) {
   }
 }
 const failHit = uid => sbq('POST', 'rpc/mfa_fail_hit', { body: { p_uid: uid, p_win_sec: Math.round(failWin() / 1000) } });
+// Giữ một lượt thử trước khi kiểm tra mã (chống gửi song song). Mã đúng thì gọi failClear.
+async function attempt(uid) {
+  await failCheck(uid);
+  await failHit(uid);
+  const r = (await sbq('GET', 'mfa_fail?select=n&user_id=eq.' + q(uid)))[0];
+  if (r && r.n > cfg.LOGIN_MAX_FAILS) throw new HttpError(429, 'TOO_MANY_ATTEMPTS', `Nhập sai quá nhiều lần, thử lại sau ${cfg.LOGIN_WINDOW_MIN} phút`);
+}
 const failClear = uid => sbq('DELETE', 'mfa_fail?user_id=eq.' + q(uid), { prefer: 'return=minimal' });
 
 async function checkTotp(uid, code) {
@@ -389,7 +396,7 @@ async function rekey(oldId, newId) {
 }
 
 module.exports = {
-  rekey, signToken, readToken, status, methods, failCheck, failHit, failClear,
+  rekey, signToken, readToken, status, methods, failCheck, failHit, failClear, attempt,
   checkTotp, beginTotp, confirmTotp, makeRecovery, useRecovery, cleanup,
   regOptions, regVerify, authOptions, authVerify, loginOptions, loginVerify,
   totpRow, credList, recoveryLeft, sbq,

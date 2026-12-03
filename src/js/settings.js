@@ -320,7 +320,8 @@ function go(v, opts = {}) {
 async function logout() {
   const q = readQueue();
   if (!(await showConfirm(q.length ? 'Còn ' + q.length + ' thay đổi chưa đồng bộ sẽ mất. Vẫn đăng xuất?' : 'Đăng xuất khỏi tài khoản này?', 'Đăng xuất'))) return;
-  try { await Api.logout(); } catch {}
+  try { await Api.logout(); }
+  catch { return toast('Lỗi: chưa đăng xuất được vì không liên lạc được máy chủ, hãy thử lại', { kind: 'err' }); }
   try { localStorage.removeItem(MFA_KEY()); } catch {}
   Auth.wipe();
   location.replace('login.html?r=out');

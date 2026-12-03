@@ -33,8 +33,9 @@ const readQueue = () => { try { const q = JSON.parse(lsGet(QUEUE_KEY) || '[]'); 
 const Auth = {
   login(uid) {
     const prev = lsGet('gv_uid');
+    // hàng chờ chưa gửi của tài khoản trước được giữ lại để chủ cũ đăng nhập lại còn gửi được
     if (prev && prev !== uid) {
-      ['gv_cache_v4', 'gv_queue_v1', 'gv_flags_v1', 'gv_pdel', 'gv_type', 'gv_bu', 'gv_nav'].forEach(k => lsDel(k + ':' + prev));
+      ['gv_cache_v4', 'gv_type', 'gv_bu', 'gv_nav'].forEach(k => lsDel(k + ':' + prev));
       lsDel('gv_mfa_' + prev);
       try { sessionStorage.removeItem('gv_cfgdraft:' + prev); sessionStorage.removeItem('gv_open'); } catch {}
     }

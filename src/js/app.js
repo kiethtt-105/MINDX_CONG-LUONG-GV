@@ -101,6 +101,7 @@ function askPin() {
   });
 }
 async function unlockProfile() {
+  if (!cfgReady) { toast('Chưa tải được hồ sơ từ máy chủ, hãy thử lại sau', { kind: 'err' }); loadAll(true); return; }
   if (!(await askPin())) return;
   pfUntil = Date.now() + 120000;
   clearTimeout(pfTimer);
@@ -149,13 +150,15 @@ function loadCache() {
     ranks = d.ranks || [];
     rankVers = d.rankVers || [];
     cfg = d.cfg || {};
-    cfgReady = true;
+    cfgReady = false;   // cache đã bỏ vài trường cá nhân: chưa phải hồ sơ đầy đủ
     BUS = d.BUS || [];
     shifts = d.shifts || [];
     setRules(d.ruleRows);
     KEYS = d.keys || {};
-    lastSig = d.sig || '';
-    lastPullAt = lastSyncAt = d.savedAt || 0;
+    // buộc lần tải kế tiếp gán lại toàn bộ dữ liệu từ máy chủ
+    lastSig = '';
+    lastPullAt = 0;
+    lastSyncAt = d.savedAt || 0;
     return true;
   } catch {
     return false;
@@ -249,7 +252,15 @@ async function runFlush() {
     if (e.code === 'NETWORK') setSync('off');
     else if (e.code !== 'SESSION_EXPIRED') {
       const permanent = e.status >= 400 && e.status < 500 && ![401, 408, 429].includes(e.status);
-      if (permanent) {
+      const part = op && (op.k === 'save' ? 'rows' : 'ids');
+      if (op && [400, 413].includes(e.status) && op[part].length > 1) {
+        // chia đôi lô để chỉ ca thật sự lỗi bị đánh dấu, các ca còn lại vẫn được gửi
+        syncQ();
+        const i = queue.findIndex(o => o.id === op.id), half = Math.ceil(op[part].length / 2);
+        if (i >= 0) queue.splice(i, 1, ...[op[part].slice(0, half), op[part].slice(half)].map(v => ({ id: rid(), k: op.k, [part]: v })));
+        saveQueue();
+        setTimeout(flush, 300);
+      } else if (permanent) {
         syncQ();
         const bad = op;
         queue = queue.filter(o => !bad || o.id !== bad.id);
@@ -339,6 +350,7 @@ function applySaveResult(out) {
   Object.keys(st).forEach(id => {
     const r = findRow(id);
     if (r) r.updatedAt = st[id];
+    if (id === editId) editBase = st[id];
     queue.forEach(o => { if (o.k === 'save') o.rows.forEach(x => { if (x.id === id) x.updatedAt = st[id]; }); });
   });
   const cl = out.conflicts || [], dup = (out.skipped || []).length;
@@ -572,7 +584,7 @@ const flt = { q: '', type: '', st: '', bu: '', nolink: false, diff: false, all: 
 const fltCount = () => (flt.all ? 1 : 0) + (flt.bu ? 1 : 0) + (flt.nolink ? 1 : 0) + (flt.diff ? 1 : 0) + (flt.type ? 1 : 0) + (flt.st ? 1 : 0);
 const resetFlt = () => Object.assign(flt, { q: '', type: '', st: '', bu: '', nolink: false, diff: false, all: false });
 const saveNav = () => { try { sessionStorage.setItem(NAV_KEY, JSON.stringify({ cur, month, calSel, rcYm, flt })); } catch {} };
-let editId = null, formType = '', repeatDows = new Set();
+let editId = null, editBase = '', formType = '', repeatDows = new Set();
 let hrText = '', rcTps = [], rcFilter = '', rcResult = [], lastViewKey = '', lpT = 0, lpFired = false, booting = false;
 const skBlock = (h, w = '100%') => `<div class="sk" style="height:${h}px;width:${w}"></div>`;
 const skeleton = () => '<div class="col-a">' + skBlock(40) + skBlock(138) + skBlock(76) + '</div><div class="col-b">' + skBlock(38) + '<div class="sk-list">' + Array.from({ length: 6 }, () => skBlock(56)).join('') + '</div></div>';
@@ -1541,17 +1553,20 @@ function onShiftChange() {
 const CO_ST = ['WAITING', 'PASSED', 'FAIL', 'CANCELED'];
 const CO_BASE = 'https://www.tpsmindx.com/public/checkout/';
 const coId = v => {
-  const t = String(v || '').trim(), m = t.match(/checkout\/([^/?#\s]+)/i);
+  const t = String(v || '').trim(), std = t.match(/^https?:\/\/(?:www\.)?tpsmindx\.com\/public\/checkout\/([\w-]+)\/?$/i);
+  if (std) return std[1];
+  if (/^https?:\/\//i.test(t)) return t;   // link dạng khác: giữ nguyên, không cắt thành ID
+  const m = t.match(/checkout\/([^/?#\s]+)/i);
   return (m ? m[1] : t).replace(/[^\w-]/g, '');
 };
-const coUrl = id => (id ? CO_BASE + id : '');
+const coUrl = id => (!id ? '' : /^https?:\/\//i.test(id) ? id : CO_BASE + id);
 const coBlank = () => ({ candidate: '', course: '', status: 'WAITING', link: '', note: '' });
 let coVals = [];
 const coCount = () => (formType === 'FIXED' && !$('fCancelled').checked ? Math.min(MAX_STUDENTS, Math.max(0, Number($('fStudents').value) || 0)) : 0);
 function coRead() {
   document.querySelectorAll('#coList .co-row').forEach((row, i) => {
     const g = c => row.querySelector('.' + c).value.trim();
-    coVals[i] = { candidate: g('co-cand'), course: g('co-course'), status: g('co-st') || 'WAITING', link: coUrl(coId(g('co-id'))), note: g('co-note') };
+    coVals[i] = { ...coVals[i], candidate: g('co-cand'), course: g('co-course'), status: g('co-st') || 'WAITING', link: coUrl(coId(g('co-id'))), note: g('co-note') };
   });
 }
 function renderCo() {
@@ -1582,9 +1597,9 @@ function coOut() {
   const out = [];
   for (let i = 0; i < n; i++) {
     const v = { ...coBlank(), ...(coVals[i] || {}) };
-    out.push({ candidate: v.candidate, course: v.course, status: CO_ST.includes(v.status) ? v.status : 'WAITING', link: v.link, note: v.note, tps: v.link });
+    out.push({ title: v.title || '', createdAt: v.createdAt || '', candidate: v.candidate, course: v.course, status: CO_ST.includes(v.status) ? v.status : 'WAITING', link: v.link, note: v.note, crm: v.crm || '', tps: v.tpsOwn || v.link });
   }
-  while (out.length && !['candidate', 'course', 'link', 'note'].some(k => out[out.length - 1][k]) && out[out.length - 1].status === 'WAITING') out.pop();
+  while (out.length && !['title', 'createdAt', 'candidate', 'course', 'link', 'note', 'crm', 'tps'].some(k => out[out.length - 1][k]) && out[out.length - 1].status === 'WAITING') out.pop();
   return out;
 }
 function syncOpen() {
@@ -1599,6 +1614,7 @@ function readForm() {
   const old = editId ? findRow(editId) : null;
   const r = {
     id: editId || '',
+    updatedAt: editId ? editBase : '',
     date: $('fDate').value,
     type,
     bu: $('fBu').value,
@@ -1727,10 +1743,10 @@ const sameShift = (a, b) => ['date', 'type', 'bu', 'shift', 'start', 'end'].ever
 
 function repeatPlan() {
   const base = readForm();
-  const cls = $('fClass').value.trim(), first = Number($('fSess').value) || 1;
+  const cls = base.classCode, first = Number($('fSess').value) || 1;
   const dates = repeatDates(), fresh = [], skipped = [];
   dates.forEach((date, i) => {
-    const r = { ...base, date, note: cls ? cls + ' Buổi ' + pad(first + i) : '' };
+    const r = { ...base, date, note: [cls ? cls + ' Buổi ' + pad(first + i) : '', base.note].filter(Boolean).join(' · ') };
     (rows.some(x => sameShift(x, r)) ? skipped : fresh).push(r);
   });
   return { dates, fresh, skipped };
@@ -1758,10 +1774,13 @@ function openForm(id = null, preset = null, isDup = false) {
   syncTypes();
   syncBus();
   editId = id || null;
+  editBase = '';
   const t = today();
   const base = { date: cur === 'cal' ? calSel : (t.startsWith(month) ? t : month + '-01'), type: lastType(), bu: lastBu(), shift: '', start: '', end: '', cancel: false, students: 0, link: '', note: '' };
   const r = id ? findRow(id) : preset ? { ...base, ...preset } : base;
   if (!r) return;
+  // Mốc phiên bản lúc mở form: máy chủ dựa vào đây để phát hiện ca đã bị sửa ở nơi khác
+  editBase = id ? r.updatedAt || '' : '';
   let shiftVal = r.shift || '';
   if (!shiftVal && r.start && r.end) {
     const hit = (shifts || []).find(s => String(s.time || s.shift || '').replace(/\s/g, '').replace(/–/g, '-') === r.start + '-' + r.end);
@@ -1782,7 +1801,7 @@ function openForm(id = null, preset = null, isDup = false) {
   $('fNote').value = r.note || '';
   $('fCheck').checked = !!(id && r.check);
   $('chkWrap').hidden = !id;
-  coVals = (r.checkouts || []).map((x, i) => ({ ...coBlank(), candidate: x.candidate || '', course: x.course || '', status: CO_ST.includes(x.status) ? x.status : 'WAITING', link: coUrl(coId(x.link || (i === 0 ? x.tps : '') || '')), note: x.note || '' }));
+  coVals = (r.checkouts || []).map((x, i) => ({ ...coBlank(), title: x.title || '', createdAt: x.createdAt || '', crm: x.crm || '', tpsOwn: x.tps && x.link && x.tps !== x.link ? x.tps : '', candidate: x.candidate || '', course: x.course || '', status: CO_ST.includes(x.status) ? x.status : 'WAITING', link: coUrl(coId(x.link || (i === 0 ? x.tps : '') || '')), note: x.note || '' }));
   $('coList').innerHTML = '';
   $('fDel').hidden = !id;
   $('fDup').hidden = !id;
@@ -1931,6 +1950,13 @@ function paintRowStates() {
   });
 }
 
+const coText = r => {
+  const keys = ['title', 'createdAt', 'candidate', 'course', 'link', 'note', 'crm', 'tps'];
+  const a = (r.checkouts || []).map(x => x || {});
+  const empty = x => (x.status || 'WAITING') === 'WAITING' && !keys.some(k => x[k]);
+  while (a.length && empty(a[a.length - 1])) a.pop();
+  return a.map((x, i) => 'HV ' + (i + 1) + ': ' + [x.status || 'WAITING', ...keys.map(k => x[k])].filter(Boolean).join(' · ')).join(' | ') || '—';
+};
 const CF = [
   ['Giờ', r => [r.start, r.end].filter(Boolean).join(' – ') || '—', 1],
   ['Lương', r => money(r.salary), 1],
@@ -1943,7 +1969,9 @@ const CF = [
   ['Cancel', r => (r.cancel ? 'Có' : 'Không')],
   ['Đã check', r => (r.check ? 'Có' : 'Không')],
   ['Link LMS', r => r.link || '—'],
-  ['Ghi chú', r => r.note || '—']
+  ['Ghi chú', r => r.note || '—'],
+  ['Checkout', coText],
+  ['%', r => (r.pct === '' || r.pct == null ? '—' : String(r.pct))]
 ];
 function askConflict(mine, srv, i, n) {
   return new Promise(resolve => {
