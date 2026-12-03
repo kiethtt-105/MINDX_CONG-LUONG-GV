@@ -28,13 +28,12 @@
   <link rel="icon" href="/img/logo.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="/img/icons/apple-touch-icon.png" />
   <style>
-    .adm main.view{display:block!important;columns:auto!important;grid-template-columns:none!important;padding-bottom:calc(120px + var(--sb))!important}
+    .adm main.view{display:block!important;columns:auto!important;grid-template-columns:none!important}
     .adm main.view>*{margin-left:0;margin-right:0;max-width:none}
-    @media(min-width:1024px){.adm .tabbar .tab-add::after{content:'Về ứng dụng'}.adm main.view{padding-bottom:calc(48px + var(--sb))!important}}
+    @media(min-width:1024px){.adm .tabbar .tab-add::after{content:'Về ứng dụng'}}
     @media(max-width:480px){.adm .tabbar button:not(.tab-add) span{font-size:calc(9.5px*min(var(--fs,1),1.15))!important;letter-spacing:-.01em}}
     #toast{bottom:calc(24px + var(--sb))}
     .mu{color:var(--mut)}
-    .adm-by{margin:28px 0 0;text-align:center;line-height:1.6}
 
 
     .intro{display:flex;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;gap:8px 16px;margin:0 2px 16px}
@@ -160,8 +159,8 @@
 
     <main class="view" id="main" tabindex="-1">
       <div id="pane"></div>
-      <p class="by adm-by">BCC · Design by <b>Tuấn Kiệt</b><br />© 2026 Tuấn Kiệt. Bảo lưu mọi quyền.</p>
     </main>
+    <p class="by pg-by">BCC · Design by <b>Tuấn Kiệt</b><br />© 2026 Tuấn Kiệt. Bảo lưu mọi quyền.</p>
 
     <nav class="tabbar" id="tabbar" aria-label="Các mục quản trị">
       <button type="button" data-t="home"><i data-ic="home"></i><span>Tổng quan</span><em id="homeN" hidden></em></button>

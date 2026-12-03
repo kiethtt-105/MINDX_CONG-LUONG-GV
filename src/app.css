@@ -1068,8 +1068,6 @@ html.is-busy::after{opacity:1;transition-delay:.12s;animation:busybar 1s linear 
 .rc-tbl td.x .rc-fix{display:block;margin-top:6px;padding:3px 8px;border:1px solid currentColor;border-radius:8px;background:transparent;color:inherit;font:inherit;font-size:calc(11.5px*var(--fs,1));font-weight:600;cursor:pointer;white-space:nowrap}
 .rc-fixrow{margin-top:6px}
 
-/* ===== Tối ưu giao diện (điện thoại + máy tính) ===== */
-/* Điện thoại: banner hồ sơ xếp dọc để tên không bị nút đè */
 @media(max-width:640px){
   .pf-ban{flex-wrap:wrap;row-gap:12px}
   .pf-ban .pf-nm{flex:1 1 calc(100% - 70px);min-width:0}
@@ -1086,7 +1084,6 @@ html.is-busy::after{opacity:1;transition-delay:.12s;animation:busybar 1s linear 
 }
 .tabbar em{top:3px!important;left:calc(50% + 3px)!important;min-width:16px;height:16px;font-size:calc(10px*var(--fs,1));padding:0 4px}
 
-/* Điện thoại: bảng ca/đối soát thành thẻ, không phải cuộn ngang */
 @media(max-width:700px){
   .tps-scroll{overflow:visible!important}
   .tps-tbl,.tps-tbl tbody{display:block;width:100%;min-width:0!important}
@@ -1110,7 +1107,6 @@ html.is-busy::after{opacity:1;transition-delay:.12s;animation:busybar 1s linear 
   .rc-tbl td.x .rc-fix{display:inline-block}
 }
 
-/* Máy tính: thanh tab nằm ngang ở trên cùng */
 @media(min-width:1024px){
   #app{max-width:1400px!important;width:auto!important;margin:60px auto 0!important;padding-left:0!important}
   .tabbar{left:0!important;right:0!important;top:0!important;bottom:auto!important;transform:none!important;width:100%!important;height:60px!important;padding:0 max(20px,calc(50% - 680px))!important;display:flex!important;flex-direction:row!important;align-items:center!important;gap:4px!important;border:0!important;border-bottom:1px solid var(--line)!important;border-radius:0!important;background:var(--card)!important;box-shadow:none!important}
@@ -1136,7 +1132,6 @@ html.is-busy::after{opacity:1;transition-delay:.12s;animation:busybar 1s linear 
   .tabbar button:not(.tab-add){padding:0 12px!important}
 }
 
-/* Lịch: danh sách ca trong cột trái hẹp -> bố cục flex, không bị cắt LMS / lương / nút check */
 @media(min-width:1024px){
   .cal-day .day-items .it{display:flex!important;align-items:center;gap:12px;padding:8px 12px 8px 10px;min-height:52px}
   .cal-day .day-items .it-time{flex:none;grid-row:auto}
@@ -1148,7 +1143,6 @@ html.is-busy::after{opacity:1;transition-delay:.12s;animation:busybar 1s linear 
   .cal-day .day-items .it-side b{min-width:0}
 }
 
-/* Chip phím tắt */
 .kh{display:none;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 5px;border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;background:var(--card);color:var(--mut);font:600 11px/1 inherit;font-family:inherit;font-style:normal;letter-spacing:0}
 .kh.on{display:inline-flex}
 .keys-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px 18px}
@@ -1160,29 +1154,23 @@ html.is-busy::after{opacity:1;transition-delay:.12s;animation:busybar 1s linear 
   .tabbar button.on .kh{border-color:var(--pri);color:var(--pri)}
 }
 
-/* Chuyển cảnh mượt */
 @media(prefers-reduced-motion:no-preference){
-  /* chuyển tab trong cùng trang + chuyển giữa index <-> settings */
   @view-transition{navigation:auto}
   ::view-transition-old(root){animation:vt-out .14s ease both}
   ::view-transition-new(root){animation:vt-in .22s var(--ease,ease-out) both}
   @keyframes vt-out{to{opacity:0}}
   @keyframes vt-in{from{opacity:0;transform:translateY(8px)}}
-  /* thanh tab / thanh trên đứng yên, không bị mờ khi đổi trang */
   .tabbar{view-transition-name:tabbar}
   .appbar{view-transition-name:appbar}
   ::view-transition-group(tabbar),::view-transition-group(appbar){animation-duration:0s}
-  /* dropdown mở bung nhẹ */
   .dd{transform-origin:top center;animation:dd-in .16s var(--ease,ease-out)}
   @keyframes dd-in{from{opacity:0;transform:translateY(-6px) scale(.97)}}
   .dd-o{transition:background .12s,color .12s}
-  /* nút / thẻ bấm có phản hồi */
   .btn,.it,.tabbar button,.dd-o{-webkit-tap-highlight-color:transparent}
   .btn:active,.it:active{transform:scale(.985)}
   .btn,.it{transition:transform .12s var(--ease,ease-out),background .15s,border-color .15s,box-shadow .15s}
 }
 
-/* Cảnh báo tự động ở Tổng quan */
 .alerts{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:0 0 14px;padding:12px 14px;background:var(--warn-bg,rgba(245,158,11,.1));border:1px solid var(--line);border-radius:16px}
 .alerts>b{font-size:calc(13px*var(--fs,1));font-weight:700;color:var(--mut);margin-right:4px}
 .al-chip{display:inline-flex;align-items:center;gap:7px;min-height:34px;padding:0 12px;border:1px solid var(--line-hi,var(--line));border-radius:99px;background:var(--card);color:var(--ink);font-size:calc(13.5px*var(--fs,1));font-weight:600;cursor:pointer;transition:background .15s,border-color .15s,transform .12s}
@@ -1191,7 +1179,6 @@ html.is-busy::after{opacity:1;transition-delay:.12s;animation:busybar 1s linear 
 .al-chip:active{transform:scale(.97)}
 
 
-/* ===== v48: checkbox đầu dòng, ghi chú, Mở LMS trong form, Checkout & CRM ===== */
 .pick-box{position:relative;cursor:pointer}
 .pick-box::after{content:"";position:absolute;inset:-10px}
 .it:hover .pick-box,.rw:hover .pick-box{border-color:var(--pri)}
@@ -1231,7 +1218,6 @@ html.is-busy::after{opacity:1;transition-delay:.12s;animation:busybar 1s linear 
 .co-x label{display:grid;gap:4px}
 .co-x label>span{font-size:calc(12px*var(--fs,1));color:var(--mut);font-weight:600}
 
-/* Checkout theo dạng bảng Appointments của LMS */
 .co-fl{display:grid;gap:4px;min-width:0}
 .co-fl>span{font-size:calc(12px*var(--fs,1));color:var(--mut);font-weight:600}
 .co-st{font-weight:700}
@@ -1247,5 +1233,7 @@ html.is-busy::after{opacity:1;transition-delay:.12s;animation:busybar 1s linear 
 .co-row .row3{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 128px;gap:8px}
 @media(max-width:480px){.co-row .row3{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.co-row .row3 .co-fl:last-child{grid-column:1/-1}}
 
-/* thanh tiêu đề: nền đặc hơn để chữ cuộn phía sau không lộ qua */
 .appbar{background:var(--bar-solid);-webkit-backdrop-filter:blur(22px);backdrop-filter:blur(22px)}
+.pg-by{margin:20px 16px calc(100px + var(--sb));text-align:center;line-height:1.6}
+#app>.view:has(+.pg-by){padding-bottom:12px!important}
+@media(min-width:1024px){.pg-by{margin-bottom:36px}}
