@@ -382,14 +382,15 @@
   }
 
   /* ---------- Danh mục ---------- */
-  const NAMES = { ranks: 'Bậc lương', bus: 'Cơ sở', shifts: 'Ca' };
+  const NAMES = { ranks: 'Bậc lương', bus: 'Cơ sở', shifts: 'Ca', types: 'Quy tắc loại trực (tick = bắt buộc nhập)' };
   const COLS = {
     ranks: [['rank', 'Bậc', 'text'], ['type', 'Loại trực', 'text'], ['rate', 'Mức lương', 'number'], ['usePct', 'Tính theo %', 'check'], ['flat', 'Lương cố định', 'check']],
     bus: [['bu', 'Mã cơ sở', 'text'], ['name', 'Tên', 'text'], ['lane', 'Khu vực', 'text']],
-    shifts: [['shift', 'Ca', 'text'], ['time', 'Khung giờ', 'text'], ['hours', 'Số giờ', 'number']]
+    shifts: [['shift', 'Ca', 'text'], ['time', 'Khung giờ', 'text'], ['hours', 'Số giờ', 'number']],
+    types: [['type', 'Loại trực', 'text'], ['needLink', 'Link LMS', 'check'], ['needStudents', 'Học viên', 'check'], ['needClass', 'Mã lớp', 'check']]
   };
-  const KEY = { ranks: r => (r.rank + '|' + r.type).toLowerCase(), bus: r => String(r.bu).toLowerCase(), shifts: r => String(r.shift).toLowerCase() };
-  const REQ = { ranks: ['rank', 'type'], bus: ['bu'], shifts: ['shift'] };
+  const KEY = { ranks: r => (r.rank + '|' + r.type).toLowerCase(), bus: r => String(r.bu).toLowerCase(), shifts: r => String(r.shift).toLowerCase(), types: r => String(r.type).toLowerCase() };
+  const REQ = { ranks: ['rank', 'type'], bus: ['bu'], shifts: ['shift'], types: ['type'] };
   const TIME_RE = /^\d{1,2}:\d{2}\s*[-–]\s*\d{1,2}:\d{2}$/; // cùng dạng app.js dùng để tự điền giờ bắt đầu/kết thúc
   function cellHtml(c, v) {
     const lb = ' aria-label="' + esc(c[1]) + '"';
@@ -467,7 +468,7 @@
   const GROUPS = [
     ['Tài khoản và bảo mật', ['accounts', 'profiles', 'mfa_totp', 'mfa_credentials', 'mfa_recovery', 'login_fail', 'mfa_fail']],
     ['Dữ liệu ca trực', ['shifts']],
-    ['Danh mục và cài đặt', ['catalog_ranks', 'catalog_bus', 'catalog_shifts', 'app_settings']],
+    ['Danh mục và cài đặt', ['catalog_ranks', 'catalog_types', 'catalog_bus', 'catalog_shifts', 'app_settings']],
     ['Nhật ký', ['admin_log', 'visit_log']]
   ];
   const short = s => /^\d{4}-\d\d-\d\dT/.test(s) ? new Date(s).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : s;

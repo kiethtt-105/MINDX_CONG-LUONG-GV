@@ -4,7 +4,12 @@ const { HttpError, REQUIRE_BASE, cfg, sb, getAll } = require('./_lib');
 const ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
 const ISO_RE = /^\d{4}-\d{2}-\d{2}$/;
 const HHMM = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
-const CLASS_TYPES = ['TA', 'LEC', 'MAKEUP'];
+// Quy tắc mặc định (dùng khi bảng catalog_types chưa có / trống). Nguồn chính: bảng catalog_types.
+const DEFAULT_RULES = {
+  LEC: { needStudents: true, needClass: true }, TA: { needStudents: true, needClass: true },
+  FIXED: { needLink: true }, MAKEUP: { needLink: true, needStudents: true, needClass: true },
+  SUPPLY: { needLink: true, needStudents: true }, JUDGE: { needLink: true, needStudents: true }
+};
 
 // Quy tắc lương theo PDF (không có chỗ trong DB nên để hằng số)
 const FIXED_BASE = 80000;      // FIXED: trực offline mỗi ca
@@ -106,11 +111,13 @@ const toDb = (r, uid, id) => ({
 
 const dupKey = o => [up(o.user), String(o.date || ''), up(o.type), up(o.bu), up(o.shift), String(o.start || ''), String(o.end || ''), up(o.classCode), o.cancel ? 1 : 0].join('|');
 
+const rulesOf = types => (Array.isArray(types) && types.length ? Object.fromEntries(types.map(x => [up(x.type), x])) : DEFAULT_RULES);
+
 function catalogSets(cat) {
   const types = {}, bus = {};
   ((cat && cat.ranks) || []).forEach(x => { types[up(x.type)] = true; });
   ((cat && cat.bus) || []).forEach(x => { bus[up(x.bu)] = true; });
-  return { types, bus, hasTypes: Object.keys(types).length > 0, hasBus: Object.keys(bus).length > 0 };
+  return { types, bus, rules: rulesOf(cat && cat.types), hasTypes: Object.keys(types).length > 0, hasBus: Object.keys(bus).length > 0 };
 }
 
 function problems(r, sets) {
@@ -129,17 +136,24 @@ function problems(r, sets) {
   return m;
 }
 
-function missing(r) {
+// Ràng buộc theo loại trực (catalog_types). Ca bị cancel không cần học viên / link. Khi sửa ca cũ bỏ qua link để không chặn dữ liệu cũ.
+function ruleMissing(r, rules, edit) {
+  const m = [], rl = (rules || DEFAULT_RULES)[up(r.type)] || {};
+  if (rl.needClass && !String(r.classCode || '').trim()) m.push('Mã lớp');
+  if (r.cancel !== true) {
+    if (rl.needStudents && !(Number(r.students) >= 1)) m.push('Số học viên');
+    if (rl.needLink && !edit && !String(r.link || '').trim()) m.push('Link LMS');
+  }
+  return m;
+}
+
+function missing(r, rules) {
   const m = [];
   if (!ISO_RE.test(String(r.date || ''))) m.push('Ngày');
   if (!String(r.type || '').trim()) m.push('Loại trực');
   if (!String(r.bu || '').trim()) m.push('Cơ sở');
   if (!String(r.shift || '').trim() && !(r.start && r.end)) m.push('Shift');
-  if (CLASS_TYPES.indexOf(up(r.type)) >= 0) {
-    if (!String(r.classCode || '').trim()) m.push('Mã lớp');
-    if (!(Number(r.students) >= 1)) m.push('Số học viên');
-  }
-  return m;
+  return m.concat(ruleMissing(r, rules, false));
 }
 
 async function sbList(uid, year) {
@@ -168,13 +182,11 @@ async function sbSave(uid, rows, sets) {
     if (p.length) throw bad(label + ': ' + p.join('; '));
     if (hit) {
       // Sửa ca cũ: vẫn bắt buộc mã lớp + số HV nếu là loại lớp học (tránh FIXED -> MAKEUP thiếu dữ liệu)
-      if (CLASS_TYPES.indexOf(up(r.type)) >= 0) {
-        const m = missing(r);
-        if (m.length) throw bad(label + ' thiếu: ' + m.join(', '));
-      }
+      const m = ruleMissing(r, sets && sets.rules, true);
+      if (m.length) throw bad(label + ' thiếu: ' + m.join(', '));
       return;
     }
-    const m = missing(r);
+    const m = missing(r, sets && sets.rules);
     if (m.length) throw bad(label + ' thiếu: ' + m.join(', '));
   });
 
@@ -298,15 +310,17 @@ let catBox = { at: 0, v: null };
 
 async function catalog(fresh) {
   if (!fresh && catBox.v && Date.now() - catBox.at < 60000) return catBox.v;
-  const [ranks, bus, shifts] = await Promise.all([
+  const [ranks, bus, shifts, types] = await Promise.all([
     getAll('catalog_ranks?select=rank,type,rate,use_pct,flat&order=rank,type'),
     getAll('catalog_bus?select=bu,name,lane&order=sort,bu'),
-    getAll('catalog_shifts?select=shift,time,hours&order=sort,shift')
+    getAll('catalog_shifts?select=shift,time,hours&order=sort,shift'),
+    getAll('catalog_types?select=type,need_link,need_students,need_class&order=sort,type').catch(() => [])
   ]);
   const v = {
     ranks: ranks.map(x => ({ rank: x.rank, type: x.type, rate: Number(x.rate) || 0, usePct: x.use_pct === true, flat: x.flat === true })),
     bus: bus.map(x => ({ bu: x.bu, name: x.name || '', lane: x.lane || '' })),
-    shifts: shifts.map(x => ({ shift: x.shift, time: x.time || '', hours: x.hours == null ? '' : Number(x.hours) }))
+    shifts: shifts.map(x => ({ shift: x.shift, time: x.time || '', hours: x.hours == null ? '' : Number(x.hours) })),
+    types: types.map(x => ({ type: x.type, needLink: x.need_link === true, needStudents: x.need_students === true, needClass: x.need_class === true }))
   };
   catBox = { at: Date.now(), v };
   return v;

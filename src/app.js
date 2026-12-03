@@ -28,7 +28,18 @@ const hue = t => CONFIG.TYPE_HUES[t] ?? CONFIG.HUE_POOL[[...String(t || '')].red
 const SEED_FROM = '2000-01-01';
 const MAX_REPEAT = 120;
 const MAX_STUDENTS = 50;
-const CLASS_TYPES = ['TA', 'LEC', 'MAKEUP'];
+// Quy tắc bắt buộc theo loại trực: lấy từ bảng catalog_types (server), mặc định dưới đây nếu bảng trống.
+const DEFAULT_RULES = {
+  LEC: { needStudents: true, needClass: true }, TA: { needStudents: true, needClass: true },
+  FIXED: { needLink: true }, MAKEUP: { needLink: true, needStudents: true, needClass: true },
+  SUPPLY: { needLink: true, needStudents: true }, JUDGE: { needLink: true, needStudents: true }
+};
+let RULE_ROWS = [], RULES = null;
+const setRules = a => {
+  RULE_ROWS = Array.isArray(a) ? a : [];
+  RULES = RULE_ROWS.length ? Object.fromEntries(RULE_ROWS.map(x => [String(x.type).trim().toUpperCase(), x])) : null;
+};
+const ruleOf = t => (RULES || DEFAULT_RULES)[String(t || '').trim().toUpperCase()] || {};
 const DOW_PILLS = [[1, 'T2'], [2, 'T3'], [3, 'T4'], [4, 'T5'], [5, 'T6'], [6, 'T7'], [0, 'CN']];
 const FIELDS = [
   ['maLms', 'Mã giáo viên (LMS)'],
@@ -47,7 +58,7 @@ const DRAFT_KEY = 'gv_cfgdraft:' + UID;
 let cfgDraft = {};
 try { cfgDraft = JSON.parse(sessionStorage.getItem(DRAFT_KEY) || '{}') || {}; } catch {}
 const saveDraft = () => { try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify(cfgDraft)); } catch {} };
-const needClass = t => CLASS_TYPES.includes(String(t || '').trim().toUpperCase());
+const needClass = t => !!ruleOf(t).needClass;
 
 let rows = [], ranks = [], BUS = [], shifts = [], TYPES = [];
 let queue = [], flushing = false, lastSig = '';
@@ -67,7 +78,7 @@ const MASK = '••••••';
 const mny = n => (showSal ? money(n) : MASK);
 
 function saveCache() {
-  writeCache({ uid: UID, rows, ranks, cfg, BUS, shifts, sig: lastSig, keys: KEYS, savedAt: Date.now() });
+  writeCache({ uid: UID, rows, ranks, cfg, BUS, shifts, ruleRows: RULE_ROWS, sig: lastSig, keys: KEYS, savedAt: Date.now() });
 }
 
 function loadCache() {
@@ -79,6 +90,7 @@ function loadCache() {
     cfg = d.cfg || {};
     BUS = d.BUS || [];
     shifts = d.shifts || [];
+    setRules(d.ruleRows);
     KEYS = d.keys || {};
     lastSig = d.sig || '';
     lastPullAt = lastSyncAt = d.savedAt || 0;
@@ -258,7 +270,7 @@ async function pull() {
       gotoLogin('expired');
       throw new Api.ApiError('Phiên thuộc tài khoản khác', 'SESSION_EXPIRED', 401);
     }
-    const sig = JSON.stringify([d.rows, d.ranks, d.cfg, d.bus, d.shifts, d.keys]);
+    const sig = JSON.stringify([d.rows, d.ranks, d.cfg, d.bus, d.shifts, d.keys, d.types]);
     lastPullAt = lastSyncAt = Date.now();
     if (sig === lastSig && !queue.length) { setSync('ok'); return true; }
     lastSig = sig;
@@ -271,6 +283,7 @@ async function pull() {
     cfg = d.cfg || {};
     BUS = d.bus || [];
     shifts = d.shifts || [];
+    setRules(d.types);
     KEYS = d.keys || {};
     const fixed = repairSalaries();
     saveCache();
@@ -1110,9 +1123,11 @@ function missingOf(r) {
   if (!r.bu) m.push(['Cơ sở', 'bu']);
   if (!r.shift && !(r.start && r.end)) m.push(['Shift', 'shift']);
   else if (!r.start || !r.end) m.push(['Giờ bắt đầu và kết thúc', 'shift']);
-  if (needClass(r.type)) {
-    if (!r.classCode) m.push(['Mã lớp', 'class']);
-    if (!(Number(r.students) >= 1)) m.push(['Số học viên', 'students']);
+  const rl = ruleOf(r.type);
+  if (rl.needClass && !r.classCode) m.push(['Mã lớp', 'class']);
+  if (!r.cancel) {
+    if (rl.needStudents && !(Number(r.students) >= 1)) m.push(['Số học viên', 'students']);
+    if (rl.needLink && !String(r.link || '').trim()) m.push(['Link LMS', 'link']);
   }
   return m;
 }
@@ -1731,6 +1746,7 @@ const ACT = {
       ranks = d.ranks || [];
       BUS = d.bus || [];
       shifts = d.shifts || [];
+      setRules(d.types);
       syncTypes();
       const fixed = repairSalaries();
       saveCache();
