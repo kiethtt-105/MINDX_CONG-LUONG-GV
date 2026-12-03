@@ -1436,3 +1436,9 @@ html.is-busy::after{opacity:1;transition-delay:.12s;animation:busybar 1s linear 
 #dlg .sh-head #chkWrap input:checked+i::after{transform:translateX(16px)}
 #dlg .sh-head #chkWrap:has(input:checked){background:rgba(var(--pri-rgb),.08);border-color:var(--pri)}
 @media(max-width:420px){#dlg .sh-head #chkWrap span{display:none}}
+
+/* Máy tính: thanh điều hướng trên đã báo đang ở tab nào, bỏ tiêu đề lớn lặp lại bên dưới (vẫn giữ cho trình đọc màn hình) */
+@media(min-width:1024px){
+  .appbar h1{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
+  .appbar{min-height:56px;padding-top:8px;padding-bottom:8px}
+}
