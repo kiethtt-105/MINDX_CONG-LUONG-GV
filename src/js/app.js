@@ -742,13 +742,18 @@ function typeCard(list) {
 
 function fltHtml() {
   const chip = (act, v, label, on) => `<button type="button" class="chip${on ? ' on' : ''}" data-act="${act}" data-v="${esc(v)}">${esc(label)}</button>`;
-  const bus = [...new Set([...BUS.map(b => b.bu), ...rows.map(r => r.bu)].filter(Boolean))];
-  const types = TYPES.filter(Boolean);
+  // Chỉ hiện lựa chọn có dữ liệu trong phạm vi đang xem (giữ lại giá trị đang chọn để còn bỏ được)
+  const scope = flt.all ? rows : monthRows();
+  const bus = [...new Set(scope.map(r => r.bu).concat(flt.bu).filter(Boolean))];
+  const types = [...new Set(scope.map(r => r.type).concat(flt.type).filter(Boolean))].sort((a, b) => TYPES.indexOf(a) - TYPES.indexOf(b));
+  const nNoLink = scope.filter(r => !r.link && !r.cancel).length;
+  const nDiff = scope.filter(r => { const e = calcSalary(r); return e && e !== r.salary; }).length;
+  const flags = (nNoLink || flt.nolink ? chip('fflag', 'nolink', 'Thiếu link LMS · ' + nNoLink, flt.nolink) : '') + (nDiff || flt.diff ? chip('fflag', 'diff', 'Lương lệch đơn giá · ' + nDiff, flt.diff) : '');
   return `<div class="f"><span>Phạm vi</span><div class="chips">${chip('fscope', 'm', 'Tháng đang xem', !flt.all)}${chip('fscope', 'a', 'Tất cả các tháng', flt.all)}</div></div>`
     + (types.length ? `<div class="f"><span>Loại trực</span><div class="chips">${chip('fftype', '', 'Tất cả', !flt.type)}${types.map(t => chip('fftype', t, t, flt.type === t)).join('')}</div></div>` : '')
     + `<div class="f"><span>Trạng thái</span><div class="chips">${chip('ffst', '', 'Tất cả', !flt.st)}${chip('ffst', 'da', 'Đã check', flt.st === 'da')}${chip('ffst', 'chua', 'Chưa check', flt.st === 'chua')}</div></div>`
     + (bus.length ? `<div class="f"><span>Cơ sở</span><div class="chips">${chip('fbu', '', 'Tất cả', !flt.bu)}${bus.map(b => chip('fbu', b, b, flt.bu === b)).join('')}</div></div>` : '')
-    + `<div class="f"><span>Cần xử lý</span><div class="chips">${chip('fflag', 'nolink', 'Thiếu link LMS', flt.nolink)}${chip('fflag', 'diff', 'Lương lệch đơn giá', flt.diff)}</div></div>`
+    + (flags ? `<div class="f"><span>Cần xử lý</span><div class="chips">${flags}</div></div>` : '')
     + fixBtn();
 }
 function openFlt() {
@@ -825,7 +830,7 @@ function calCell(iso, a, t, wk, wi) {
   const late = iso < t && live.some(r => !r.check);
   const evs = a.map(r => {
     const l2 = [r.classCode, r.students ? r.students + ' HV' : '', r.bu].filter(Boolean).join(' · ');
-    return `<span class="cv-ev${r.cancel ? ' x' : ''}${r.check ? ' is-ck' : ''}" style="--th:${hue(r.type)}" title="${esc(calEvTip(r))}"><em class="l1"><b>${esc(r.start)}<s>${r.end ? '–' + esc(r.end) : ''}</s></b><u>${esc(r.type)}</u>${r.check ? '<i class="cv-ck">✓</i>' : ''}</em>${l2 ? `<em class="l2">${esc(l2)}</em>` : ''}</span>`;
+    return `<span class="cv-ev${r.cancel ? ' x' : ''}${r.check ? ' is-ck' : ''}" style="--th:${hue(r.type)}" title="${esc(calEvTip(r))}"><em class="l1"><b>${esc(r.start)}<s>${r.end ? '–' + esc(r.end) : ''}</s></b><u>${esc(r.type)}</u>${r.check ? '<i class="cv-ck">✓</i>' : ''}</em>${l2 ? `<em class="l2"><strong>${esc(r.type)}</strong>${l2 ? ' · ' + esc(l2) : ''}</em>` : `<em class="l2"><strong>${esc(r.type)}</strong></em>`}</span>`;
   }).join('') + '<span class="cv-more" hidden></span>';
   const dots = a.slice(0, 3).map(r => `<i style="--th:${hue(r.type)}"></i>`).join('');
   const cls = ['cv-cell', a.length ? 'has' : '', iso === t ? 'today' : '', iso === calSel ? 'sel' : '', done ? 'done' : '', late ? 'late' : ''].filter(Boolean).join(' ');

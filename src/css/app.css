@@ -1390,3 +1390,18 @@ html.is-busy::after{opacity:1;transition-delay:.12s;animation:busybar 1s linear 
 .pf-lockable.is-locked .pf-fields{filter:blur(7px);opacity:.75;pointer-events:none;user-select:none}
 .pf-lockable.is-locked input{caret-color:transparent}
 .pf-lockable .hint{margin:0;font-size:calc(13px*var(--fs,1));color:var(--mut)}
+/* chip lịch: dòng 1 giờ + ✓, dòng 2 loại · lớp · HV; chế độ gọn: 1 dòng giờ + loại */
+.cv-ev .l1 u{display:none}
+.cv-ev .l1 .cv-ck{margin-left:auto}
+.cv-ev .l2 strong{color:var(--ink);font-weight:700}
+.cv-evs.cmp .l1 u{display:block;flex:1}
+.cv-board.wk .cv-ev .l1 u{display:none}
+/* Khung chi tiết ngày (rộng 380px): giờ + lương/check ở hàng trên, nội dung xuống hàng dưới, đủ chiều rộng */
+.cv-day .day-items .it{display:grid!important;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"pick time side" "body body body";align-items:center;gap:6px 10px;padding:10px 12px 10px 10px}
+.cv-day .day-items .it>.pick-box{grid-area:pick!important}
+.cv-day .day-items .it>.it-time{grid-area:time!important}
+.cv-day .day-items .it>.it-side{grid-area:side!important;justify-content:flex-end}
+.cv-day .day-items .it>.it-body{grid-area:body!important;display:flex!important;flex-wrap:wrap;align-items:center;gap:4px 8px;min-width:0}
+.cv-day .day-items .it .it-note{flex:1 1 100%;order:5}
+.cv-day .day-items .it .it-sub{flex:1 1 100%;order:4}
+.cv-day .day-items .it .it-sub:has(a){flex:none;order:3}
