@@ -1244,10 +1244,21 @@ function fillRc() {
     + `<div class="tps-scroll"><table class="tps-tbl rc-tbl"><thead><tr><th>Thời gian</th><th>Loại</th><th>Vai trò</th><th>Lớp/OH</th><th>Cơ sở</th><th class="c">Students</th><th class="c">Công</th><th>Lương</th><th class="c">TPS</th>${cmp ? '<th>Kết quả</th>' : ''}</tr></thead><tbody>${list.map(rcRowHtml).join('') || `<tr><td colspan="10" class="c">Không có dòng nào</td></tr>`}</tbody></table></div></section>`;
 }
 
+const TPS_COLS = ['Thời gian', 'Loại', 'Vai trò', 'Lớp/OH', 'Cơ sở', 'Students', 'Công', 'Lương', 'Trạng thái'];
+const TPS_SAMPLE = ['14:00 29/11/2026', 'OFFICE_HOURS', 'Fixed', 'Trực trải nghiệm', '01TK', '2', '3', '••••••', 'Đã xác nhận'];
+// Hướng dẫn: cho giáo viên biết cần copy đúng bảng nào bên TPS (có cả dòng tiêu đề)
+function rcGuide() {
+  return '<div class="rc-guide"><ol class="rc-steps"><li>Vào TPS, mở <b>Kiểm tra công &amp; lương</b>, chọn đúng tháng cần đối soát.</li>'
+    + '<li>Bôi đen bảng <b>từ dòng tiêu đề đến dòng cuối</b> (có cả dòng tiêu đề), rồi copy.</li>'
+    + '<li>Dán vào ô bên dưới. Muốn so cả lương thì bấm con mắt ở ô Lương dự tính bên TPS trước khi copy.</li></ol>'
+    + '<div class="rc-sample" aria-label="Ví dụ bảng cần dán"><table><thead><tr>' + TPS_COLS.map(c => `<th>${esc(c)}</th>`).join('') + '</tr></thead><tbody><tr>' + TPS_SAMPLE.map(c => `<td>${esc(c)}</td>`).join('') + '</tr></tbody></table><span class="rc-sample-tag">Ví dụ · bảng cần dán</span></div></div>';
+}
+
 function vRecon() {
   return '<div class="tps"><div class="rc-grid">'
     + `<section class="card"><div class="head"><h3>Dán bảng công từ TPS</h3></div>`
-    + `<label class="f" ${rcTps.length && !rcEdit ? 'hidden' : ''}><span>Dữ liệu TPS</span><textarea id="rcText" class="rc-text">${esc(hrText)}</textarea></label>`
+    + (rcTps.length && !rcEdit ? '' : rcGuide())
+    + `<label class="f" ${rcTps.length && !rcEdit ? 'hidden' : ''}><span>Dữ liệu TPS</span><textarea id="rcText" class="rc-text" placeholder="${esc(TPS_COLS.join('\t') + '\n' + TPS_SAMPLE.join('\t'))}">${esc(hrText)}</textarea></label>`
     + (rcTps.length && !rcEdit ? `<div class="rc-fold"><span>Đã đọc <b>${rcTps.length}</b> dòng từ TPS</span><button type="button" class="btn sm" data-act="rcEdit">Xem/sửa văn bản</button><button type="button" class="btn sm" data-act="rcClear">Dán lại</button></div>` : '')
     + `<div class="rc-actions"><button type="button" class="btn lg" data-act="rcPaste">Dán từ clipboard</button><button type="button" class="btn primary lg" data-act="rcRun">So sánh &amp; check</button>${rcOkIds().length ? `<button type="button" class="btn lg" data-act="rcCheck">Check ${rcOkIds().length} ca khớp</button>` : ''}</div></section>`
     + '</div><div id="rcOut"></div></div>';

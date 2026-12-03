@@ -1450,3 +1450,13 @@ html.is-busy::after{opacity:1;transition-delay:.12s;animation:busybar 1s linear 
   #app{margin-top:60px!important}
   .view{padding-top:20px!important}
 }
+
+/* Hướng dẫn dán bảng TPS */
+.rc-guide{display:grid;gap:12px;min-width:0}
+.rc-steps{margin:0;padding-left:20px;display:grid;gap:4px;font-size:calc(13.5px*var(--fs,1));color:var(--mut);line-height:1.5}
+.rc-steps b{color:var(--ink)}
+.rc-sample{position:relative;overflow-x:auto;border:1px dashed var(--line);border-radius:12px;background:var(--off)}
+.rc-sample table{width:100%;min-width:760px;border-collapse:collapse;font-size:calc(12.5px*var(--fs,1))}
+.rc-sample th{padding:9px 10px;text-align:left;font-weight:700;text-transform:uppercase;letter-spacing:.03em;white-space:nowrap;color:var(--pri);background:rgba(var(--pri-rgb),.08)}
+.rc-sample td{padding:9px 10px;white-space:nowrap;color:var(--mut)}
+.rc-sample-tag{position:sticky;left:0;display:block;padding:0 10px 8px;font-size:calc(11.5px*var(--fs,1));font-weight:600;color:var(--mut2,var(--mut))}
