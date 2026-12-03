@@ -143,7 +143,7 @@ const Fido = (() => {
     const r = c.response;
     return { id: c.id, type: c.type, response: { clientDataJSON: enc(r.clientDataJSON), authenticatorData: enc(r.authenticatorData), signature: enc(r.signature), userHandle: r.userHandle ? enc(r.userHandle) : '' } };
   }
-  const msg = e => (e && (e.name === 'NotAllowedError' || e.name === 'AbortError')) ? 'Đã hủy hoặc hết thời gian chờ' : e && e.name === 'InvalidStateError' ? 'Khóa này đã được đăng ký' : (e && e.message) || 'Có lỗi xảy ra';
+  const msg = e => (e && (e.name === 'NotAllowedError' || e.name === 'AbortError')) ? 'Đã hủy, hết thời gian chờ hoặc thiết bị/trình duyệt không cho tạo passkey. Thử lại và chọn Windows Hello hoặc quét mã QR bằng điện thoại' : e && e.name === 'InvalidStateError' ? 'Khóa này đã được đăng ký' : (e && e.message) || 'Có lỗi xảy ra';
   return { ok, create, get, msg };
 })();
 
