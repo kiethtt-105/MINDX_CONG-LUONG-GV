@@ -58,7 +58,7 @@ let cfgDraft = {};
 try { cfgDraft = JSON.parse(sessionStorage.getItem(DRAFT_KEY) || '{}') || {}; } catch {}
 const saveDraft = () => { try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify(cfgDraft)); } catch {} };
 // Khóa thông tin cá nhân: mờ toàn bộ, nhập mật khẩu mới xem/sửa được (tự khóa sau 2 phút hoặc khi rời tab Hồ sơ)
-let pfUntil = 0, pfTimer = 0;
+let pfUntil = 0, pfTimer = 0, pfShow = false;
 const pfOpen = () => Date.now() < pfUntil;
 function pfLock() { pfUntil = 0; clearTimeout(pfTimer); if (cur === 'profile') renderAll(); }
 async function verifyPin(pin) {
@@ -941,8 +941,10 @@ function vProfile() {
   const hist = h.length ? `<table class="tbl"><thead><tr><th>Từ ngày</th><th>Rank</th><th></th></tr></thead><tbody>${[...h].reverse().map(x => `<tr><td>${x.from <= SEED_FROM ? 'Trước đó' : fmtFull(x.from)}</td><td><b>${esc(x.rank)}</b>${x.from === curFrom ? ' <span class="tag" style="--th:150">Hiện tại</span>' : ''}</td><td class="n"><button type="button" class="btn sm danger" data-act="delRank" data-from="${esc(x.from)}">Xóa</button></td></tr>`).join('')}</tbody></table>` : '';
   const mine = now ? ranksAt(t).filter(r => r.rank === now) : [];
   const price = mine.length ? `<table class="tbl"><thead><tr><th>Phân loại</th><th class="n">Đơn giá</th><th class="c">%</th></tr></thead><tbody>${mine.map(r => `<tr><td>${esc(r.type)}</td><td class="n">${money(r.rate)}${r.flat ? ' / ca' : '/giờ'}</td><td class="c">${r.usePct ? 'Có' : 'Không'}</td></tr>`).join('')}</tbody></table>` : '';
-  const open = pfOpen();
-  return `<div class="card pf-lockable${open ? '' : ' is-locked'}"><div class="head"><h3>Thông tin cá nhân</h3>${open ? '<button type="button" class="btn sm" data-act="lockCfg">Khóa lại</button>' : '<button type="button" class="btn sm primary" data-act="unlockCfg">Nhập mật khẩu để xem</button>'}</div><div class="pf-fields">${fields}</div>${open ? '<button type="button" class="btn primary block" id="cfgSave" data-act="saveCfg" disabled>Lưu thông tin</button>' : '<p class="hint">Thông tin đang được ẩn. Cần mật khẩu đăng nhập để xem hoặc sửa.</p>'}</div>`
+  const open = pfOpen(), hidden = !open && !pfShow;
+  const eye = `<button type="button" class="icon-btn" data-act="pfEye" aria-pressed="${!hidden}" aria-label="${hidden ? 'Xem thông tin' : 'Ẩn thông tin'}">${ico(hidden ? 'eyeOff' : 'eye')}</button>`;
+  const edit = open ? '<button type="button" class="btn sm" data-act="lockCfg">Khóa lại</button>' : '<button type="button" class="btn sm primary" data-act="unlockCfg">Sửa (cần mật khẩu)</button>';
+  return `<div class="card pf-lockable${hidden ? ' is-locked' : ''}"><div class="head"><h3>Thông tin cá nhân</h3><span class="pf-hd">${open ? '' : eye}${edit}</span></div><div class="pf-fields">${fields}</div>${open ? '<button type="button" class="btn primary block" id="cfgSave" data-act="saveCfg" disabled>Lưu thông tin</button>' : '<p class="hint">' + (hidden ? 'Thông tin đang được ẩn. Bấm con mắt để xem, cần mật khẩu để sửa.' : 'Đang ở chế độ chỉ xem. Cần mật khẩu để sửa.') + '</p>'}</div>`
     + `<div class="card"><div class="head"><h3>Rank</h3><span class="tag" style="--th:0">${esc(now || 'Chưa chọn')}</span></div>`
     + `<div class="row2"><label class="f"><span>Rank mới</span><select id="rkSel"><option value="">Chọn</option>${rankOpts}</select></label><label class="f"><span>Hiệu lực từ</span><input type="text" data-pk="date" id="rkFrom" value="${t}" /></label></div>`
     + `<button type="button" class="btn primary block" data-act="applyRank">Áp dụng</button>${hist ? `<div class="scroll-x" style="margin-top:14px">${hist}</div>` : ''}</div>`
@@ -1229,7 +1231,7 @@ function renderView() {
   if (booting && !rows.length && ['home', 'cal', 'up'].includes(cur)) { v.innerHTML = skeleton(); return; }
   Dd.close();
   Pk.close();
-  if (cur !== 'profile') pfUntil = 0;
+  if (cur !== 'profile') { pfUntil = 0; pfShow = false; }
   v.innerHTML = ({ home: vHome, cal: vCal, up: vUp, recon: vRecon, profile: vProfile })[cur]();
   Pk.init(v);
   if (cur === 'profile') syncCfgBtn();
@@ -1915,6 +1917,7 @@ const ACT = {
   calView: b => { calView = b.dataset.v === 'week' ? 'week' : 'month'; renderAll(); },
   saveCfg,
   unlockCfg: unlockProfile,
+  pfEye: () => { pfShow = !pfShow; renderAll(); },
   lockCfg: pfLock,
   applyRank,
   delRank: b => saveHist(parseHist().filter(x => x.from !== b.dataset.from), 'Đã xóa mốc rank'),
