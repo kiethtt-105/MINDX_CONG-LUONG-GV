@@ -10,8 +10,23 @@ const FLAG_KEY = uk('gv_flags_v1');
 const NAV_KEY = uk('gv_nav');
 const SAL_KEY = 'gv_sal';
 
-const readCache = () => { try { return JSON.parse(lsGet(CACHE_KEY) || 'null'); } catch { return null; } };
-const writeCache = d => lsSet(CACHE_KEY, JSON.stringify(d));
+// Cache chỉ giữ dữ liệu cần để hiển thị offline: bỏ các trường danh tính nhạy cảm và tự hết hạn sau 14 ngày
+const CACHE_PII = ['emailMindx', 'emailCaNhan', 'maHr', 'ngayVao'];
+const CACHE_TTL = 14 * 864e5;
+const stripPii = d => {
+  if (!d || !d.cfg || typeof d.cfg !== 'object') return d;
+  const cfg = { ...d.cfg };
+  CACHE_PII.forEach(k => { delete cfg[k]; });
+  return { ...d, cfg };
+};
+const readCache = () => {
+  try {
+    const d = JSON.parse(lsGet(CACHE_KEY) || 'null');
+    if (d && d.savedAt && Date.now() - d.savedAt > CACHE_TTL) { lsDel(CACHE_KEY); return null; }
+    return d;
+  } catch { return null; }
+};
+const writeCache = d => lsSet(CACHE_KEY, JSON.stringify(stripPii(d)));
 const patchCache = p => { const d = readCache(); if (d) writeCache({ ...d, ...p }); };
 const readQueue = () => { try { const q = JSON.parse(lsGet(QUEUE_KEY) || '[]'); return Array.isArray(q) ? q : []; } catch { return []; } };
 
@@ -19,7 +34,7 @@ const Auth = {
   login(uid) {
     const prev = lsGet('gv_uid');
     if (prev && prev !== uid) {
-      lsDel('gv_cache_v4:' + prev);
+      ['gv_cache_v4', 'gv_queue_v1', 'gv_flags_v1', 'gv_pdel', 'gv_type', 'gv_bu', 'gv_nav'].forEach(k => lsDel(k + ':' + prev));
       lsDel('gv_mfa_' + prev);
       try { sessionStorage.removeItem('gv_cfgdraft:' + prev); sessionStorage.removeItem('gv_open'); } catch {}
     }
@@ -123,13 +138,19 @@ const Api = (() => {
       expiredHandler(msg);
       return Promise.reject(new ApiError(msg, 'SESSION_EXPIRED', 401));
     }
-    return request('POST', '/api/data', { action, ...body });
+    // uid cho phép máy chủ đối chiếu với phiên (chặn gửi nhầm dữ liệu sang tài khoản khác)
+    return request('POST', '/api/data', { action, uid: UID, ...body });
   };
 
   return {
     ApiError,
     onExpired: fn => { expiredHandler = fn; },
     login: (code, pin) => request('POST', '/api/auth?action=login', { code, pin }),
+    // Kiểm tra mật khẩu không tạo phiên mới; máy chủ chưa hỗ trợ (404/405/501) thì quay về login
+    verifyPassword: async (code, pin) => {
+      try { return await request('POST', '/api/auth?action=verifyPassword', { code, pin }, { silent: true }); }
+      catch (e) { if ([404, 405, 501].includes(e.status)) return request('POST', '/api/auth?action=login', { code, pin }, { silent: true }); throw e; }
+    },
     register: (code, pin) => request('POST', '/api/auth?action=register', { code, pin }),
     password: (old, pin) => request('POST', '/api/auth?action=password', { old, pin }),
     logout: () => request('POST', '/api/auth?action=logout', {}, { silent: true }),

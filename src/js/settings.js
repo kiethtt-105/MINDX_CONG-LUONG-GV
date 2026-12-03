@@ -419,6 +419,13 @@ const ACT = {
       const c = readCache();
       if (c) writeCache({ ...c, rows: (c.rows || []).filter(x => x.id !== shift.id).concat(shift) });
       rows = rows.filter(x => x.id !== shift.id).concat(shift);
+      // Bỏ lệnh xóa đang chờ gửi (hoặc đang trong 6s hoàn tác) của ca vừa khôi phục để nó không bị xóa lại
+      try {
+        const q = readQueue().map(o => (o.k === 'remove' ? { ...o, ids: (o.ids || []).filter(i => i !== r.id) } : o)).filter(o => o.k !== 'remove' || o.ids.length);
+        lsSet(QUEUE_KEY, JSON.stringify(q));
+        const pk = uk('gv_pdel'), pd = JSON.parse(lsGet(pk) || 'null');
+        if (Array.isArray(pd)) { const left = pd.filter(i => i !== r.id); if (left.length) lsSet(pk, JSON.stringify(left)); else lsDel(pk); }
+      } catch {}
       render();
       Sfx.play('save');
       toast('Đã khôi phục ca ' + fmtFull(r.date));

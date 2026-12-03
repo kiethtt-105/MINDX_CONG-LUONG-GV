@@ -62,8 +62,8 @@ let pfUntil = 0, pfTimer = 0, pfShow = false;
 const pfOpen = () => Date.now() < pfUntil;
 function pfLock() { pfUntil = 0; clearTimeout(pfTimer); if (cur === 'profile') renderAll(); }
 async function verifyPin(pin) {
-  // Dùng lại API đăng nhập để kiểm tra mật khẩu; nếu server yêu cầu bước 2FA nghĩa là mật khẩu đúng
-  const res = await Api.login(UID, pin);
+  // Kiểm tra mật khẩu bằng endpoint riêng (không tạo phiên mới); nếu server chưa có thì tự quay về login
+  const res = await Api.verifyPassword(UID, pin);
   return !!res;
 }
 function askPin() {
@@ -115,6 +115,13 @@ const conf = new Set();
 let rej = {}, qIds = new Set(), confBusy = false, confSnooze = false;
 const loadFlags = () => { try { const f = JSON.parse(lsGet(FLAG_KEY) || '{}'); (f.conf || []).forEach(id => conf.add(id)); rej = f.rej && typeof f.rej === 'object' ? f.rej : {}; } catch {} };
 const saveFlags = () => lsSet(FLAG_KEY, JSON.stringify({ conf: [...conf], rej }));
+// Bỏ cờ xung đột / từ chối của ca không còn tồn tại (đã xóa, hoặc đã đồng bộ lại)
+function pruneFlags() {
+  let ch = false;
+  Object.keys(rej).forEach(id => { if (!rows.some(r => r.id === id)) { delete rej[id]; ch = true; } });
+  [...conf].forEach(id => { if (!rows.some(r => r.id === id)) { conf.delete(id); ch = true; } });
+  if (ch) saveFlags();
+}
 const rebuildQ = () => { qIds = new Set(); queue.forEach(o => { if (o.k === 'save') o.rows.forEach(x => qIds.add(x.id)); }); };
 let lastSyncAt = 0, lastPullAt = 0, syncTotal = 0, flushFails = 0, flushTimer = 0, lastPing = 0;
 let showSal = false;
@@ -154,12 +161,18 @@ const clearCache = () => localStorage.removeItem(CACHE_KEY);
 
 const PDEL_KEY = uk('gv_pdel');
 const pdelDone = ids => { if (lsGet(PDEL_KEY) === JSON.stringify(ids)) lsDel(PDEL_KEY); };
+const rid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+// Nguồn sự thật của hàng chờ là localStorage (dùng chung nhiều tab): luôn đọc lại trước khi sửa. Mỗi lệnh có id để không gửi/xóa nhầm.
+const readQ = () => readQueue().filter(o => o && (o.k === 'save' || o.k === 'remove')).map(o => (o.id ? o : { ...o, id: rid() }));
+const syncQ = () => { if (!qWarn) queue = readQ(); };
 function loadQueue() {
-  queue = readQueue();
+  queue = readQ();
+  // Lệnh cũ chưa có id: ghi lại ngay để id ổn định giữa các lần đọc
+  if (queue.length) { try { localStorage.setItem(QUEUE_KEY, JSON.stringify(queue)); } catch {} }
   // Ca đã bấm xóa nhưng app bị đóng/kill trước khi hết 6s hoàn tác: đưa lệnh xóa vào hàng chờ để ca không hiện lại
   try {
     const p = JSON.parse(lsGet(PDEL_KEY) || 'null');
-    if (Array.isArray(p) && p.length) { chunk(p.map(String), 100).forEach(c => queue.push({ k: 'remove', ids: c })); saveQueue(); }
+    if (Array.isArray(p) && p.length) { chunk(p.map(String), 100).forEach(c => queue.push({ id: rid(), k: 'remove', ids: c })); saveQueue(); }
   } catch {}
   lsDel(PDEL_KEY);
   rebuildQ();
@@ -178,7 +191,8 @@ const saveQueue = () => {
   setSync($('sync').dataset.s);
 };
 const enqueue = op => {
-  queue.push(op);
+  syncQ();
+  queue.push({ id: rid(), ...op });
   saveQueue();
 };
 
@@ -200,8 +214,11 @@ function setSync(st) {
 let flushP = null;
 function flush() {
   if (flushP) return flushP;
+  syncQ();
   if (!queue.length || !navigator.onLine || $('app').hidden) return Promise.resolve(false);
-  flushP = runFlush().finally(() => { flushP = null; });
+  // Chỉ một tab được gửi hàng chờ tại một thời điểm
+  const run = () => (navigator.locks ? navigator.locks.request('gv_flush:' + UID, { ifAvailable: true }, l => (l ? runFlush() : (setTimeout(flush, 3000), false))) : runFlush());
+  flushP = run().finally(() => { flushP = null; });
   return flushP;
 }
 
@@ -209,13 +226,17 @@ async function runFlush() {
   flushing = true;
   syncTotal = queue.length;
   setSync('busy');
-  let sent = false;
+  let sent = false, op = null;
   try {
-    while (queue.length) {
-      const op = queue[0];
-      if (op.k === 'save') applySaveResult(await Api.saveShifts(op.rows));
-      else await Api.deleteShifts(op.ids);
-      queue.shift();
+    for (;;) {
+      syncQ();
+      if (!queue.length) break;
+      op = queue[0];
+      const out = op.k === 'save' ? await Api.saveShifts(op.rows) : await Api.deleteShifts(op.ids);
+      // Đọc lại hàng chờ (tab khác có thể đã thêm lệnh) rồi mới bỏ lệnh vừa gửi
+      syncQ();
+      queue = queue.filter(o => o.id !== op.id);
+      if (op.k === 'save') applySaveResult(out);
       saveQueue();
       sent = true;
     }
@@ -224,7 +245,9 @@ async function runFlush() {
     else if (e.code !== 'SESSION_EXPIRED') {
       const permanent = e.status >= 400 && e.status < 500 && ![401, 408, 429].includes(e.status);
       if (permanent) {
-        const bad = queue.shift();
+        syncQ();
+        const bad = op;
+        queue = queue.filter(o => !bad || o.id !== bad.id);
         saveQueue();
         flushFails = 0;
         if (bad && bad.k === 'save') {
@@ -298,6 +321,7 @@ function repairSalaries() {
     (r.type === 'FIXED' ? r.salary !== calcSalary(r) : !(r.salary > 0) && calcSalary(r) > 0));
   stale.forEach(r => { r.salary = calcSalary(r); });
   chunk(stale, 100).forEach(c => enqueue({ k: 'save', rows: c.map(wire) }));
+  if (stale.length) toast('Đã tính lại lương ' + stale.length + ' ca theo bảng đơn giá hiện hành', { ms: 5000 });
   return stale.length;
 }
 
@@ -341,6 +365,7 @@ async function pull() {
       const keep = rows.filter(r => conf.has(r.id) || rej[r.id]);
       rows = (d.rows || []).filter(r => !hiding.has(r.id));
       putLocal(keep);
+      pruneFlags();
     }
     ranks = d.ranks || [];
     rankVers = d.rankVersions || [];
@@ -455,11 +480,15 @@ async function saveHist(h, msg) {
   if (!navigator.onLine) return toast('Đang offline');
   const k = toast.load('Đang lưu...');
   const payload = { rankHistory: JSON.stringify(h), rank: rankIn(h, today()) };
+  const prev = { rankHistory: cfg.rankHistory || '', rank: cfg.rank || '' };
   try {
-    await Api.saveProfile({ rankHistory: payload.rankHistory });
+    // Một yêu cầu duy nhất cho cả lịch sử rank và rank hiện tại; đọc lại để xác nhận, lệch thì hoàn về bản cũ
+    await Api.saveProfile(payload);
     const p = await Api.getProfile();
-    if ((p.rankHistory || '') !== payload.rankHistory) throw new Error('Máy chủ chưa lưu được rankHistory');
-    await Api.saveProfile({ rank: payload.rank });
+    if ((p.rankHistory || '') !== payload.rankHistory || (p.rank || '') !== payload.rank) {
+      try { await Api.saveProfile(prev); } catch {}
+      throw new Error('Máy chủ chưa lưu đủ thông tin rank, đã hoàn về bản cũ');
+    }
     cfg = { ...cfg, ...payload };
     const fixed = repairSalaries();
     saveCache();
@@ -2436,6 +2465,18 @@ window.addEventListener('pagehide', () => {
     p();
   }
 });
+// Đồng bộ giữa các tab cùng trình duyệt
+window.addEventListener('storage', e => {
+  if ($('app').hidden) return;
+  if (e.key === 'gv_uid') { if (e.newValue !== UID) gotoLogin('expired'); return; }
+  if (e.key === QUEUE_KEY) {
+    if (!flushing) { syncQ(); rebuildQ(); paintRowStates(); setSync($('sync').dataset.s); if (queue.length) flush(); }
+  } else if (e.key === FLAG_KEY) {
+    loadFlags(); paintRowStates();
+  } else if (e.key === CACHE_KEY && document.hidden && !queue.length && !flushing && loadCache()) {
+    renderAll();
+  }
+});
 window.addEventListener('offline', () => setSync('off'));
 window.addEventListener('online', () => { ping(); if (!$('app').hidden) loadAll(); });
 
@@ -2451,6 +2492,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
   markSeen();
   if (loadCache()) {
+    pruneFlags();
     showApp();
     renderAll();
     bootDone();
