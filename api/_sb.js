@@ -5,12 +5,35 @@ const ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
 const ISO_RE = /^\d{4}-\d{2}-\d{2}$/;
 const HHMM = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
 const CLASS_TYPES = ['TA', 'LEC', 'MAKEUP'];
-const isFixedType = t => /fixed|cố định/i.test(String(t == null ? '' : t).normalize('NFC'));
+
+// Quy tắc lương theo PDF (không có chỗ trong DB nên để hằng số)
+const FIXED_BASE = 80000;      // FIXED: trực offline mỗi ca
+const FIXED_CANCEL = 50000;    // FIXED bị cancel
+const TRIAL_BONUS = 30000;     // mỗi HV trial
+const FIXED_MAX = 300000;      // trần FIXED
+const MAKEUP_BIG = 3;          // MAKEUP: > 3 HV => 100%, ngược lại 75%
+const MAKEUP_SMALL_PCT = 0.75;
 
 const bad = m => new HttpError(400, 'BAD_REQUEST', m);
 const up = v => String(v == null ? '' : v).trim().toUpperCase();
 const newId = () => 'c' + crypto.randomBytes(6).toString('hex');
 const q = encodeURIComponent;
+
+// So khớp chính xác FIXED (giữ tên cũ "cố định"), không còn khớp chuỗi chứa "fixed"
+const isFixedType = t => {
+  const x = up(String(t == null ? '' : t).normalize('NFC'));
+  return x === 'FIXED' || x === 'CỐ ĐỊNH';
+};
+
+// Tính lương chuẩn theo PDF. rate = đơn giá/giờ của rank (TA đã nhân 75%), hours = số giờ ca.
+// Chưa nối vào toDb: hiện server vẫn tin salary từ client. Bật khi sẵn sàng tra rate/hours.
+function calcSalary(r, rate, hours) {
+  const t = up(r.type);
+  const st = r.cancel === true ? 0 : Math.max(0, Math.floor(Number(r.students) || 0));
+  if (isFixedType(t)) return r.cancel === true ? FIXED_CANCEL : Math.min(FIXED_MAX, FIXED_BASE + TRIAL_BONUS * st);
+  if (t === 'MAKEUP') return Math.round((Number(rate) || 0) * (Number(hours) || 0) * (st > MAKEUP_BIG ? 1 : MAKEUP_SMALL_PCT));
+  return Math.round((Number(rate) || 0) * (Number(hours) || 0));
+}
 
 async function pool(items, size, fn) {
   let i = 0;
@@ -129,7 +152,14 @@ async function sbSave(uid, rows, sets) {
     const label = 'Ca ' + r.date;
     const p = problems(r, hit ? null : sets);
     if (p.length) throw bad(label + ': ' + p.join('; '));
-    if (hit) return;
+    if (hit) {
+      // Sửa ca cũ: vẫn bắt buộc mã lớp + số HV nếu là loại lớp học (tránh FIXED -> MAKEUP thiếu dữ liệu)
+      if (CLASS_TYPES.indexOf(up(r.type)) >= 0) {
+        const m = missing(r);
+        if (m.length) throw bad(label + ' thiếu: ' + m.join(', '));
+      }
+      return;
+    }
     const m = missing(r);
     if (m.length) throw bad(label + ' thiếu: ' + m.join(', '));
   });
@@ -330,5 +360,6 @@ async function accSetPass(uid, hash) {
 
 module.exports = {
   sbq: sb, sbList, sbSave, sbRemove, sbTrash, sbRestore, catalogSets, catalog, catalogBust,
-  profileGet, profileSave, accInfo, accGet, accCreate, accSetPass, failHit, failClear
+  profileGet, profileSave, accInfo, accGet, accCreate, accSetPass, failHit, failClear,
+  calcSalary
 };
