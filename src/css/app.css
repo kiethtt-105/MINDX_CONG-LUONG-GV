@@ -1424,3 +1424,6 @@ html.is-busy::after{opacity:1;transition-delay:.12s;animation:busybar 1s linear 
 }
 .tps-tbl .info-c .eye-b{position:static;width:32px;height:32px;margin:0 auto}
 @media(max-width:700px){.tps-tbl td.info-c .eye-b{width:30px;height:30px}}
+.info-sal{display:flex;align-items:center;gap:8px}
+.info-eye{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:8px;color:var(--pri)}
+.info-eye .ic{width:18px;height:18px}

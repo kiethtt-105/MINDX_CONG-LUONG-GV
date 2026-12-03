@@ -730,14 +730,26 @@ function showRowInfo(id) {
     ['Ca / Shift', r.shift],
     ['Cơ sở', r.bu],
     ['Học viên', r.cancel ? '0 (đã cancel)' : String(Number(r.students) || 0)],
-    ['Lương', money(r.salary) + (exp && exp !== r.salary ? '  ·  theo đơn giá: ' + money(exp) : '')],
+    ['Lương', '\u0000sal'],
     ['Trạng thái', (r.check ? 'Checked' : 'Unchecked') + (r.cancel ? ' · Cancel' : '')],
     ['Checkout / Passed', coStat(r)],
     ['Ghi chú', r.note]
   ].filter(x => x[1] && String(x[1]).trim());
-  $('infoBody').innerHTML = '<dl class="info-dl">' + rowsInfo.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')
+  $('infoBody').innerHTML = '<dl class="info-dl">' + rowsInfo.map(([k, v]) => v === '\u0000sal'
+      ? `<div><dt>${esc(k)}</dt><dd class="info-sal"><span id="infoSalTx"></span><button type="button" class="info-eye" id="infoSalBtn"></button></dd></div>`
+      : `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')
     + (url ? `<div><dt>Link LMS</dt><dd><a href="${esc(url)}" target="_blank" rel="noopener">Mở LMS ↗</a></dd></div>` : '') + '</dl>'
     + (co.length ? '<div class="info-co"><b>Checkout</b>' + co.map((x, i) => `<div>HV ${i + 1}: ${esc([x.candidate, x.course, x.status].filter(Boolean).join(' · ') || '—')}${safeUrl(x.link) ? ` · <a href="${esc(safeUrl(x.link))}" target="_blank" rel="noopener">Link</a>` : ''}</div>`).join('') + '</div>' : '');
+  // Lương mặc định theo nút ẩn/hiện lương chung; con mắt nhỏ bên cạnh chỉ mở cho ca này
+  let salOn = showSal;
+  const paintSal = () => {
+    const tx = $('infoSalTx'), bt = $('infoSalBtn');
+    if (!tx) return;
+    tx.textContent = salOn ? money(r.salary) + (exp && exp !== r.salary ? '  ·  theo đơn giá: ' + money(exp) : '') : MASK;
+    bt.innerHTML = ico(salOn ? 'eye' : 'eyeOff');
+    bt.setAttribute('aria-label', salOn ? 'Ẩn lương' : 'Xem lương');
+  };
+  if ($('infoSalBtn')) { $('infoSalBtn').onclick = () => { salOn = !salOn; paintSal(); }; paintSal(); }
   $('infoTitle').textContent = 'Ca ' + r.type + ' · ' + fmtFull(r.date);
   $('infoClose').onclick = $('infoOk').onclick = () => d.close();
   $('infoEdit').onclick = () => { d.close(); openForm(id); };

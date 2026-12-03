@@ -409,11 +409,13 @@ function showConfirm(msg, title = 'Xác nhận') {
     $('confirmDlg').showModal();
     $('confirmOk').focus();
     const done = v => {
-      $('confirmDlg').close();
+      $('confirmDlg').onclose = null;
+      if ($('confirmDlg').open) $('confirmDlg').close();
       $('confirmOk').onclick = null;
       $('confirmCancel').onclick = null;
       resolve(v);
     };
+    $('confirmDlg').onclose = () => done(false);
     $('confirmOk').onclick = () => done(true);
     $('confirmCancel').onclick = () => done(false);
   });
@@ -706,3 +708,14 @@ document.querySelectorAll('[data-ic]').forEach(el => { el.innerHTML = ico(el.dat
 const PAGE = { home: 'index.html', cal: 'cal.html', up: 'up.html', profile: 'profile.html', recon: 'recon.html', set: 'settings.html' };
 const navTo = url => { try { sessionStorage.setItem('gv_nav', '1'); } catch {} location.href = url; };
 const navDone = () => { try { sessionStorage.removeItem('gv_nav'); } catch {} };
+
+
+// Bấm ra vùng trống (nền mờ) để đóng mọi hộp thoại; chỉ đóng khi nhấn xuống và thả ra đều ở nền
+let bdDown = null;
+document.addEventListener('pointerdown', e => { bdDown = e.target; }, true);
+document.addEventListener('click', e => {
+  const d = e.target;
+  if (!d || d.tagName !== 'DIALOG' || !d.open || bdDown !== d) return;
+  if (d.id === 'confirmDlg') $('confirmCancel').click();
+  else d.close();
+}, true);
