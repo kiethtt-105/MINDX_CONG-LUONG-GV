@@ -2211,6 +2211,8 @@ $('mdGrid').onclick = e => {
   if (mdCb) mdCb(b.dataset.m);
 };
 
+// Đưa công tắc "Đã check" lên thanh tiêu đề của form: luôn thấy, không phải kéo xuống cuối form dài
+$('fClose').parentNode.insertBefore($('chkWrap'), $('fClose'));
 $('fClose').onclick = () => $('dlg').close();
 $('dupClose').onclick = () => $('dupDlg').close();
 $('fltClose').onclick = $('fltOk').onclick = () => $('fltDlg').close();
