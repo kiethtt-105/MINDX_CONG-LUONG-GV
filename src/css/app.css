@@ -1354,3 +1354,39 @@ html.is-busy::after{opacity:1;transition-delay:.12s;animation:busybar 1s linear 
 .cv-board.wk .cv-ev>span{flex:1 1 100%;white-space:normal;overflow:visible;order:3;color:var(--mut)}
 .cv-board.wk .cv-ev .cv-ck{margin-left:auto}
 @media(max-width:700px){.cv-st:last-child{grid-column:1/-1}}
+
+/* ===== Sửa tràn khung + thẻ lịch nhiều thông tin (v3) ===== */
+/* 1. Cột phải không bị giãn vượt khung */
+.cv-main>*,.cv-side,.cv-day{min-width:0;max-width:100%}
+.cv-day .day-items{grid-template-columns:minmax(0,1fr)}
+.cv-day .it,.cv-day .it-body,.cv-day .it-top,.cv-day .it-sub{min-width:0;max-width:100%}
+.cv-day .it-body{overflow-wrap:anywhere}
+.cv-day .it-side b{min-width:0}
+/* ghi chú trong khung chi tiết ngày: hiện đủ, không cắt */
+.cv-day .it-note{display:block;-webkit-line-clamp:unset;overflow:visible;overflow-wrap:anywhere}
+.cv-day .it-sub{white-space:normal;overflow-wrap:anywhere}
+
+/* 2. Ô lịch tháng: cao hơn, chip 2 dòng, tự gọn lại khi nhiều ca */
+@media(min-width:701px){
+  .cv-board:not(.wk) .cv-grid{grid-auto-rows:clamp(156px,24vh,220px)}
+  .cv-board:not(.wk) .cv-cell{min-height:0;height:100%;gap:4px;padding:6px 6px 6px}
+  .cv-board:not(.wk) .cv-evs{flex:1;min-height:0;overflow:hidden;align-content:start}
+}
+.cv-ev{display:grid;gap:0;padding:3px 7px;line-height:1.3}
+.cv-ev[hidden],.cv-more[hidden]{display:none}
+.cv-ev .l1{display:flex;align-items:center;gap:6px;min-width:0;font-style:normal}
+.cv-ev .l1 b{flex:none;font-weight:700}
+.cv-ev .l1 s{text-decoration:none;font-weight:500;color:var(--mut)}
+.cv-ev .l1 u{flex:1;min-width:0;text-decoration:none;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cv-ev .l2{display:block;min-width:0;font-style:normal;font-size:.92em;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cv-evs.cmp .cv-ev{padding:1px 6px}
+.cv-evs.cmp .l2,.cv-evs.cmp .l1 s{display:none}
+.cv-more{display:block;padding:0 7px;font-size:calc(12px*var(--fs,1));font-weight:700;color:var(--pri)}
+/* tuần: hiện đủ thông tin, cho xuống dòng */
+.cv-board.wk .cv-ev .l2{white-space:normal;overflow:visible}
+.cv-board.wk .cv-ev .l1 u{white-space:normal}
+
+/* 3. Hồ sơ: mờ thông tin cho đến khi nhập mật khẩu */
+.pf-lockable.is-locked .pf-fields{filter:blur(7px);opacity:.75;pointer-events:none;user-select:none}
+.pf-lockable.is-locked input{caret-color:transparent}
+.pf-lockable .hint{margin:0;font-size:calc(13px*var(--fs,1));color:var(--mut)}

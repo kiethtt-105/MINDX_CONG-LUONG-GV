@@ -57,6 +57,52 @@ const DRAFT_KEY = 'gv_cfgdraft:' + UID;
 let cfgDraft = {};
 try { cfgDraft = JSON.parse(sessionStorage.getItem(DRAFT_KEY) || '{}') || {}; } catch {}
 const saveDraft = () => { try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify(cfgDraft)); } catch {} };
+// Khóa thông tin cá nhân: mờ toàn bộ, nhập mật khẩu mới xem/sửa được (tự khóa sau 2 phút hoặc khi rời tab Hồ sơ)
+let pfUntil = 0, pfTimer = 0;
+const pfOpen = () => Date.now() < pfUntil;
+function pfLock() { pfUntil = 0; clearTimeout(pfTimer); if (cur === 'profile') renderAll(); }
+async function verifyPin(pin) {
+  // Dùng lại API đăng nhập để kiểm tra mật khẩu; nếu server yêu cầu bước 2FA nghĩa là mật khẩu đúng
+  const res = await Api.login(UID, pin);
+  return !!res;
+}
+function askPin() {
+  return new Promise(resolve => {
+    let d = $('pinDlg');
+    if (!d) {
+      d = document.createElement('dialog');
+      d.id = 'pinDlg';
+      d.className = 'sheet small';
+      d.setAttribute('aria-labelledby', 'pinTitle');
+      d.innerHTML = '<form id="pinForm" novalidate><div class="sh-head"><h2 id="pinTitle">Mở khóa hồ sơ</h2></div><div class="sh-body"><label class="f"><span>Mật khẩu đăng nhập</span><input type="password" id="pinInp" autocomplete="current-password" /></label><p class="login-error" id="pinErr" hidden></p></div><div class="sh-foot end"><button type="button" class="btn" id="pinCancel">Hủy</button><button type="submit" class="btn primary" id="pinOk">Mở khóa</button></div></form>';
+      document.body.appendChild(d);
+    }
+    const inp = $('pinInp'), err = $('pinErr'), ok = $('pinOk'), form = $('pinForm');
+    inp.value = ''; err.hidden = true;
+    let busy = false;
+    const end = v => { d.close(); form.onsubmit = null; $('pinCancel').onclick = null; d.onclose = null; resolve(v); };
+    d.onclose = () => { if (!busy) end(false); };
+    $('pinCancel').onclick = () => end(false);
+    form.onsubmit = async e => {
+      e.preventDefault();
+      if (busy) return;
+      const pin = inp.value.trim();
+      if (!pin) { err.textContent = 'Vui lòng nhập mật khẩu'; err.hidden = false; return; }
+      busy = true; ok.disabled = true; ok.textContent = 'Đang kiểm tra...'; err.hidden = true;
+      try { await verifyPin(pin); busy = false; ok.disabled = false; ok.textContent = 'Mở khóa'; end(true); }
+      catch (x) { busy = false; ok.disabled = false; ok.textContent = 'Mở khóa'; err.textContent = x.message || 'Sai mật khẩu'; err.hidden = false; inp.select(); }
+    };
+    d.showModal();
+    setTimeout(() => inp.focus(), 50);
+  });
+}
+async function unlockProfile() {
+  if (!(await askPin())) return;
+  pfUntil = Date.now() + 120000;
+  clearTimeout(pfTimer);
+  pfTimer = setTimeout(pfLock, 120000);
+  renderAll();
+}
 const needClass = t => !!ruleOf(t).needClass;
 
 let rows = [], ranks = [], BUS = [], shifts = [], TYPES = [];
@@ -431,6 +477,7 @@ async function applyRank() {
 }
 
 async function saveCfg() {
+  if (!pfOpen()) return;
   const c = {};
   document.querySelectorAll('#view [data-k]').forEach(i => {
     const v = i.value.trim();
@@ -769,17 +816,40 @@ const CV_WD = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 const wkStartOf = iso => addDays(iso, -((parseYmd(iso).getDay() + 6) % 7));
 const shortDm = iso => iso.slice(8) + '/' + iso.slice(5, 7);
 
+function calEvTip(r) {
+  return [[r.start, r.end].filter(Boolean).join('–'), r.type, r.classCode, r.students ? r.students + ' HV' : '', r.bu, r.cancel ? 'Cancel' : '', r.check ? 'Đã check' : '', coStat(r)].filter(Boolean).join(' · ') + (r.note ? '\nGhi chú: ' + r.note : '');
+}
 function calCell(iso, a, t, wk, wi) {
   const live = a.filter(r => !r.cancel);
   const done = live.length && iso <= t && live.every(r => r.check);
   const late = iso < t && live.some(r => !r.check);
-  const cap = wk ? 99 : 3;
-  const evs = a.slice(0, cap).map(r => `<span class="cv-ev${r.cancel ? ' x' : ''}${r.check ? ' is-ck' : ''}" style="--th:${hue(r.type)}"><b>${esc(r.start)}</b><span>${esc([r.type, r.classCode || r.bu].filter(Boolean).join(' '))}</span>${r.check ? '<i class="cv-ck">✓</i>' : ''}</span>`).join('')
-    + (a.length > cap ? `<span class="cv-more">+${a.length - cap} ca</span>` : '');
+  const evs = a.map(r => {
+    const l2 = [r.classCode, r.students ? r.students + ' HV' : '', r.bu].filter(Boolean).join(' · ');
+    return `<span class="cv-ev${r.cancel ? ' x' : ''}${r.check ? ' is-ck' : ''}" style="--th:${hue(r.type)}" title="${esc(calEvTip(r))}"><em class="l1"><b>${esc(r.start)}<s>${r.end ? '–' + esc(r.end) : ''}</s></b><u>${esc(r.type)}</u>${r.check ? '<i class="cv-ck">✓</i>' : ''}</em>${l2 ? `<em class="l2">${esc(l2)}</em>` : ''}</span>`;
+  }).join('') + '<span class="cv-more" hidden></span>';
   const dots = a.slice(0, 3).map(r => `<i style="--th:${hue(r.type)}"></i>`).join('');
   const cls = ['cv-cell', a.length ? 'has' : '', iso === t ? 'today' : '', iso === calSel ? 'sel' : '', done ? 'done' : '', late ? 'late' : ''].filter(Boolean).join(' ');
   return `<button type="button" class="${cls}" data-act="calDay" data-d="${iso}"><span class="cv-d"><span class="cv-wl">${CV_WD[wi]}</span><span class="cv-num">${Number(iso.slice(8))}</span><span class="cv-n">${a.length ? a.length + ' ca' : ''}</span></span><span class="cv-dots">${dots}</span><span class="cv-evs">${evs}</span></button>`;
 }
+
+// Tự tính số chip vừa với ô: ưu tiên 2 dòng, không đủ thì gọn 1 dòng, vẫn không đủ thì gom vào "+N ca"
+function fitCal() {
+  if (cur !== 'cal') return;
+  document.querySelectorAll('#view .cv-board:not(.wk) .cv-cell.has .cv-evs').forEach(box => {
+    if (!box.clientHeight) return;
+    const chips = [...box.querySelectorAll('.cv-ev')], more = box.querySelector('.cv-more');
+    let n = chips.length;
+    const apply = () => { chips.forEach((x, i) => { x.hidden = i >= n; }); more.hidden = n >= chips.length; more.textContent = '+' + (chips.length - n) + ' ca'; };
+    const fits = () => box.scrollHeight <= box.clientHeight + 1;
+    box.classList.remove('cmp');
+    apply();
+    if (!fits()) box.classList.add('cmp');
+    while (n > 1 && !fits()) { n--; apply(); }
+  });
+}
+let fitT = 0;
+window.addEventListener('resize', () => { clearTimeout(fitT); fitT = setTimeout(fitCal, 120); });
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitCal);
 
 function vCal() {
   if (!calSel.startsWith(month)) calSel = today().startsWith(month) ? today() : month + '-01';
@@ -855,16 +925,19 @@ function vProfile() {
   const t = today(), now = rankAt(t), h = parseHist();
   const fields = FIELDS.map(([k, l, ty]) => {
     const saved = cfg[k] || '';
+    const open = pfOpen();
     const lock = LOCK_KEYS.includes(k) && saved;
-    const v = !lock && Object.hasOwn(cfgDraft, k) ? cfgDraft[k] : saved;
-    return `<label class="f"><span>${l}</span><input data-k="${k}" type="text"${ty === 'date' ? ' data-pk="date"' : ''} value="${esc(v)}"${lock ? ' readonly class="ro"' : ''} autocomplete="off" /></label>`;
+    const v = !lock && open && Object.hasOwn(cfgDraft, k) ? cfgDraft[k] : saved;
+    const ro = lock || !open;
+    return `<label class="f"><span>${l}</span><input data-k="${k}" type="text"${ty === 'date' && open ? ' data-pk="date"' : ''} value="${esc(v)}"${ro ? ' readonly' : ''}${lock ? ' class="ro"' : ''} autocomplete="off" tabindex="${open ? 0 : -1}" /></label>`;
   }).join('');
   const rankOpts = [...new Set(allRanks().map(r => r.rank))].map(n => `<option value="${esc(n)}"${n === now ? ' selected' : ''}>${esc(n)}</option>`).join('');
   const curFrom = (h.filter(y => y.from <= t).pop() || h[0] || {}).from;
   const hist = h.length ? `<table class="tbl"><thead><tr><th>Từ ngày</th><th>Rank</th><th></th></tr></thead><tbody>${[...h].reverse().map(x => `<tr><td>${x.from <= SEED_FROM ? 'Trước đó' : fmtFull(x.from)}</td><td><b>${esc(x.rank)}</b>${x.from === curFrom ? ' <span class="tag" style="--th:150">Hiện tại</span>' : ''}</td><td class="n"><button type="button" class="btn sm danger" data-act="delRank" data-from="${esc(x.from)}">Xóa</button></td></tr>`).join('')}</tbody></table>` : '';
   const mine = now ? ranksAt(t).filter(r => r.rank === now) : [];
   const price = mine.length ? `<table class="tbl"><thead><tr><th>Phân loại</th><th class="n">Đơn giá</th><th class="c">%</th></tr></thead><tbody>${mine.map(r => `<tr><td>${esc(r.type)}</td><td class="n">${money(r.rate)}${r.flat ? ' / ca' : '/giờ'}</td><td class="c">${r.usePct ? 'Có' : 'Không'}</td></tr>`).join('')}</tbody></table>` : '';
-  return `<div class="card"><div class="head"><h3>Thông tin cá nhân</h3></div>${fields}<button type="button" class="btn primary block" id="cfgSave" data-act="saveCfg" disabled>Lưu thông tin</button></div>`
+  const open = pfOpen();
+  return `<div class="card pf-lockable${open ? '' : ' is-locked'}"><div class="head"><h3>Thông tin cá nhân</h3>${open ? '<button type="button" class="btn sm" data-act="lockCfg">Khóa lại</button>' : '<button type="button" class="btn sm primary" data-act="unlockCfg">Nhập mật khẩu để xem</button>'}</div><div class="pf-fields">${fields}</div>${open ? '<button type="button" class="btn primary block" id="cfgSave" data-act="saveCfg" disabled>Lưu thông tin</button>' : '<p class="hint">Thông tin đang được ẩn. Cần mật khẩu đăng nhập để xem hoặc sửa.</p>'}</div>`
     + `<div class="card"><div class="head"><h3>Rank</h3><span class="tag" style="--th:0">${esc(now || 'Chưa chọn')}</span></div>`
     + `<div class="row2"><label class="f"><span>Rank mới</span><select id="rkSel"><option value="">Chọn</option>${rankOpts}</select></label><label class="f"><span>Hiệu lực từ</span><input type="text" data-pk="date" id="rkFrom" value="${t}" /></label></div>`
     + `<button type="button" class="btn primary block" data-act="applyRank">Áp dụng</button>${hist ? `<div class="scroll-x" style="margin-top:14px">${hist}</div>` : ''}</div>`
@@ -1151,6 +1224,7 @@ function renderView() {
   if (booting && !rows.length && ['home', 'cal', 'up'].includes(cur)) { v.innerHTML = skeleton(); return; }
   Dd.close();
   Pk.close();
+  if (cur !== 'profile') pfUntil = 0;
   v.innerHTML = ({ home: vHome, cal: vCal, up: vUp, recon: vRecon, profile: vProfile })[cur]();
   Pk.init(v);
   if (cur === 'profile') syncCfgBtn();
@@ -1160,6 +1234,7 @@ function renderView() {
     if ($('hList')) $('hList').scrollTop = lt;
   }
   if (cur === 'recon') fillRc();
+  if (cur === 'cal') fitCal();
   window.scrollTo(0, y);
 }
 
@@ -1834,6 +1909,8 @@ const ACT = {
   calDay: b => { calSel = b.dataset.d; renderAll(); },
   calView: b => { calView = b.dataset.v === 'week' ? 'week' : 'month'; renderAll(); },
   saveCfg,
+  unlockCfg: unlockProfile,
+  lockCfg: pfLock,
   applyRank,
   delRank: b => saveHist(parseHist().filter(x => x.from !== b.dataset.from), 'Đã xóa mốc rank'),
   rkReload: async () => {
@@ -2034,7 +2111,7 @@ document.addEventListener('input', e => {
   const t = e.target;
   if (t.id === 'q') { flt.q = t.value; fillList(); }
   else if (t.id === 'rcText') { hrText = t.value; rcTps = /OFFICE_HOURS|CLASS/.test(hrText) ? parseTps(hrText) : []; rcResult = []; rcFilter = ''; fillRc(); }
-  else if (t.dataset && t.dataset.k) {
+  else if (t.dataset && t.dataset.k && pfOpen()) {
     const k = t.dataset.k;
     if (t.value.trim() !== String(cfg[k] || '').trim()) cfgDraft[k] = t.value; else delete cfgDraft[k];
     saveDraft();
