@@ -52,7 +52,8 @@ const FIELDS = [
   ['ngayVao', 'Ngày vào', 'date'],
   ['maHr', 'Mã HR']
 ];
-const LOCK_KEYS = ['maLms', 'username', 'emailMindx', 'maHr'];
+const LOCK_KEYS = ['maLms', 'emailMindx', 'maHr'];
+let pfPin = '';   // mật khẩu vừa nhập để mở khóa hồ sơ, chỉ giữ trong RAM
 const DRAFT_KEY = 'gv_cfgdraft:' + UID;
 let cfgDraft = {};
 try { cfgDraft = JSON.parse(sessionStorage.getItem(DRAFT_KEY) || '{}') || {}; } catch {}
@@ -60,7 +61,7 @@ const saveDraft = () => { try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify
 // Khóa thông tin cá nhân: mờ toàn bộ, nhập mật khẩu mới xem/sửa được (tự khóa sau 2 phút hoặc khi rời tab Hồ sơ)
 let pfUntil = 0, pfTimer = 0, pfShow = false;
 const pfOpen = () => Date.now() < pfUntil;
-function pfLock() { pfUntil = 0; clearTimeout(pfTimer); if (cur === 'profile') renderAll(); }
+function pfLock() { pfUntil = 0; pfPin = ''; clearTimeout(pfTimer); if (cur === 'profile') renderAll(); }
 async function verifyPin(pin) {
   // Kiểm tra mật khẩu bằng endpoint riêng (không tạo phiên mới); nếu server chưa có thì tự quay về login
   const res = await Api.verifyPassword(UID, pin);
@@ -89,7 +90,7 @@ function askPin() {
       const pin = inp.value.trim();
       if (!pin) { err.textContent = 'Vui lòng nhập mật khẩu'; err.hidden = false; return; }
       busy = true; ok.disabled = true; ok.textContent = 'Đang kiểm tra...'; err.hidden = true;
-      try { await verifyPin(pin); busy = false; ok.disabled = false; ok.textContent = 'Mở khóa'; end(true); }
+      try { await verifyPin(pin); pfPin = pin; busy = false; ok.disabled = false; ok.textContent = 'Mở khóa'; end(true); }
       catch (x) { busy = false; ok.disabled = false; ok.textContent = 'Mở khóa'; err.textContent = x.message || 'Sai mật khẩu'; err.hidden = false; inp.select(); }
     };
     d.showModal();
@@ -518,9 +519,33 @@ async function saveCfg() {
     if (v !== String(cfg[i.dataset.k] || '').trim()) c[i.dataset.k] = v;
   });
   if (!Object.keys(c).length) return;
+
+  // Đổi username = đổi mã đăng nhập (nếu khác mã đang dùng)
+  let newCode = '';
+  if ('username' in c) {
+    c.username = c.username.toLowerCase();
+    if (c.username !== UID) {
+      newCode = c.username;
+      if (!/^[a-z0-9._-]{3,30}$/.test(newCode)) return toast('Username gồm 3 đến 30 ký tự: chữ thường, số, dấu chấm, gạch dưới hoặc gạch ngang', { kind: 'err' });
+      if (!navigator.onLine) return toast('Đang offline');
+      if (queue.length) return toast('Còn ca chưa đồng bộ, hãy đợi đồng bộ xong rồi đổi', { kind: 'err' });
+      if (!pfPin) { pfLock(); return toast('Phiên mở khóa đã hết, hãy nhập lại mật khẩu', { kind: 'err' }); }
+      if (!(await showConfirm('Đổi username cũng là đổi mã đăng nhập. Từ lần sau hãy đăng nhập bằng "' + newCode + '". Tiếp tục?', 'Đổi mã đăng nhập'))) return;
+    }
+  }
+
   const k = toast.load('Đang lưu...');
   try {
+    const oldName = cfg.username || '';
     await Api.saveProfile(c);
+    if (newCode) {
+      try { await Api.changeCode(pfPin, newCode); }
+      catch (e) { try { await Api.saveProfile({ username: oldName }); } catch {} throw e; }
+      Auth.login(newCode);
+      markSeen();
+      location.replace('profile.html');
+      return;
+    }
     cfg = { ...cfg, ...c };
     Object.keys(c).forEach(k => { delete cfgDraft[k]; });
     saveDraft();

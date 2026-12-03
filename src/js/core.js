@@ -153,6 +153,7 @@ const Api = (() => {
     },
     register: (code, pin) => request('POST', '/api/auth?action=register', { code, pin }),
     password: (old, pin) => request('POST', '/api/auth?action=password', { old, pin }),
+    changeCode: (pin, code) => request('POST', '/api/auth?action=changeCode', { pin, code }),
     logout: () => request('POST', '/api/auth?action=logout', {}, { silent: true }),
     session: (silent = false) => request('GET', '/api/auth?action=session', undefined, { silent }),
     sessions: () => request('GET', '/api/auth?action=sessions'),

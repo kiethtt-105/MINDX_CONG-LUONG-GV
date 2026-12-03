@@ -127,6 +127,31 @@ const ACTIONS = {
     return true;
   }),
 
+  changeCode: route(['POST'], async (req, res) => {
+    const body = readBody(req);
+    const old = req.session.uid, code = userCode(body.code);
+    if (code === old) throw new HttpError(400, 'BAD_CODE', 'Mã mới phải khác mã hiện tại');
+    const acc = await sb.accGet(old);
+    if (acc.wait) throw new HttpError(429, 'TOO_MANY_ATTEMPTS', `Nhập sai quá nhiều lần, thử lại sau ${acc.wait} phút`);
+    if (!acc.found || !(await checkPassword(String(body.pin || ''), acc.hash))) {
+      await sb.failHit(old).catch(() => {});
+      throw new HttpError(401, 'BAD_LOGIN', 'Sai mật khẩu hiện tại');
+    }
+    if (acc.fails) await sb.failClear(old).catch(() => {});
+    const mfa = await M.rekey(old, code);
+    try {
+      await sb.sbq('POST', 'rpc/change_user_code', { body: { p_old: old, p_new: code, p_totp: mfa.totp, p_rec: mfa.rec } });
+    } catch (e) {
+      if (e.pg === '23505') throw new HttpError(409, 'EXISTS', 'Mã giáo viên đã được sử dụng');
+      throw e;
+    }
+    sessions.forget(old);
+    const s = await session.start(req, res, code);
+    await sessions.revokeAll(code, s.sid).catch(e => console.error('[revoke]', e.detail || e.message));
+    await logVisit(req, code, 'rename');
+    return { code, role: 'owner', expiresAt: s.exp, recoveryLost: mfa.lost };
+  }),
+
   logout: route(['POST'], async (req, res) => {
     await session.end(req, res);
     return true;

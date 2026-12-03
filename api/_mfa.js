@@ -367,8 +367,6 @@ async function loginVerify(req, { ctoken, credential }) {
     if (!cid) return '';
     const row = (await sbq('GET', 'mfa_credentials?select=*&credential_id=eq.' + q(cid)))[0];
     if (!row) return '';
-    const h = credential.response && credential.response.userHandle;
-    if (h && h !== b64u(sha256('uid:' + row.user_id))) return '';
     return (await assertion(req, row, t, credential, true)) ? row.user_id : '';
   } catch (e) {
     if (e instanceof HttpError && e.status >= 500) throw e;
@@ -376,8 +374,22 @@ async function loginVerify(req, { ctoken, credential }) {
   }
 }
 
+// Mã hóa lại dữ liệu 2 lớp từ mã cũ sang mã mới (AAD / HMAC đều gắn với uid)
+async function rekey(oldId, newId) {
+  const t = await totpRow(oldId);
+  const rec = await sbq('GET', 'mfa_recovery?select=code_hash,code_enc,used_at&user_id=eq.' + q(oldId));
+  const out = { totp: t ? seal(open(t.secret_enc, oldId), newId) : null, rec: [], lost: 0 };
+  rec.forEach(r => {
+    let code = null;
+    try { code = r.code_enc ? open(r.code_enc, oldId).toString() : null; } catch {}
+    if (code) out.rec.push({ old_hash: r.code_hash, new_hash: recHash(newId, code), new_enc: seal(Buffer.from(code), newId) });
+    else if (!r.used_at) out.lost++;
+  });
+  return out;
+}
+
 module.exports = {
-  signToken, readToken, status, methods, failCheck, failHit, failClear,
+  rekey, signToken, readToken, status, methods, failCheck, failHit, failClear,
   checkTotp, beginTotp, confirmTotp, makeRecovery, useRecovery, cleanup,
   regOptions, regVerify, authOptions, authVerify, loginOptions, loginVerify,
   totpRow, credList, recoveryLeft, sbq,
