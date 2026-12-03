@@ -101,8 +101,16 @@ function loadCache() {
 
 const clearCache = () => localStorage.removeItem(CACHE_KEY);
 
+const PDEL_KEY = uk('gv_pdel');
+const pdelDone = ids => { if (lsGet(PDEL_KEY) === JSON.stringify(ids)) lsDel(PDEL_KEY); };
 function loadQueue() {
   queue = readQueue();
+  // Ca đã bấm xóa nhưng app bị đóng/kill trước khi hết 6s hoàn tác: đưa lệnh xóa vào hàng chờ để ca không hiện lại
+  try {
+    const p = JSON.parse(lsGet(PDEL_KEY) || 'null');
+    if (Array.isArray(p) && p.length) { chunk(p.map(String), 100).forEach(c => queue.push({ k: 'remove', ids: c })); saveQueue(); }
+  } catch {}
+  lsDel(PDEL_KEY);
   rebuildQ();
 }
 const saveQueue = () => {
@@ -339,6 +347,7 @@ function commitRows(list, msg) {
   putLocal(list);
   chunk(list, 100).forEach(c => enqueue({ k: 'save', rows: c.map(wire) }));
   saveCache();
+  rcRefresh();
   renderAll();
   if (msg) Sfx.play('save');
   const k = msg && navigator.onLine ? toast.load('Đang lưu...') : 0;
@@ -361,20 +370,25 @@ function deleteRows(list) {
   ids.forEach(id => hiding.add(id));
   dropLocal(ids);
   saveCache();
+  lsSet(PDEL_KEY, JSON.stringify(ids));
+  rcRefresh();
   renderAll();
   Sfx.play('del');
   toast(list.length > 1 ? 'Đã xóa ' + list.length + ' ca' : 'Đã xóa ca', {
     label: 'Hoàn tác',
     ms: 6000,
     onAction: () => {
+      pdelDone(ids);
       ids.forEach(id => hiding.delete(id));
       putLocal(list);
       saveCache();
+      rcRefresh();
       renderAll();
     },
     onEnd: () => {
       ids.forEach(id => hiding.delete(id));
       chunk(ids, 100).forEach(c => enqueue({ k: 'remove', ids: c }));
+      pdelDone(ids);
       flush();
     }
   });
@@ -926,6 +940,7 @@ function rcApply(items) {
   renderAll();
 }
 
+function rcRefresh() { if (rcTps.length && rcResult.length) rcResult = compareTps(rcTps); }
 const rcOkIds = () => rcResult.filter(x => x.s === 'ok' && x.m && findRow(x.m.id) && !findRow(x.m.id).check).map(x => x.m.id);
 
 function rcMoney() {
@@ -978,8 +993,11 @@ function rcRowHtml(x) {
   const h = x.h, b = x.bad || {}, alt = x.alt || {};
   const c = (k, v, cls = '') => (b[k] ? `<td class="${cls} x">${v}<small>sổ: ${esc(alt[k])}</small>${x.m ? `<button type="button" class="rc-fix" data-act="rcFix" data-id="${esc(x.m.id)}" data-k="${k}">Sửa theo TPS</button>` : ''}</td>` : `<td class="${cls}">${v}</td>`);
   const cur = x.m && findRow(x.m.id);
+  const editBtn = x.s && x.s !== 'ok'
+    ? (cur ? `<button type="button" class="btn sm rc-edit" data-act="rcOpen" data-id="${esc(cur.id)}">Sửa ca</button>`
+      : x.s === 'hr' ? `<button type="button" class="btn sm rc-edit" data-act="rcAdd" data-i="${rcTps.indexOf(h)}">Thêm ca vào sổ</button>` : '') : '';
   const tpsCell = h.tps ? `<span class="st-pill ${h.tps === 'checked' ? 'ok' : 'no'}">${h.tps === 'checked' ? 'Checked' : 'Unchecked'}</span>` : '—';
-  const res = x.s ? `<span class="badge ${RC_BADGE[x.s][0]}">${RC_BADGE[x.s][1]}</span>${x.s === 'ok' && cur && cur.check ? ' <span class="tag" style="--th:150">Đã check</span>' : ''}${x.why.length ? `<div class="rc-why">${x.why.map(esc).join(' · ')}</div>` : ''}${x.m && Object.keys(b).length > 1 ? `<button type="button" class="btn sm rc-fixrow" data-act="rcFixRow" data-id="${esc(x.m.id)}">Sửa ${Object.keys(b).length} cột</button>` : ''}` : '';
+  const res = x.s ? `<span class="badge ${RC_BADGE[x.s][0]}">${RC_BADGE[x.s][1]}</span>${x.s === 'ok' && cur && cur.check ? ' <span class="tag" style="--th:150">Đã check</span>' : ''}${x.why.length ? `<div class="rc-why">${x.why.map(esc).join(' · ')}</div>` : ''}${x.m && Object.keys(b).length > 1 ? `<button type="button" class="btn sm rc-fixrow" data-act="rcFixRow" data-id="${esc(x.m.id)}">Sửa ${Object.keys(b).length} cột</button>` : ''}${editBtn ? `<div class="rc-edit-row">${editBtn}</div>` : ''}` : '';
   return `<tr class="${x.s ? 'r-' + x.s : ''}"><td class="tm">${esc(h.start)} ${fmtFull(h.date)}</td><td>${esc(h.kind)}</td>${c('role', esc(h.role))}${c('lop', esc(h.lop))}${c('bu', esc(h.bu) || '—')}${c('students', h.students, 'c')}${c('cong', String(h.cong).replace('.', ','), 'c')}${c('salary', h.salary ? mny(h.salary) : esc(h.salTxt || '—'), 'sal')}<td class="c">${tpsCell}</td>${x.s ? `<td class="rc-res">${res}</td>` : ''}</tr>`;
 }
 
@@ -1767,6 +1785,19 @@ const ACT = {
     ACT.rcRun();
   },
   rcCsv,
+  rcOpen: b => { if (findRow(b.dataset.id)) openForm(b.dataset.id); else toast('Ca này không còn trong sổ'); },
+  rcAdd: b => {
+    const h = rcTps[Number(b.dataset.i)];
+    if (!h) return;
+    const t = rcTypeOf(h.role), p = { date: h.date, start: h.start };
+    if (h.end) p.end = h.end;
+    else if (h.cong > 0 && h.start) { const e = addMinS(h.start, Math.round(h.cong * 60)); if (e) p.end = e; }
+    if (t === 'FIXED' || ranks.some(z => z.type === t)) p.type = t;
+    if (h.bu) p.bu = rcBuOf(h.bu);
+    if (t !== 'FIXED' && h.lop) p.classCode = h.lop;
+    if (h.students) p.students = Math.min(MAX_STUDENTS, Math.max(0, h.students));
+    openForm(null, p);
+  },
   rcFix: b => { const x = rcResult.find(z => z.m && z.m.id === b.dataset.id); if (x) rcApply([{ x, cols: [b.dataset.k] }]); },
   rcFixRow: b => { const x = rcResult.find(z => z.m && z.m.id === b.dataset.id); if (x) rcApply([{ x, cols: Object.keys(x.bad || {}) }]); },
   rcFixAll: async () => {

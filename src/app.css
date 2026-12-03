@@ -1237,3 +1237,5 @@ html.is-busy::after{opacity:1;transition-delay:.12s;animation:busybar 1s linear 
 .pg-by{margin:20px 16px calc(100px + var(--sb));text-align:center;line-height:1.6}
 #app>.view:has(+.pg-by){padding-bottom:12px!important}
 @media(min-width:1024px){.pg-by{margin-bottom:36px}}
+
+.rc-edit-row{margin-top:6px}.rc-edit{white-space:nowrap}
