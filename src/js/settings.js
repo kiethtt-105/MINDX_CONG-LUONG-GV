@@ -200,7 +200,7 @@ function menuHtml(active) {
 const vKeys = () => keysCard();
 
 function vSet() {
-  return profileCard() + menuHtml('') + keysCard();
+  return profileCard() + menuHtml('');
 }
 
 /* Màn hình rộng: thanh chọn bên trái, nội dung bên phải, bấm mục nào chỉ đổi nội dung, không chuyển trang */

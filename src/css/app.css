@@ -1460,3 +1460,53 @@ html.is-busy::after{opacity:1;transition-delay:.12s;animation:busybar 1s linear 
 .rc-sample th{padding:9px 10px;text-align:left;font-weight:700;text-transform:uppercase;letter-spacing:.03em;white-space:nowrap;color:var(--pri);background:rgba(var(--pri-rgb),.08)}
 .rc-sample td{padding:9px 10px;white-space:nowrap;color:var(--mut)}
 .rc-sample-tag{position:sticky;left:0;display:block;padding:0 10px 8px;font-size:calc(11.5px*var(--fs,1));font-weight:600;color:var(--mut2,var(--mut))}
+
+/* ===== Cân đối thẻ & khung hình (v4) ===== */
+/* Thẻ thống kê: chia đều theo hàng, không để thẻ lẻ loi */
+@media(min-width:901px) and (max-width:1199px){
+  .stat-grid{grid-template-columns:repeat(6,minmax(0,1fr))}
+  .stat-grid .stat{grid-column:span 2}
+  .stat-grid .stat:nth-child(4),.stat-grid .stat.sal{grid-column:span 3}
+}
+.stat{min-width:0}
+.stat b{overflow:hidden;text-overflow:ellipsis}
+.stat.sal b{font-size:calc(clamp(18px,1.6vw,24px)*var(--fs,1))}
+.stat-sub>div{display:flex;align-items:center;justify-content:space-between;gap:8px}
+
+/* Lịch: khung chi tiết ngày cuộn được, không bị cắt khi có nhiều ca */
+@media(min-width:1024px){
+  .cv-side{top:80px;max-height:calc(100dvh - 96px);overflow-y:auto;overscroll-behavior:contain;padding-right:2px;scrollbar-width:thin}
+  .cv-main{align-items:stretch}
+  .cv-board{align-self:start}
+}
+.cv-stats .cv-st{min-height:92px}
+.cv-leg{align-content:flex-start}
+
+/* Cài đặt (màn rộng): thanh trái + khung phải cân nhau, canh giữa */
+@media(min-width:1024px){
+  .tps.narrow:has(.set-nav){grid-template-columns:300px minmax(0,820px);justify-content:center}
+  .set-nav{top:80px}
+  .set-pane>.card,.set-pane>.empty{width:100%}
+}
+
+/* Hồ sơ: các thẻ cùng chiều rộng, không kéo dãn theo thẻ cao nhất */
+@media(min-width:1024px){
+  .view:not(:has(.col-a)):has([data-k])>.card{align-self:start}
+}
+
+/* Thẻ nội dung dùng chung: khoảng cách và chiều cao đều nhau */
+.tps>.card,.tps>.tps-card{width:100%}
+.tps-card .tps-head{align-items:center}
+.card .head{min-height:32px}
+.brk-row{padding:2px 0}
+@media(max-width:700px){
+  .card{padding:16px}
+  .hero{padding:18px 18px 16px}
+  .hero .amt{font-size:calc(32px*var(--fs,1))}
+  .tps-ctl select{height:46px}
+}
+
+/* Chống tràn ngang ở mọi khung */
+.view,.tps,.tps-card,.card,.cv-board{min-width:0;max-width:100%}
+.tps-scroll{-webkit-overflow-scrolling:touch}
+dialog.sheet .sh-body{overflow-x:hidden}

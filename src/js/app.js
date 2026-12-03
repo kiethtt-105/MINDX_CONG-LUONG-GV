@@ -1248,10 +1248,10 @@ const TPS_COLS = ['Thời gian', 'Loại', 'Vai trò', 'Lớp/OH', 'Cơ sở', '
 const TPS_SAMPLE = ['14:00 29/11/2026', 'OFFICE_HOURS', 'Fixed', 'Trực trải nghiệm', '01TK', '2', '3', '••••••', 'Đã xác nhận'];
 // Hướng dẫn: cho giáo viên biết cần copy đúng bảng nào bên TPS (có cả dòng tiêu đề)
 function rcGuide() {
-  return '<div class="rc-guide"><ol class="rc-steps"><li>Vào TPS, mở <b>Kiểm tra công &amp; lương</b>, chọn đúng tháng cần đối soát.</li>'
-    + '<li>Bôi đen bảng <b>từ dòng tiêu đề đến dòng cuối</b> (có cả dòng tiêu đề), rồi copy.</li>'
-    + '<li>Dán vào ô bên dưới. Muốn so cả lương thì bấm con mắt ở ô Lương dự tính bên TPS trước khi copy.</li></ol>'
-    + '<div class="rc-sample" aria-label="Ví dụ bảng cần dán"><table><thead><tr>' + TPS_COLS.map(c => `<th>${esc(c)}</th>`).join('') + '</tr></thead><tbody><tr>' + TPS_SAMPLE.map(c => `<td>${esc(c)}</td>`).join('') + '</tr></tbody></table><span class="rc-sample-tag">Ví dụ · bảng cần dán</span></div></div>';
+  return '<div class="rc-guide"><ol class="rc-steps"><li>Vào TPS, mở <b>Kiểm tra công &amp; lương</b>, chọn tháng cần đối soát.</li>'
+    + '<li>Bôi đen bảng <b>từ dòng tiêu đề đến dòng cuối</b>, rồi copy.</li>'
+    + '<li>Dán vào ô bên dưới.Sau đó bấm "So sánh &amp; check"</li></ol>'
+    + '<div class="rc-sample" aria-label="Ví dụ bảng cần dán"><table><thead><tr>' + TPS_COLS.map(c => `<th>${esc(c)}</th>`).join('') + '</tr></thead><tbody><tr>' + TPS_SAMPLE.map(c => `<td>${esc(c)}</td>`).join('') + '</tr></tbody></table><span class="rc-sample-tag"></span></div></div>';
 }
 
 function vRecon() {
@@ -2162,7 +2162,11 @@ view.addEventListener('pointerdown', e => {
     renderAll();
   }, 480);
 });
-['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => view.addEventListener(ev, () => clearTimeout(lpT)));
+['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => view.addEventListener(ev, () => {
+  clearTimeout(lpT);
+  // Nếu không có click nào theo sau (kéo ngón tay, rời khỏi ca), cờ nhấn giữ không được nuốt lần bấm kế tiếp
+  if (lpFired) setTimeout(() => { lpFired = false; }, 400);
+}));
 window.addEventListener('scroll', () => clearTimeout(lpT), { passive: true });
 
 document.addEventListener('paste', e => {
