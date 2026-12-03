@@ -76,23 +76,27 @@ const Api = (() => {
     try { return await request0(method, url, body, opts); } finally { Busy(-1); }
   }
 
-  async function request0(method, url, body, { silent = false } = {}) {
-    let res;
+  async function request0(method, url, body, { silent = false, timeout = 20000 } = {}) {
+    let res, json = null;
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), timeout);
     try {
-      res = await fetch(url, {
-        method,
-        credentials: 'same-origin',
-        headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
-        body: body === undefined ? undefined : JSON.stringify(body)
-      });
-    } catch {
-      throw new ApiError('Không kết nối được máy chủ', 'NETWORK', 0);
+      try {
+        res = await fetch(url, {
+          method,
+          credentials: 'same-origin',
+          headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+          body: body === undefined ? undefined : JSON.stringify(body),
+          signal: ctl.signal
+        });
+        try { json = await res.json(); } catch {}
+      } catch {
+        if (ctl.signal.aborted) throw new ApiError('Máy chủ phản hồi quá chậm, hãy thử lại', 'TIMEOUT', 0);
+        throw new ApiError('Không kết nối được máy chủ', 'NETWORK', 0);
+      }
+    } finally {
+      clearTimeout(timer);
     }
-
-    let json = null;
-    try {
-      json = await res.json();
-    } catch {}
 
     if (!json) throw new ApiError('Phản hồi không hợp lệ từ máy chủ', 'BAD_RESPONSE', res.status);
 
