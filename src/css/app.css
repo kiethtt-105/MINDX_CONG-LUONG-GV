@@ -1442,3 +1442,11 @@ html.is-busy::after{opacity:1;transition-delay:.12s;animation:busybar 1s linear 
   .appbar h1{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
   .appbar{min-height:56px;padding-top:8px;padding-bottom:8px}
 }
+
+/* Máy tính: đưa trạng thái đồng bộ + con mắt lên hàng nav, bỏ hẳn dải trống bên dưới */
+@media(min-width:1024px){
+  .appbar{position:fixed!important;top:0!important;left:auto!important;right:calc(max(20px,50% - 680px) + 210px)!important;width:auto!important;height:60px!important;min-height:0!important;padding:0!important;gap:10px;background:transparent!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;box-shadow:none!important;border:0!important;z-index:60!important}
+  .appbar .grow{display:none}
+  #app{margin-top:60px!important}
+  .view{padding-top:20px!important}
+}
