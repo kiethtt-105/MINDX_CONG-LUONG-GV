@@ -10,6 +10,7 @@
   <meta name="theme-color" content="#150e11" media="(prefers-color-scheme: dark)" />
   <meta name="color-scheme" content="light dark" />
   <script>try{if(!localStorage.getItem("gv_uid"))location.replace("login.html")}catch(e){}</script>
+  <script>try{if(sessionStorage.getItem("gv_nav"))document.documentElement.classList.add("nav")}catch(e){}</script>
   <script src="js/ui.js"></script>
   <meta name="apple-mobile-web-app-title" content="BCC" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -27,7 +28,7 @@
   <link rel="icon" href="/img/logo.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="/img/icons/apple-touch-icon.png" />
 </head>
-<body>
+<body data-page="home">
   <div id="boot" class="boot"><div class="boot-mark"><img src="img/logo.svg" alt="" /></div></div>
 
   <div id="app" hidden>

@@ -702,3 +702,7 @@ document.querySelectorAll('[data-ic]').forEach(el => { el.innerHTML = ico(el.dat
     } catch {}
   }).observe(t, { attributes: true, attributeFilter: ['class'] });
 })();
+/* Mỗi tab là một trang HTML riêng; chuyển trang mượt nhờ View Transitions (app.css) */
+const PAGE = { home: 'index.html', cal: 'cal.html', up: 'up.html', profile: 'profile.html', recon: 'recon.html', set: 'settings.html' };
+const navTo = url => { try { sessionStorage.setItem('gv_nav', '1'); } catch {} location.href = url; };
+const navDone = () => { try { sessionStorage.removeItem('gv_nav'); } catch {} };

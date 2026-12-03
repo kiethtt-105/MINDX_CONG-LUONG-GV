@@ -449,9 +449,10 @@ const ACT = {
 };
 
 const NAV_TABS = ['home', 'cal', 'up', 'profile', 'recon'];
-const KEY_ACT = Object.fromEntries(NAV_TABS.map(t => [t, () => { location.href = 'index.html#' + t; }]));
-KEY_ACT.add = () => { location.href = 'index.html#add'; };
-$('tabAdd').onclick = () => { location.href = 'index.html#add'; };
+const KEY_ACT = Object.fromEntries(NAV_TABS.map(t => [t, () => { navTo(PAGE[t]); }]));
+KEY_ACT.add = () => navTo('index.html#add');
+KEY_ACT.home = () => navTo(PAGE.home);
+$('tabAdd').onclick = () => navTo('index.html#add');
 
 document.addEventListener('keydown', e => {
   const t = e.target;
@@ -475,7 +476,7 @@ $('tabbar').addEventListener('click', e => {
   const b = e.target.closest('[data-tab]');
   if (!b) return;
   if (b.dataset.tab === 'set') { if (cur !== 'set' && !isWide()) go('set'); else window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
-  location.href = 'index.html#' + b.dataset.tab;
+  navTo(PAGE[b.dataset.tab] || 'index.html');
 });
 $('back').onclick = () => {
   if (history.state && history.state.v) history.back();
@@ -508,6 +509,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (c) applyData(c);
   mfa = readMfaCache();
   render(true);
+  navDone();
   $('app').hidden = false;
   bootDone();
   loadMfa();

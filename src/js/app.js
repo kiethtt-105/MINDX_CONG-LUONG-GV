@@ -481,7 +481,11 @@ const SUB = {};
   } catch {}
 })();
 let openAddOnBoot = false;
-const bootAdd = () => { if (openAddOnBoot) { openAddOnBoot = false; setTimeout(() => openForm(), 150); } };
+let findOnBoot = false;
+const bootAdd = () => {
+  if (openAddOnBoot) { openAddOnBoot = false; setTimeout(() => openForm(), 150); }
+  if (findOnBoot) { findOnBoot = false; setTimeout(() => { const q = $('q'); if (q) { q.focus(); q.select(); } }, 150); }
+};
 (function hashNav() {
   const h = location.hash.slice(1);
   if (Object.hasOwn(TITLES, h)) {
@@ -490,8 +494,16 @@ const bootAdd = () => { if (openAddOnBoot) { openAddOnBoot = false; setTimeout((
   } else if (h === 'add') {
     openAddOnBoot = true;
     history.replaceState(null, '', location.pathname + location.search);
+  } else if (h === 'find') {
+    findOnBoot = true;
+    history.replaceState(null, '', location.pathname + location.search);
   }
 })();
+(function pageNav() {
+  const pg = document.body.dataset.page;
+  if (pg && Object.hasOwn(TITLES, pg)) cur = pg;
+})();
+const goPage = tab => { saveNav(); return leaveTo(PAGE[tab]); };
 const stKey = r => (r.check ? 'da' : 'chua');
 const monthRows = () => rows.filter(r => r.date.startsWith(month));
 const baseRows = () => monthRows().filter(r => r.date <= today());
@@ -1730,7 +1742,7 @@ const ACT = {
   alr: b => {
     const k = b.dataset.v;
     if (k === 'late') { flt.st = 'chua'; renderAll(); }
-    else if (k === 'dup') { calSel = monthIssues().dup[0] || calSel; go('cal'); }
+    else if (k === 'dup') { calSel = monthIssues().dup[0] || calSel; goPage('cal'); }
     else { flt[k] = true; renderAll(); }
     const l = $('hList'); if (l && k !== 'dup') l.scrollIntoView({ behavior: 'smooth', block: 'start' });
   },
@@ -1836,25 +1848,25 @@ const ACT = {
     setChecked(ids, true);
     toast('Đã check ' + ids.length + ' ca');
   },
-  goProfile: () => go('profile'),
+  goProfile: () => goPage('profile'),
   sal: toggleSal
 };
 
 const inList = () => ['home', 'cal', 'up'].includes(cur);
 const needSel = fn => () => { if (inList() && sel.size) fn(); else toast('Chọn ca trước (phím ' + keyOf('all') + ' để chọn tất cả)'); };
 const KEY_ACT = {
-  home: () => go('home'),
-  cal: () => go('cal'),
-  up: () => go('up'),
-  profile: () => go('profile'),
-  recon: () => go('recon'),
-  set: () => { leaveTo('settings.html'); },
+  home: () => goPage('home'),
+  cal: () => goPage('cal'),
+  up: () => goPage('up'),
+  profile: () => goPage('profile'),
+  recon: () => goPage('recon'),
+  set: () => goPage('set'),
   add: () => openForm(),
   prev: () => { if (['home', 'cal', 'recon'].includes(cur)) navPeriod(-1); },
   next: () => { if (['home', 'cal', 'recon'].includes(cur)) navPeriod(1); },
   sal: toggleSal,
   find: () => {
-    if (cur !== 'home') go('home');
+    if (cur !== 'home') { saveNav(); leaveTo('index.html#find'); return; }
     setTimeout(() => { const q = $('q'); if (q) { q.focus(); q.select(); } }, 0);
   },
   all: () => {
@@ -1960,11 +1972,10 @@ document.addEventListener('input', e => {
 $('tabbar').addEventListener('click', e => {
   const b = e.target.closest('[data-tab]');
   if (!b) return;
-  if (b.dataset.tab === 'set') { leaveTo('settings.html'); return; }
   if (b.dataset.tab === cur) window.scrollTo({ top: 0, behavior: 'smooth' });
   else {
     toast.hide(true);
-    go(b.dataset.tab);
+    goPage(b.dataset.tab);
   }
 });
 $('tabAdd').onclick = () => openForm();
@@ -2096,6 +2107,7 @@ $('dupForm').addEventListener('submit', e => {
 document.querySelectorAll('dialog.sheet').forEach(d => d.addEventListener('click', e => { if (e.target === d) d.close(); }));
 
 function showApp() {
+  navDone();
   $('app').hidden = false;
   lastPing = Date.now();
 }
@@ -2137,7 +2149,7 @@ async function leaveTo(url) {
     } finally { Busy(-1); toast.hide(); }
   }
   leaving = true;
-  location.href = url;
+  navTo(url);
 }
 function pendingText() {
   const saves = new Map(), dels = new Set();

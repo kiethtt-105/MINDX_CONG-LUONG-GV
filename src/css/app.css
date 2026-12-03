@@ -1250,3 +1250,16 @@ html.is-busy::after{opacity:1;transition-delay:.12s;animation:busybar 1s linear 
   .set-nav{position:sticky;top:88px}
   .set-pane{max-width:820px}
 }
+
+/* Chuyển trang mượt giữa các tab (mỗi tab một file HTML) */
+@view-transition{navigation:auto}
+.appbar{view-transition-name:appbar}
+.tabbar{view-transition-name:tabbar}
+.selbar{view-transition-name:selbar}
+::view-transition-group(root){animation-duration:.22s}
+::view-transition-old(root){animation:vt-out .14s ease both}
+::view-transition-new(root){animation:vt-in .22s ease both}
+@keyframes vt-out{to{opacity:0}}
+@keyframes vt-in{from{opacity:0;transform:translateY(6px)}}
+.nav #boot{display:none}
+@media(prefers-reduced-motion:reduce){@view-transition{navigation:none}}

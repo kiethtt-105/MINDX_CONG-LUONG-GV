@@ -171,7 +171,7 @@ $('loginForm').addEventListener('submit', async e => {
     }
     Auth.login(res.code || code);
     markSeen();
-    location.replace(reg ? 'index.html#profile' : next);
+    location.replace(reg ? 'profile.html' : next);
   } catch (err) {
     showError(err.message || (reg ? 'Không tạo được tài khoản' : 'Sai mật khẩu hoặc mã giáo viên'));
     btn.disabled = false;
