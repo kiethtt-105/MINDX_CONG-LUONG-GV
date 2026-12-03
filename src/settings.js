@@ -10,7 +10,7 @@ const loadQr = () => window.qrcode ? Promise.resolve() : new Promise(res => {
 });
 const MFA_KEY = () => 'gv_mfa_' + UID;
 const readMfaCache = () => { try { const v = JSON.parse(lsGet(MFA_KEY()) || 'null'); return v && Array.isArray(v.passkeys) ? v : null; } catch { return null; } };
-const setMfa = v => { mfa = v; if (v) lsSet(MFA_KEY(), JSON.stringify(v)); };
+const setMfa = v => { mfa = v; mfaPwVal = ''; if (v) lsSet(MFA_KEY(), JSON.stringify(v)); };
 const mfaOn = () => !!(mfa && (mfa.totp || mfa.passkeys.length));
 
 async function loadMfa() {

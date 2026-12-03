@@ -1246,3 +1246,6 @@ html.is-busy::after{opacity:1;transition-delay:.12s;animation:busybar 1s linear 
 
 .co-row .row3{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 128px;gap:8px}
 @media(max-width:480px){.co-row .row3{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.co-row .row3 .co-fl:last-child{grid-column:1/-1}}
+
+/* thanh tiêu đề: nền đặc hơn để chữ cuộn phía sau không lộ qua */
+.appbar{background:var(--bar-solid);-webkit-backdrop-filter:blur(22px);backdrop-filter:blur(22px)}

@@ -1004,7 +1004,9 @@ function fillRc() {
   if (cmp) {
     const ms = rcMonths(), set = new Set(ms);
     const all = rows.filter(r => set.has(r.date.slice(0, 7))), chk = all.filter(r => r.check).length, left = all.length - chk;
-    done = `<div class="rc-done${left ? '' : ' ok'}"><div><b>${left ? 'Chưa hoàn tất' : 'Hoàn tất đối soát'}</b><span>${chk}/${all.length} ca trong sổ đã check · ${ms.map(monthLabel).join(', ')}</span></div>${left ? `<button type="button" class="btn sm primary" data-act="rcAll">Check tất cả ${left} ca còn lại</button>` : ''}</div>`;
+    // Chỉ "hoàn tất" khi không còn dòng lệch nào (khác Khớp) VÀ mọi ca trong sổ đã check. Trước đây 0/0 ca trong sổ bị tính là hoàn tất dù TPS có dòng thiếu.
+    const off = rcResult.filter(x => x.s !== 'ok').length;
+    done = `<div class="rc-done${left || off ? '' : ' ok'}"><div><b>${off ? 'Chưa hoàn tất · còn ' + off + ' dòng lệch' : left ? 'Chưa hoàn tất' : 'Hoàn tất đối soát'}</b><span>${chk}/${all.length} ca trong sổ đã check · ${ms.map(monthLabel).join(', ')}</span></div>${left ? `<button type="button" class="btn sm primary" data-act="rcAll">Check tất cả ${left} ca còn lại</button>` : ''}</div>`;
   }
   let money$ = '';
   if (cmp && rcTps.length) {

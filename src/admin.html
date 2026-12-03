@@ -179,6 +179,7 @@
       const finish = v => { if (done) return; done = true; if (d.open) d.close(); resolve(v); };
       $('askT').textContent = o.title || 'Xác nhận';
       $('askM').textContent = o.msg || '';
+      $('askM').style.whiteSpace = 'pre-line';
       const hasIn = 'input' in o;
       $('askInW').hidden = !hasIn;
       $('askInL').textContent = o.label || '';
@@ -192,7 +193,7 @@
       $('askNo').onclick = () => finish(null);
       ok.onclick = () => {
         const v = hasIn ? inp.value : true;
-        if (o.copy && navigator.clipboard) navigator.clipboard.writeText(inp.value).then(() => toast('Đã sao chép'), () => {});
+        if (o.copy && navigator.clipboard) navigator.clipboard.writeText(o.copyText != null ? o.copyText : inp.value).then(() => toast('Đã sao chép'), () => {});
         finish(v);
       };
       d.onclose = () => finish(null);
@@ -239,13 +240,13 @@
       (u.role === 'admin' ? '<span class="tag adm">admin</span>' : '') + (isMe(u) ? '<span class="tag mu">Bạn</span>' : '') +
       (u.status === 'ACTIVE' ? '<span class="tag ok">Hoạt động</span>' : '<span class="tag wn">Đã khóa</span>') +
       (u.fails ? '<span class="tag wn">sai ' + u.fails + ' lần</span>' : '') + '</div>' +
-      '<div class="u-meta">' + u.shifts + ' ca' + (u.trash ? ' (+' + u.trash + ' trong thùng rác)' : '') + ' · 2 lớp: ' + (mfa ? esc(mfa) : 'chưa bật') + '</div>' +
+      '<div class="u-meta">' + u.shifts + ' ca' + (u.trash ? ' (+' + u.trash + ' trong thùng rác)' : '') + ' · 2 lớp: ' + (mfa ? esc(mfa) + (u.rec ? ' · mã dự phòng còn ' + u.rec.left : '') : 'chưa bật') + '</div>' +
       '<div class="u-act"><button class="btn sm" data-a="shifts">Xem ca</button>' +
       (protect ? '' : '<button class="btn sm" data-a="toggle">' + (u.status === 'ACTIVE' ? 'Khóa' : 'Mở khóa') + '</button>' +
       '<button class="btn sm" data-a="role">' + (u.role === 'admin' ? 'Hạ quyền' : 'Cấp admin') + '</button>') +
       '<button class="btn sm" data-a="reset">Đặt lại mật khẩu</button>' +
       (u.fails ? '<button class="btn sm" data-a="unlock">Xóa lần sai</button>' : '') +
-      (u.totp || u.passkeys ? '<button class="btn sm" data-a="mfaoff">Tắt 2 lớp</button>' : '') +
+      (u.totp || u.passkeys ? '<button class="btn sm" data-a="rec">Mã dự phòng</button><button class="btn sm" data-a="mfaoff">Tắt 2 lớp</button>' : '') +
       (protect ? '' : '<button class="btn sm danger" data-a="del">Xóa</button>') + '</div></div>';
   }
 
@@ -315,6 +316,16 @@
       const r = await api('userReset', { uid });
       await refresh();
       await ask({ title: 'Mật khẩu tạm', msg: 'Của ' + uid + '. Chỉ hiện một lần, hãy sao chép ngay.', input: r.password, readonly: true, ok: 'Sao chép', copy: true, single: true });
+      return;
+    }
+    if (a === 'rec') {
+      let r = await api('recShow', { uid });
+      if (!r.codes.some(x => !x.used)) {
+        if (!await ask({ title: 'Mã dự phòng', msg: uid + ' chưa có mã nào xem lại được (mã tạo trước đây chỉ lưu dạng băm). Tạo bộ mã mới? Các mã cũ sẽ mất hiệu lực.', ok: 'Tạo mã mới' })) return;
+        r = { codes: (await api('recIssue', { uid })).codes.map(code => ({ code, used: false })) };
+        await refresh();
+      }
+      await ask({ title: 'Mã dự phòng của ' + uid, msg: r.codes.map(x => x.code + (x.used ? '  (đã dùng)' : '')).join('\n'), ok: 'Sao chép', copy: true, copyText: r.codes.filter(x => !x.used).map(x => x.code).join('\n'), single: true });
       return;
     }
     if (a === 'unlock') { await api('userUnlock', { uid }); return refresh('Đã xóa lần nhập sai'); }

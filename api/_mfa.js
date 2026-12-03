@@ -161,7 +161,17 @@ function newRecoveryCodes() {
 async function makeRecovery(uid) {
   const codes = newRecoveryCodes();
   await sbq('DELETE', 'mfa_recovery?user_id=eq.' + q(uid), { prefer: 'return=minimal' });
-  await sbq('POST', 'mfa_recovery', { body: codes.map(c => ({ user_id: uid, code_hash: recHash(uid, c) })), prefer: 'return=minimal' });
+  const rows = codes.map(c => {
+    let enc = null;
+    try { enc = seal(Buffer.from(c), uid); } catch {}
+    return { user_id: uid, code_hash: recHash(uid, c), code_enc: enc };
+  });
+  try {
+    await sbq('POST', 'mfa_recovery', { body: rows, prefer: 'return=minimal' });
+  } catch (e) {
+    // chưa chạy migrate_recovery_enc.sql (chưa có cột code_enc): vẫn lưu bản băm để 2 lớp chạy bình thường
+    await sbq('POST', 'mfa_recovery', { body: rows.map(({ code_enc, ...r }) => r), prefer: 'return=minimal' });
+  }
   return codes;
 }
 async function useRecovery(uid, code) {

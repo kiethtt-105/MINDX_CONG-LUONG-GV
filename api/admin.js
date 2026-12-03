@@ -39,6 +39,10 @@ const pick = b => {
   if (b.action === 'dbSave' && b.values && typeof b.values === 'object') o.fields = Object.keys(b.values);
   return o;
 };
+// Giải mã mã dự phòng (chỉ admin gọi). Trả null nếu mã cũ chưa có bản mã hóa.
+const decRec = r => {
+  try { return r.code_enc ? M._t.open(r.code_enc, r.user_id).toString() : null; } catch { return null; }
+};
 const logAct = (actor, action, target, detail) =>
   sb.sbq('POST', 'admin_log', { body: { actor, action, target: String(target || '').slice(0, 200), detail }, prefer: 'return=minimal' })
     .catch(e => console.error('[admin_log]', e.detail || e.message));
@@ -61,7 +65,7 @@ const DB = {
   app_settings: TB('Cài đặt hệ thống', ['key'], 'key:t value:t updated_at:d'),
   mfa_totp: TB('2 lớp · TOTP', ['user_id'], 'user_id:t enabled:b last_step:d created_at:d confirmed_at:d', { add: false, edit: false }),
   mfa_credentials: TB('2 lớp · Passkey', ['credential_id'], 'credential_id:t user_id:t name:t alg:d counter:d transports:d created_at:d last_used_at:d', { add: false, edit: false, sort: 'created_at', dir: 'desc' }),
-  mfa_recovery: TB('2 lớp · Mã dự phòng', ['user_id', 'code_hash'], 'user_id:t code_hash:t used_at:d', { add: false, edit: false }),
+  mfa_recovery: TB('2 lớp · Mã dự phòng', ['user_id', 'code_hash'], 'user_id:t code:d used_at:d code_hash:d', { add: false, edit: false }),
   mfa_fail: TB('Sai mã 2 lớp', ['user_id'], 'user_id:t n:d first_at:d', { add: false, edit: false }),
   login_fail: TB('Sai mật khẩu', ['user_id'], 'user_id:t n:d first_at:d', { add: false, edit: false }),
   admin_log: TB('Nhật ký quản trị', ['id'], 'id:d at:d actor:t action:t target:t detail:j', { add: false, edit: false, sort: 'at', dir: 'desc' }),
@@ -96,14 +100,17 @@ const coerce = (c, v) => {
 
 const ACTIONS = {
   users: async () => {
-    const [acc, sh, tp, pk, lf, set] = await Promise.all([
+    const [acc, sh, tp, pk, lf, set, rc] = await Promise.all([
       getAll('accounts?select=user_id,role,status&order=user_id'),
       getAll('shifts?select=user_id,deleted_at&order=id'),
       getAll('mfa_totp?select=user_id&order=user_id'),
       getAll('mfa_credentials?select=user_id&order=user_id'),
       getAll('login_fail?select=user_id,n&order=user_id'),
-      sb.sbq('GET', 'app_settings?select=key,value')
+      sb.sbq('GET', 'app_settings?select=key,value'),
+      getAll('mfa_recovery?select=user_id,used_at,code_enc&order=user_id').catch(() => getAll('mfa_recovery?select=user_id,used_at&order=user_id'))
     ]);
+    const rec = {};
+    rc.forEach(x => { const o = rec[x.user_id] || (rec[x.user_id] = { left: 0, show: 0 }); if (!x.used_at) { o.left++; if (x.code_enc) o.show++; } });
     const cnt = {}, trash = {}, totp = new Set(tp.map(x => x.user_id)), pks = {}, fails = {};
     sh.forEach(x => { (x.deleted_at ? trash : cnt)[x.user_id] = ((x.deleted_at ? trash : cnt)[x.user_id] || 0) + 1; });
     pk.forEach(x => { pks[x.user_id] = (pks[x.user_id] || 0) + 1; });
@@ -114,7 +121,7 @@ const ACTIONS = {
       users: acc.map(a => ({
         id: a.user_id, role: a.role, status: a.status,
         shifts: cnt[a.user_id] || 0, trash: trash[a.user_id] || 0,
-        totp: totp.has(a.user_id), passkeys: pks[a.user_id] || 0, fails: fails[a.user_id] || 0
+        totp: totp.has(a.user_id), passkeys: pks[a.user_id] || 0, fails: fails[a.user_id] || 0, rec: rec[a.user_id] || { left: 0, show: 0 }
       })),
       settings: values,
       effective: { ...cfg }
@@ -155,6 +162,22 @@ const ACTIONS = {
     await sb.sbq('DELETE', 'mfa_credentials?user_id=eq.' + q(id), { prefer: 'return=minimal' });
     await M.cleanup(id);
     return true;
+  },
+
+  // Xem lại mã dự phòng chưa dùng của một người (cần để cấp lại cho họ). Mã cũ chỉ có bản băm thì không xem lại được.
+  recShow: async b => {
+    const id = uidOf(b.uid);
+    const rows = await sb.sbq('GET', 'mfa_recovery?select=user_id,code_enc,used_at&user_id=eq.' + q(id) + '&order=used_at.desc.nullsfirst')
+      .catch(() => []);
+    return { total: rows.length, codes: rows.map(r => ({ code: decRec(r), used: !!r.used_at })).filter(x => x.code) };
+  },
+
+  // Tạo bộ mã dự phòng mới cho người dùng (mã cũ mất hiệu lực) và trả mã để admin gửi cho họ.
+  recIssue: async b => {
+    const id = uidOf(b.uid);
+    const st = await M.status(id);
+    if (!st.totp && !st.passkeys.length) throw bad('Tài khoản này chưa bật xác thực 2 lớp');
+    return { codes: await M.makeRecovery(id) };
   },
 
   userUnlock: async b => {
@@ -251,20 +274,28 @@ const ACTIONS = {
     }))).filter(Boolean)
   }),
 
-  dbRows: async b => {
+  dbRows: async (b, me) => {
     const t = tbl(b.table);
     const size = Math.min(200, Math.max(10, Math.floor(n(b.size)) || 50));
     const page = Math.max(0, Math.floor(n(b.page)));
     const names = t.cols.map(c => c.n);
-    const ord = names.includes(b.order) ? b.order : t.sort;
+    const ord = names.includes(b.order) && b.order !== 'code' ? b.order : t.sort;
     const dir = b.dir === 'asc' ? 'asc' : b.dir === 'desc' ? 'desc' : t.dir;
-    let path = b.table + '?select=' + names.join(',') + '&order=' + ord + '.' + dir + (t.pk.includes(ord) ? '' : ',' + t.pk[0] + '.asc');
+    const sel = enc => names.filter(x => enc || x !== 'code').map(x => (x === 'code' ? 'code_enc' : x)).join(',');
+    const mk = enc => b.table + '?select=' + sel(enc) + '&order=' + ord + '.' + dir + (t.pk.includes(ord) ? '' : ',' + t.pk[0] + '.asc');
     const term = s(b.q, 50).replace(/[,()*%\\"':]/g, ' ').trim();
     const sc = t.cols.filter(c => c.t === 't').map(c => c.n + '.ilike.*' + term + '*');
-    if (term && sc.length) path += '&or=' + q('(' + sc.join(',') + ')');
+    const tail = (term && sc.length ? '&or=' + q('(' + sc.join(',') + ')') : '') + '&limit=' + size + '&offset=' + page * size;
     try {
-      const rows = await sb.sbq('GET', path + '&limit=' + size + '&offset=' + page * size, { count: true });
-      return { rows: [...rows], total: rows.total };
+      let rows;
+      try { rows = await sb.sbq('GET', mk(true) + tail, { count: true }); }
+      catch (e) { if (b.table !== 'mfa_recovery') throw e; rows = await sb.sbq('GET', mk(false) + tail, { count: true }); } // chưa có cột code_enc
+      const out = [...rows];
+      if (b.table === 'mfa_recovery') {
+        out.forEach(r => { r.code = decRec(r); delete r.code_enc; });
+        await logAct(me, 'viewRecoveryCodes', '', { page: page });
+      }
+      return { rows: out, total: rows.total };
     } catch (e) { throw dbErr(e); }
   },
 
