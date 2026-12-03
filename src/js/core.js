@@ -264,7 +264,7 @@ const lockDue = () => {
 const FX_EVENTS = [['tap', 'Chạm nút', 'tick'], ['save', 'Lưu ca', 'chime'], ['check', 'Check ca', 'pop'], ['del', 'Xóa ca', 'thud'], ['err', 'Lỗi / cảnh báo', 'buzz']];
 const FX_STYLES = [['off', 'Tắt'], ['tick', 'Tích'], ['pop', 'Pop'], ['click', 'Click'], ['chime', 'Chuông ngân'], ['bell', 'Chuông'], ['thud', 'Trầm'], ['buzz', 'Cảnh báo']];
 const Sfx = (() => {
-  const def = () => ({ on: true, haptic: true, vol: 0.5, ev: Object.fromEntries(FX_EVENTS.map(([k, , s]) => [k, s])) });
+  const def = () => ({ on: true, haptic: true, vol: 0.7, ev: Object.fromEntries(FX_EVENTS.map(([k, , s]) => [k, s])) });
   const st = def();
   let ac = null;
   const ctx = () => {
@@ -279,7 +279,7 @@ const Sfx = (() => {
     o.type = type;
     o.frequency.setValueAtTime(f, t0);
     if (f2) o.frequency.exponentialRampToValueAtTime(f2, t0 + d);
-    const v = Math.max(0.0001, g * st.vol * 0.35);
+    const v = Math.max(0.0001, g * st.vol * 0.4);
     a.gain.setValueAtTime(0.0001, t0);
     a.gain.exponentialRampToValueAtTime(v, t0 + 0.005);
     a.gain.exponentialRampToValueAtTime(0.0001, t0 + d);

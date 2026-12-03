@@ -1,5 +1,6 @@
 let cur = 'set', rows = [], ranks = [], savedAt = 0;
-const TITLES = { set: 'Cài đặt', dev: 'Thiết bị đăng nhập', mfa: 'Bảo mật 2 lớp', trash: 'Thùng rác', pass: 'Đổi mật khẩu' };
+const TITLES = { set: 'Cài đặt', dev: 'Thiết bị đăng nhập', mfa: 'Bảo mật 2 lớp', trash: 'Thùng rác', pass: 'Đổi mật khẩu', keys: 'Phím tắt' };
+const isWide = () => window.matchMedia('(min-width:1024px)').matches;
 
 let mfa = null, mfaErr = '', mfaSetup = null, mfaCodes = null, mfaPwVal = '';
 const QR_URL = 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js';
@@ -87,7 +88,6 @@ function vMfa() {
       + `<div class="mfa-act"><button type="button" class="btn" data-act="mfaCodesCopy">Sao chép</button><button type="button" class="btn primary" data-act="mfaCodesDone">Tôi đã lưu</button></div></div>`;
   }
   h += mfaSummary();
-  h += `<div class="card"><div class="head"><h3>Xác nhận mật khẩu</h3></div><label class="f"><span>Mật khẩu hiện tại (cần để bật, tắt hoặc xóa)</span><input type="password" id="mfaPw" autocomplete="current-password" /></label></div>`;
   const cards = [];
   const totp = { on: mfa.totp, html: mfaTotpCard }, key = { on: mfa.passkeys.length > 0, html: mfaKeyCard };
   let order = mfaSetup ? [totp, key] : mfaOn() ? [totp, key].sort((a, b) => (b.on ? 1 : 0) - (a.on ? 1 : 0)) : Fido.ok() ? [key, totp] : [totp, key];
@@ -113,11 +113,37 @@ async function mfaDo(b, fn) {
   catch (e) { if (e.code !== 'SESSION_EXPIRED') toast('Lỗi: ' + Fido.msg(e)); }
   finally { b.disabled = false; }
 }
-const needPw = () => {
-  const i = $('mfaPw'), v = i ? i.value : mfaPwVal;
-  if (!v) { toast('Nhập mật khẩu hiện tại để tiếp tục', { kind: 'err' }); if (i) i.focus(); return ''; }
-  return v;
-};
+function askPw(title, msg, ok = 'Xác nhận', danger = false) {
+  return new Promise(resolve => {
+    let d = $('pwDlg');
+    if (!d) {
+      d = document.createElement('dialog');
+      d.id = 'pwDlg';
+      d.className = 'sheet small';
+      d.innerHTML = '<form id="pwForm" novalidate><div class="sh-head"><h2 id="pwT"></h2></div><div class="sh-body"><p id="pwM"></p><label class="f"><span>Mật khẩu hiện tại</span><input type="password" id="pwIn" autocomplete="current-password" /></label></div><div class="sh-foot end"><button type="button" class="btn" id="pwNo">Hủy</button><button type="submit" class="btn primary" id="pwOk"></button></div></form>';
+      document.body.appendChild(d);
+      d.addEventListener('click', e => { if (e.target === d) d.close(); });
+    }
+    $('pwT').textContent = title;
+    $('pwM').textContent = msg || '';
+    $('pwIn').value = '';
+    $('pwOk').textContent = ok;
+    $('pwOk').className = 'btn ' + (danger ? 'danger' : 'primary');
+    let done = false;
+    const fin = v => { if (done) return; done = true; d.onclose = null; if (d.open) d.close(); resolve(v); };
+    $('pwNo').onclick = () => fin(null);
+    $('pwForm').onsubmit = e => {
+      e.preventDefault();
+      const v = $('pwIn').value;
+      if (!v) { toast('Nhập mật khẩu hiện tại để tiếp tục', { kind: 'err' }); $('pwIn').focus(); return; }
+      fin(v);
+    };
+    $('pwIn').onkeydown = e => { if (e.key === 'Enter' && (e.isComposing || e.keyCode === 229)) e.preventDefault(); };
+    d.onclose = () => fin(null);
+    d.showModal();
+    $('pwIn').focus();
+  });
+}
 const dispName = () => cfg.hoTen || 'Giáo viên';
 const hhmm = t => new Date(t).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
 
@@ -157,14 +183,29 @@ function bootDone() {
   setTimeout(() => { b.hidden = true; }, 320);
 }
 
-function vSet() {
+function profileCard() {
   const now = rankAt(today());
   const nm = dispName();
-  const row = (act, v, ic, label, cls = '') => `<button type="button" class="${cls}" data-act="${act}"${v ? ` data-v="${v}"` : ''}><span class="mi">${ico(ic)}</span>${label}<span class="chev">${ico('chev')}</span></button>`;
-  return `<section class="pf-card"><div class="pf-ban"><span class="pf-av">${esc(nm.trim().charAt(0).toUpperCase() || 'G')}</span><div class="pf-nm"><b>${esc(nm.toUpperCase())}</b><span>${esc(cfg.username || cfg.maLms || UID)}</span></div>${now ? `<span class="pf-rk">${esc(now)}</span>` : ''}</div></section>`
-    + mfaCard()
-    + `<div class="menu">${row('go', 'dev', 'key', 'Thiết bị đăng nhập')}${row('go', 'trash', 'trash', 'Thùng rác')}${row('go', 'pass', 'lock', 'Đổi mật khẩu')}${row('logout', '', 'out', 'Đăng xuất', 'out')}</div>`
-    + keysCard();
+  return `<section class="pf-card"><div class="pf-ban"><span class="pf-av">${esc(nm.trim().charAt(0).toUpperCase() || 'G')}</span><div class="pf-nm"><b>${esc(nm.toUpperCase())}</b><span>${esc(cfg.username || cfg.maLms || UID)}</span></div>${now ? `<span class="pf-rk">${esc(now)}</span>` : ''}</div></section>`;
+}
+
+function menuHtml(active) {
+  const row = (act, v, ic, label, o = {}) => `<button type="button" class="${o.cls || ''}${active === v && v ? ' on' : ''}" data-act="${act}"${v ? ` data-v="${v}"` : ''}><span class="mi">${ico(ic)}</span>${label}${o.badge ? `<em class="mfa-b${o.ok ? ' on' : ''}" style="margin-left:auto">${o.badge}</em>` : ''}<span class="chev"${o.badge ? ' style="margin-left:8px"' : ''}>${ico('chev')}</span></button>`;
+  const st = mfa ? (mfaOn() ? ['Đang bảo vệ', true] : ['Nên bật', false]) : ['', false];
+  const wide = isWide();
+  return `<div class="menu">${row('go', 'mfa', 'check', 'Bảo mật 2 lớp', { badge: st[0], ok: st[1] })}${row('go', 'pass', 'lock', 'Đổi mật khẩu')}${row('go', 'dev', 'key', 'Thiết bị đăng nhập')}${row('go', 'trash', 'trash', 'Thùng rác')}${wide ? row('go', 'keys', 'set', 'Phím tắt') : ''}</div>`
+    + `<div class="menu">${row('logout', '', 'out', 'Đăng xuất', { cls: 'out' })}</div>`;
+}
+
+const vKeys = () => keysCard();
+
+function vSet() {
+  return profileCard() + menuHtml('') + keysCard();
+}
+
+/* Màn hình rộng: thanh chọn bên trái, nội dung bên phải, bấm mục nào chỉ đổi nội dung, không chuyển trang */
+function vWide() {
+  return profileCard() + `<div class="set-nav">${menuHtml(cur)}</div><div class="set-pane">${({ mfa: vMfa, pass: vPass, dev: vDev, trash: vTrash, keys: vKeys })[cur]()}</div>`;
 }
 
 function vPass() {
@@ -242,8 +283,8 @@ async function devDo(b, fn) {
 }
 
 function renderChrome() {
-  $('abTitle').textContent = TITLES[cur];
-  $('back').hidden = cur === 'set';
+  $('abTitle').textContent = isWide() ? TITLES.set : TITLES[cur];
+  $('back').hidden = cur === 'set' || isWide();
   document.querySelectorAll('#tabbar [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === 'set'));
   const up = rows.filter(r => r.date > today()).length;
   $('upN').hidden = !up;
@@ -254,8 +295,9 @@ function renderChrome() {
 function render(top = false) {
   const y = window.scrollY;
   Dd.close();
+  if (isWide() && cur === 'set') cur = 'mfa';
   renderChrome();
-  $('view').innerHTML = '<div class="tps narrow">' + ({ set: vSet, mfa: vMfa, trash: vTrash, pass: vPass, dev: vDev })[cur]() + '</div>';
+  $('view').innerHTML = '<div class="tps narrow">' + (isWide() ? vWide() : ({ set: vSet, mfa: vMfa, trash: vTrash, pass: vPass, dev: vDev, keys: vSet })[cur]()) + '</div>';
   if (cur === 'trash' && trashList === null && !trashBusy && !trashErr) loadTrash();
   if (cur === 'mfa') afterMfa();
   if (cur === 'dev' && devList === null && !devBusy && !devErr) loadDev();
@@ -264,19 +306,20 @@ function render(top = false) {
 
 function go(v, opts = {}) {
   const was = cur;
+  if (isWide() && v === 'set') v = 'mfa';
   cur = v;
-  if (v !== 'set' && !opts.pop && was !== v) history.pushState({ v }, '');
+  if (v !== 'set' && !opts.pop && was !== v && !isWide()) history.pushState({ v }, '');
   if (v === 'trash' && was !== 'trash') { trashList = null; trashErr = ''; }
   if (v === 'dev' && was !== 'dev') { devList = null; devErr = ''; }
   if (v === 'mfa' && was !== 'mfa') { mfaErr = ''; mfaSetup = null; mfaCodes = null; loadMfa(); }
   if (v !== 'mfa') { mfaPwVal = ''; mfaSetup = null; mfaCodes = null; }
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
-  render(true);
+  render(!isWide());
 }
 
 async function logout() {
   const q = readQueue();
-  if (q.length && !(await showConfirm('Còn ' + q.length + ' thay đổi chưa đồng bộ. Vẫn đăng xuất?', 'Đăng xuất'))) return;
+  if (!(await showConfirm(q.length ? 'Còn ' + q.length + ' thay đổi chưa đồng bộ sẽ mất. Vẫn đăng xuất?' : 'Đăng xuất khỏi tài khoản này?', 'Đăng xuất'))) return;
   try { await Api.logout(); } catch {}
   try { localStorage.removeItem(MFA_KEY()); } catch {}
   Auth.wipe();
@@ -286,7 +329,7 @@ async function logout() {
 const ACT = {
   mfaReload: () => { mfaErr = ''; mfa = null; render(); loadMfa(); },
   mfaTotpOn: b => mfaDo(b, async () => {
-    const pw = needPw(); if (!pw) return;
+    const pw = await askPw('Bật ứng dụng xác thực', 'Nhập mật khẩu hiện tại để tiếp tục.'); if (!pw) return;
     mfaSetup = await Api.mfa('totpBegin', { pw });
     await loadQr();
     render();
@@ -305,15 +348,14 @@ const ACT = {
     toast('Đã bật TOTP');
   }),
   mfaTotpOff: b => mfaDo(b, async () => {
-    const pw = needPw(); if (!pw) return;
-    if (!(await showConfirm('Tắt TOTP? Tài khoản sẽ kém an toàn hơn.', 'Tắt TOTP'))) return;
+    const pw = await askPw('Tắt TOTP?', 'Tài khoản sẽ kém an toàn hơn. Nhập mật khẩu để xác nhận.', 'Tắt TOTP', true); if (!pw) return;
     await Api.mfa('totpOff', { pw });
     setMfa(await Api.mfa('status'));
     render();
     toast('Đã tắt TOTP');
   }),
   mfaKeyAdd: b => mfaDo(b, async () => {
-    const pw = needPw(); if (!pw) return;
+    const pw = await askPw('Thêm passkey', 'Nhập mật khẩu hiện tại để tiếp tục.'); if (!pw) return;
     const o = await Api.mfa('passkeyOptions', { pw });
     const credential = await Fido.create(o.options);
     const r = await Api.mfa('passkeyAdd', { token: o.token, credential, name: ($('mfaKeyName') || {}).value || '' });
@@ -324,16 +366,14 @@ const ACT = {
     toast('Đã thêm khóa');
   }),
   mfaKeyDel: b => mfaDo(b, async () => {
-    const pw = needPw(); if (!pw) return;
-    if (!(await showConfirm('Xóa khóa này khỏi tài khoản?', 'Xóa khóa'))) return;
+    const pw = await askPw('Xóa khóa này?', 'Nhập mật khẩu để xóa khóa khỏi tài khoản.', 'Xóa khóa', true); if (!pw) return;
     await Api.mfa('passkeyRemove', { pw, id: b.dataset.id });
     setMfa(await Api.mfa('status'));
     render();
     toast('Đã xóa khóa');
   }),
   mfaRecNew: b => mfaDo(b, async () => {
-    const pw = needPw(); if (!pw) return;
-    if (!(await showConfirm('Tạo mã dự phòng mới? Các mã cũ sẽ không dùng được nữa.', 'Tạo mã mới'))) return;
+    const pw = await askPw('Tạo mã dự phòng mới?', 'Các mã cũ sẽ không dùng được nữa. Nhập mật khẩu để xác nhận.', 'Tạo mã mới'); if (!pw) return;
     const r = await Api.mfa('recoveryNew', { pw });
     mfaCodes = r.recovery;
     setMfa(await Api.mfa('status'));
@@ -434,14 +474,15 @@ document.addEventListener('click', e => {
 $('tabbar').addEventListener('click', e => {
   const b = e.target.closest('[data-tab]');
   if (!b) return;
-  if (b.dataset.tab === 'set') { if (cur !== 'set') go('set'); else window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+  if (b.dataset.tab === 'set') { if (cur !== 'set' && !isWide()) go('set'); else window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
   location.href = 'index.html#' + b.dataset.tab;
 });
 $('back').onclick = () => {
   if (history.state && history.state.v) history.back();
   else go('set', { pop: true });
 };
-window.addEventListener('popstate', () => { if (cur !== 'set') go('set', { pop: true }); });
+window.addEventListener('popstate', () => { if (!isWide() && cur !== 'set') go('set', { pop: true }); });
+window.matchMedia('(min-width:1024px)').addEventListener('change', () => render());
 document.querySelectorAll('dialog.sheet').forEach(d => d.addEventListener('click', e => { if (e.target === d) d.close(); }));
 
 Api.onExpired(() => gotoLogin('expired'));
