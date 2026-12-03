@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const { route, readBody, HttpError, hashPassword, loadSettings, getAll, cfg } = require('./_lib');
 const sb = require('./_sb');
 const M = require('./_mfa');
+const { sweep, hardDeleteUser } = require('./_sweep');
 const q = encodeURIComponent;
 
 const bad = m => new HttpError(400, 'BAD_REQUEST', m);
@@ -9,7 +10,7 @@ const ID_RE = /^[a-z0-9._-]{3,30}$/;
 const SHIFT_ID = /^[A-Za-z0-9_-]{1,40}$/;
 const STATUSES = ['ACTIVE', 'DISABLED']; // khớp check constraint trong schema.sql
 const ROLES = ['user', 'admin'];
-const SET_KEYS = ['REGISTER_ENABLED', 'SESSION_DAYS', 'LOGIN_MAX_FAILS', 'LOGIN_WINDOW_MIN', 'MAX_BATCH', 'TRASH_DAYS'];
+const SET_KEYS = ['REGISTER_ENABLED', 'SESSION_DAYS', 'LOGIN_MAX_FAILS', 'LOGIN_WINDOW_MIN', 'MAX_BATCH', 'TRASH_DAYS', 'ACCOUNT_TRASH_DAYS', 'LOG_DAYS'];
 const s = (v, n = 200) => String(v == null ? '' : v).trim().slice(0, n);
 const n = v => (Number.isFinite(Number(v)) ? Number(v) : 0);
 
@@ -68,7 +69,7 @@ const diffRow = (oldR, body) => {
   return o;
 };
 const QUIET = ['users', 'shifts', 'catalog', 'dbTables', 'dbRows'];      // chỉ đọc: không ghi log
-const SELF_LOG = ['dbSave', 'dbDelete', 'catalogSave'];                   // tự ghi log (kèm giá trị trước/sau) sau khi thành công
+const SELF_LOG = ['dbSave', 'dbDelete', 'catalogSave', 'sweepNow'];                   // tự ghi log (kèm giá trị trước/sau) sau khi thành công
 const logAct = (actor, action, target, detail) =>
   sb.sbq('POST', 'admin_log', { body: { actor, action, target: String(target || '').slice(0, 200), detail }, prefer: 'return=minimal' })
     .catch(e => console.error('[admin_log]', e.detail || e.message));
@@ -124,12 +125,21 @@ const coerce = (c, v) => {
   return String(v == null ? '' : v).slice(0, 20000);
 };
 
+// Cập nhật tài khoản nhưng bỏ qua tài khoản đang trong thùng rác (tránh vô tình mở khóa người đã xóa).
+const colMissing = e => !!e && (['42703', 'PGRST204'].includes(e.pg) || /deleted_at/.test(e.detail || ''));
+const patchAcc = async (qs, body) => {
+  try { return await sb.sbq('PATCH', 'accounts?select=user_id&deleted_at=is.null&' + qs, { body, prefer: 'return=representation' }); }
+  catch (e) {
+    if (!colMissing(e)) throw e;    // chưa chạy migrate_deleted_at.sql
+    return sb.sbq('PATCH', 'accounts?select=user_id&' + qs, { body, prefer: 'return=representation' });
+  }
+};
+
 const ACTIONS = {
   users: async () => {
     const [accR, sh, tp, pk, lf, set, rc] = await Promise.all([
-      // last_seen_at có thể chưa tồn tại (chưa chạy migrate): rơi về truy vấn cũ
-      getAll('accounts?select=user_id,role,status,created_at,last_seen_at&order=user_id').then(r => ({ r, ok: true }))
-        .catch(() => getAll('accounts?select=user_id,role,status,created_at&order=user_id').then(r => ({ r, ok: false }))),
+      // select=* để không lỗi khi cột last_seen_at / deleted_at chưa có; hash chỉ nằm trong RAM máy chủ, không gửi ra
+      getAll('accounts?select=*&order=user_id').then(r => ({ r })),
       getAll('shifts?select=user_id,deleted_at&order=id'),
       getAll('mfa_totp?select=user_id&order=user_id'),
       getAll('mfa_credentials?select=user_id&order=user_id'),
@@ -138,6 +148,7 @@ const ACTIONS = {
       getAll('mfa_recovery?select=user_id,used_at,code_enc&order=user_id').catch(() => getAll('mfa_recovery?select=user_id,used_at&order=user_id'))
     ]);
     const acc = accR.r;
+    const hasCol = c => !acc.length || c in acc[0];
     const rec = {};
     rc.forEach(x => { const o = rec[x.user_id] || (rec[x.user_id] = { left: 0, show: 0 }); if (!x.used_at) { o.left++; if (x.code_enc) o.show++; } });
     const cnt = {}, trash = {}, totp = new Set(tp.map(x => x.user_id)), pks = {}, fails = {};
@@ -148,12 +159,13 @@ const ACTIONS = {
     (set || []).forEach(r => { values[r.key] = String(r.value == null ? '' : r.value); });
     return {
       users: acc.map(a => ({
-        id: a.user_id, role: a.role, status: a.status, created: a.created_at || null, seen: a.last_seen_at || null,
+        id: a.user_id, role: a.role, status: a.status, created: a.created_at || null, seen: a.last_seen_at || null, deleted: a.deleted_at || null,
         shifts: cnt[a.user_id] || 0, trash: trash[a.user_id] || 0,
         totp: totp.has(a.user_id), passkeys: pks[a.user_id] || 0, fails: fails[a.user_id] || 0, rec: rec[a.user_id] || { left: 0, show: 0 }
       })),
       settings: values,
-      seenOk: accR.ok,
+      seenOk: hasCol('last_seen_at'),
+      delOk: hasCol('deleted_at'),
       effective: { ...cfg }
     };
   },
@@ -173,8 +185,8 @@ const ACTIONS = {
     if (id === me && ((body.status && body.status !== 'ACTIVE') || (body.role && body.role !== 'admin'))) {
       throw bad('Không thể tự khóa hoặc tự hạ quyền chính mình');
     }
-    const got = await sb.sbq('PATCH', 'accounts?select=user_id&user_id=eq.' + q(id), { body, prefer: 'return=representation' });
-    if (!got.length) throw bad('Tài khoản không tồn tại');
+    const got = await patchAcc('user_id=eq.' + q(id), body);
+    if (!got.length) throw bad('Tài khoản không tồn tại hoặc đang nằm trong thùng rác');
     return true;
   },
 
@@ -221,7 +233,7 @@ const ACTIONS = {
       if (!adm.some(a => !ids.includes(a.user_id))) throw bad('Không thể khóa hết admin đang hoạt động');
     }
     if (b.op === 'lock' || b.op === 'unlock') {
-      const got = await sb.sbq('PATCH', 'accounts?select=user_id&' + inList, { body: { status: b.op === 'lock' ? 'DISABLED' : 'ACTIVE' }, prefer: 'return=representation' });
+      const got = await patchAcc(inList, { status: b.op === 'lock' ? 'DISABLED' : 'ACTIVE' });
       return { done: got.length };
     }
     if (b.op === 'clearFails') {
@@ -236,19 +248,48 @@ const ACTIONS = {
     return true;
   },
 
+  // Xóa mềm: khóa tài khoản + đánh dấu deleted_at. Dữ liệu giữ nguyên, tự xóa vĩnh viễn sau ACCOUNT_TRASH_DAYS ngày.
   userDelete: async (b, me) => {
     const id = uidOf(b.uid);
     if (id === me) throw bad('Không thể tự xóa chính mình');
-    if (s(b.confirm, 40).toLowerCase() !== id) throw bad('Mã xác nhận không khớp');
-    const del = t => sb.sbq('DELETE', t + '?user_id=eq.' + q(id), { prefer: 'return=minimal' });
-    await del('shifts');
-    await del('profiles');
-    await del('mfa_totp');
-    await del('mfa_credentials');
-    await del('login_fail');
-    await M.cleanup(id);
-    await del('accounts');
+    const a = await sb.accInfo(id);
+    if (!a.found) throw bad('Tài khoản không tồn tại');
+    if (String(a.role).toLowerCase() === 'admin' && a.status === 'ACTIVE') {
+      const adm = await sb.sbq('GET', 'accounts?select=user_id&role=eq.admin&status=eq.ACTIVE');
+      if (!adm.some(x => x.user_id !== id)) throw bad('Không thể xóa admin cuối cùng');
+    }
+    try {
+      await sb.sbq('PATCH', 'accounts?select=user_id&user_id=eq.' + q(id), { body: { status: 'DISABLED', deleted_at: new Date().toISOString() }, prefer: 'return=minimal' });
+    } catch (e) {
+      if (colMissing(e)) throw bad('Chưa có cột accounts.deleted_at: hãy chạy migrate_deleted_at.sql trên Supabase');
+      throw e;
+    }
     return true;
+  },
+
+  userRestore: async b => {
+    const id = uidOf(b.uid);
+    const got = await sb.sbq('PATCH', 'accounts?select=user_id&deleted_at=not.is.null&user_id=eq.' + q(id), { body: { deleted_at: null, status: 'ACTIVE' }, prefer: 'return=representation' });
+    if (!got.length) throw bad('Tài khoản này không nằm trong thùng rác');
+    return true;
+  },
+
+  // Xóa vĩnh viễn: chỉ áp dụng cho tài khoản đang trong thùng rác, phải gõ lại mã để xác nhận.
+  userPurge: async (b, me) => {
+    const id = uidOf(b.uid);
+    if (id === me) throw bad('Không thể tự xóa chính mình');
+    if (s(b.confirm, 40).toLowerCase() !== id) throw bad('Mã xác nhận không khớp');
+    const row = await sb.sbq('GET', 'accounts?select=user_id&deleted_at=not.is.null&user_id=eq.' + q(id));
+    if (!row.length) throw bad('Chỉ xóa vĩnh viễn được tài khoản đang nằm trong thùng rác');
+    await hardDeleteUser(id);
+    return true;
+  },
+
+  // Dọn ngay: ca trong thùng rác, tài khoản đã xóa và nhật ký quá hạn.
+  sweepNow: async (b, me, audit) => {
+    const r = await sweep();
+    await audit('sweepNow', '', r);
+    return r;
   },
 
   shifts: async b => {

@@ -329,7 +329,10 @@
   const tdesc = t => (TBL[t.name] && TBL[t.name][1]) || '';
 
   function problems() {
-    const u = data.users, list = [];
+    const u = data.users.filter(x => !x.deleted), list = [];
+    if (data.delOk === false) list.push(['wn', 'alert', 'Chưa có cột accounts.deleted_at nên chưa dùng được thùng rác tài khoản. Chạy file migrate_deleted_at.sql rồi tải lại.', '']);
+    const dl = data.users.length - u.length;
+    if (dl) list.push(['wn', 'trash', dl + ' tài khoản đang trong thùng rác, sẽ tự xóa vĩnh viễn sau ' + data.effective.ACCOUNT_TRASH_DAYS + ' ngày. Vào Người dùng, lọc "Đã xóa" để khôi phục.', 'users']);
     if (data.seenOk === false) list.push(['wn', 'alert', 'Chưa có cột accounts.last_seen_at nên chưa hiện được "Hoạt động cuối". Chạy file migrate_last_seen.sql trên Supabase rồi tải lại.', '']);
     const adm2 = u.filter(x => x.role === 'admin' && x.status === 'ACTIVE' && !x.totp && !x.passkeys);
     if (adm2.length) list.push(['bad', 'alert', adm2.length + ' tài khoản admin chưa bật xác thực 2 lớp: ' + adm2.map(x => x.id).slice(0, 4).join(', ') + '. Nên bật vì admin có quyền xóa mọi dữ liệu.', 'users']);
@@ -358,7 +361,7 @@
 
   async function drawHome() {
     if (tab !== 'home' || !data) return;
-    const u = data.users, tot = u.reduce((a, x) => ({ s: a.s + x.shifts, t: a.t + x.trash }), { s: 0, t: 0 });
+    const u = data.users.filter(x => !x.deleted), tot = u.reduce((a, x) => ({ s: a.s + x.shifts, t: a.t + x.trash }), { s: 0, t: 0 });
     const act = u.filter(x => x.status === 'ACTIVE').length, with2 = u.filter(x => x.totp || x.passkeys).length;
     const kpi = (cls, ic, n, l, go) => '<' + (go ? 'button type="button" data-go="' + go + '"' : 'div') + ' class="kpi ' + cls + '"><span class="ki">' + ico(ic) + '</span><div><b>' + n + '</b><span>' + l + '</span></div></' + (go ? 'button' : 'div') + '>';
     const pr = problems(), bad = pr.filter(p => p[0] !== 'ok').length;
@@ -383,7 +386,15 @@
     fill('feedV', 'visit_log', 'Chưa có dòng nào. Mỗi lượt đăng nhập đáng lẽ phải được ghi vào đây, xem mục Nhật ký để biết cách kiểm tra.');
   }
 
+  function deletedRow(u) {
+    const left = Math.max(0, Math.ceil((data.effective.ACCOUNT_TRASH_DAYS || 30) - (Date.now() - new Date(u.deleted).getTime()) / 864e5));
+    return '<div class="u" data-u="' + esc(u.id) + '"><div class="u-top"><span class="u-av">' + esc(u.id.charAt(0).toUpperCase()) + '</span><div class="u-main"><span class="u-id">' + esc(u.id) + '</span><div class="u-tags">' +
+      '<span class="tag wn">Đã xóa ' + esc(ago(u.deleted)) + '</span><span class="tag mu">Tự xóa vĩnh viễn sau ' + left + ' ngày</span></div></div></div>' +
+      '<div class="u-stats"><div><span>Ca trực</span><b>' + u.shifts + (u.trash ? ' (+' + u.trash + ' trong thùng rác)' : '') + '</b></div><div><span>Ngày tạo</span><b>' + (u.created ? esc(short(u.created)) : '—') + '</b></div></div>' +
+      '<div class="u-act"><button type="button" class="btn sm primary" data-a="restore">Khôi phục</button><button type="button" class="btn sm danger" data-a="purge">Xóa vĩnh viễn</button></div></div>';
+  }
   function userRow(u) {
+    if (u.deleted) return deletedRow(u);
     const protect = isMe(u) || isLastAdmin(u);
     const has2 = u.totp || u.passkeys;
     const mfa = [u.totp ? 'Ứng dụng' : '', u.passkeys ? u.passkeys + ' passkey' : ''].filter(Boolean).join(' + ');
@@ -404,10 +415,10 @@
       (has2 ? '<button class="btn sm" data-a="rec">Mã dự phòng</button><button class="btn sm" data-a="mfaoff">Tắt 2 lớp</button>' : '') +
       (protect ? '' : '<button class="btn sm danger" data-a="del">Xóa tài khoản</button>') + '</div></div>';
   }
-  const UF = [['all', 'Tất cả'], ['admin', 'Quản trị viên'], ['locked', 'Đã khóa'], ['no2fa', 'Chưa bật 2 lớp'], ['fails', 'Có lần sai'], ['idle', 'Không dùng 30 ngày']];
+  const UF = [['all', 'Tất cả'], ['admin', 'Quản trị viên'], ['locked', 'Đã khóa'], ['no2fa', 'Chưa bật 2 lớp'], ['fails', 'Có lần sai'], ['idle', 'Không dùng 30 ngày'], ['deleted', 'Đã xóa']];
   function userList() {
     const q = filter.trim().toLowerCase();
-    let l = data.users.filter(u => u.id.includes(q));
+    let l = data.users.filter(u => u.id.includes(q) && (ufilter === 'deleted' ? !!u.deleted : !u.deleted));
     if (ufilter === 'admin') l = l.filter(u => u.role === 'admin');
     else if (ufilter === 'locked') l = l.filter(u => u.status !== 'ACTIVE');
     else if (ufilter === 'no2fa') l = l.filter(u => !u.totp && !u.passkeys);
@@ -462,7 +473,7 @@
       + '<div class="adm-tools"><label class="search">' + ico('search') + '<input id="q" type="search" placeholder="Tìm theo mã giáo viên" value="' + esc(filter) + '" aria-label="Tìm theo mã giáo viên" autocomplete="off" /></label>' +
       '<select id="usort" aria-label="Sắp xếp"><option value="id">Sắp xếp: mã A-Z</option><option value="shifts">Sắp xếp: nhiều ca nhất</option><option value="fails">Sắp xếp: sai mật khẩu nhiều nhất</option><option value="last">Sắp xếp: hoạt động gần nhất</option><option value="created">Sắp xếp: mới tạo nhất</option></select>' +
       '<span class="mu" id="uCnt"></span></div>'
-      + '<div class="adm-chips">' + UF.map(([k, l]) => '<button type="button" class="chip' + (ufilter === k ? ' on' : '') + '" data-uf="' + k + '">' + l + '</button>').join('') + '</div>'
+      + '<div class="adm-chips">' + UF.map(([k, l]) => '<button type="button" class="chip' + (ufilter === k ? ' on' : '') + '" data-uf="' + k + '">' + l + (k === 'deleted' ? ' · ' + data.users.filter(x => x.deleted).length : '') + '</button>').join('') + '</div>'
       + '<div class="bulk" id="bulk" hidden></div>'
       + '<div id="uList"></div><div id="shiftBox"></div>';
     $('usort').value = usort;
@@ -535,12 +546,19 @@
       await api('userMfaOff', { uid }); return refresh('Đã tắt xác thực 2 lớp của ' + uid);
     }
     if (a === 'del') {
-      const c = await ask({ title: 'Xóa tài khoản', msg: 'Xóa vĩnh viễn tài khoản và toàn bộ ca, hồ sơ, xác thực 2 lớp của ' + uid + '. Không thể khôi phục.', label: 'Gõ lại mã giáo viên để xác nhận', input: '', ok: 'Xóa vĩnh viễn', danger: true });
+      if (!await ask({ title: 'Xóa tài khoản', msg: 'Chuyển ' + uid + ' vào thùng rác? Họ bị khóa ngay, dữ liệu được giữ ' + data.effective.ACCOUNT_TRASH_DAYS + ' ngày và có thể khôi phục. Hết hạn sẽ tự xóa vĩnh viễn.', ok: 'Chuyển vào thùng rác', danger: true })) return;
+      await api('userDelete', { uid });
+      if (openUid === uid) openUid = '';
+      return refresh('Đã chuyển ' + uid + ' vào thùng rác');
+    }
+    if (a === 'restore') { await api('userRestore', { uid }); return refresh('Đã khôi phục ' + uid); }
+    if (a === 'purge') {
+      const c = await ask({ title: 'Xóa vĩnh viễn tài khoản', msg: 'Xóa vĩnh viễn tài khoản và toàn bộ ca, hồ sơ, xác thực 2 lớp của ' + uid + '. Không thể khôi phục.', label: 'Gõ lại mã giáo viên để xác nhận', input: '', ok: 'Xóa vĩnh viễn', danger: true });
       if (c === null) return;
       if (c.trim().toLowerCase() !== uid.toLowerCase()) return toast('Mã nhập lại không khớp, chưa xóa');
-      await api('userDelete', { uid, confirm: c });
+      await api('userPurge', { uid, confirm: c });
       if (openUid === uid) openUid = '';
-      return refresh('Đã xóa tài khoản ' + uid);
+      return refresh('Đã xóa vĩnh viễn ' + uid);
     }
   }
   async function shiftAction(a, sid) {
@@ -589,7 +607,9 @@
       LOGIN_MAX_FAILS: ['Số lần nhập sai tối đa', 'Nhập sai mật khẩu quá số lần này sẽ bị tạm khóa.'],
       LOGIN_WINDOW_MIN: ['Thời gian tạm khóa (phút)', 'Khoảng thời gian bị khóa hoặc cửa sổ đếm lần sai.'],
       MAX_BATCH: ['Số ca tối đa mỗi lần lưu', 'Giới hạn gửi lên cùng lúc để tránh quá tải.'],
-      TRASH_DAYS: ['Số ngày giữ thùng rác', 'Ca đã xóa được giữ bấy nhiêu ngày trước khi bị dọn.']
+      TRASH_DAYS: ['Số ngày giữ thùng rác (ca)', 'Ca đã xóa được giữ bấy nhiêu ngày trước khi bị dọn.'],
+      ACCOUNT_TRASH_DAYS: ['Số ngày giữ tài khoản đã xóa', 'Tài khoản trong thùng rác tự xóa vĩnh viễn sau bấy nhiêu ngày.'],
+      LOG_DAYS: ['Số ngày giữ nhật ký', 'Nhật ký quản trị và nhật ký truy cập cũ hơn sẽ bị dọn.']
     };
     const val = k => (data.settings[k] != null && data.settings[k] !== '' ? data.settings[k] : String(data.effective[k]));
     const reg = String(val('REGISTER_ENABLED')).toUpperCase() !== 'FALSE';
@@ -599,7 +619,13 @@
       + '<p class="hint">Tắt sau khi mọi giáo viên đã có tài khoản để tránh người ngoài tạo tài khoản.</p></div>'
       + '<div class="card"><div class="head"><h3>Giới hạn và thời gian</h3></div><div class="set-grid">'
       + Object.keys(D).map(k => '<label class="f"><span>' + esc(D[k][0]) + '</span><input type="number" min="1" step="1" inputmode="numeric" data-k="' + k + '" value="' + esc(val(k)) + '" /><small>' + esc(D[k][1]) + '</small></label>').join('') + '</div>'
-      + '<div><button class="btn primary" id="setSave">Lưu cài đặt</button></div></div>';
+      + '<div><button class="btn primary" id="setSave">Lưu cài đặt</button></div></div>'
+      + '<div class="card"><div class="head"><h3>Dọn dẹp</h3></div><p class="hint">Hằng ngày máy chủ tự dọn ca trong thùng rác, tài khoản đã xóa và nhật ký quá hạn (cần cấu hình cron, xem hướng dẫn kèm theo). Bạn cũng có thể dọn ngay bằng nút dưới đây.</p><div><button type="button" class="btn" id="setSweep">Dọn ngay</button></div></div>';
+    $('setSweep').onclick = () => run(async () => {
+      if (!await ask({ title: 'Dọn dẹp', msg: 'Xóa vĩnh viễn ca trong thùng rác quá ' + val('TRASH_DAYS') + ' ngày, tài khoản đã xóa quá ' + val('ACCOUNT_TRASH_DAYS') + ' ngày và nhật ký cũ hơn ' + val('LOG_DAYS') + ' ngày?', ok: 'Dọn ngay', danger: true })) return;
+      const r = await api('sweepNow');
+      toast('Đã dọn ' + r.shifts + ' ca, ' + r.accounts + ' tài khoản, ' + r.logs + ' dòng nhật ký');
+    });
     $('setSave').onclick = () => run(async () => {
       const values = { REGISTER_ENABLED: $('setReg').checked ? 'TRUE' : 'FALSE' };
       let bad = null;
@@ -698,7 +724,7 @@
 
   let dbMeta = [], T = null, cur = null, logName = 'admin_log';
   const St = { page: 0, size: 50, q: '', order: '', dir: 'desc', rows: [], total: 0, sel: new Set(), days: '', f: {} };
-  const ACTS = [['userSet', 'Khóa / đổi quyền'], ['userReset', 'Đặt lại mật khẩu'], ['userUnlock', 'Xóa lần sai'], ['userMfaOff', 'Tắt 2 lớp'], ['recShow', 'Xem mã dự phòng'], ['recIssue', 'Cấp mã dự phòng'], ['userDelete', 'Xóa tài khoản'], ['shiftOp', 'Thao tác ca'], ['purgeTrash', 'Dọn thùng rác'], ['settingsSave', 'Lưu cài đặt'], ['catalogSave', 'Lưu danh mục'], ['dbSave', 'Sửa / thêm dòng DB'], ['dbDelete', 'Xóa dòng DB'], ['userBulk', 'Thao tác hàng loạt']];
+  const ACTS = [['userSet', 'Khóa / đổi quyền'], ['userReset', 'Đặt lại mật khẩu'], ['userUnlock', 'Xóa lần sai'], ['userMfaOff', 'Tắt 2 lớp'], ['recShow', 'Xem mã dự phòng'], ['recIssue', 'Cấp mã dự phòng'], ['userDelete', 'Xóa tài khoản'], ['shiftOp', 'Thao tác ca'], ['purgeTrash', 'Dọn thùng rác'], ['settingsSave', 'Lưu cài đặt'], ['catalogSave', 'Lưu danh mục'], ['dbSave', 'Sửa / thêm dòng DB'], ['dbDelete', 'Xóa dòng DB'], ['userBulk', 'Thao tác hàng loạt'], ['userRestore', 'Khôi phục tài khoản'], ['userPurge', 'Xóa vĩnh viễn tài khoản'], ['sweepNow', 'Dọn dẹp']];
   const logFilters = () => {
     let x = '';
     if (T.cols.some(c => c.n === 'at')) x += '<select id="lgDays" aria-label="Khoảng thời gian"><option value="">Mọi lúc</option><option value="1">24 giờ qua</option><option value="7">7 ngày qua</option><option value="30">30 ngày qua</option></select>';

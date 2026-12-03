@@ -20,7 +20,9 @@ const DEFAULTS = {
   LOGIN_MAX_FAILS: 5,
   LOGIN_WINDOW_MIN: 15,
   MAX_BATCH: 200,
-  TRASH_DAYS: 30
+  TRASH_DAYS: 30,
+  ACCOUNT_TRASH_DAYS: 30,
+  LOG_DAYS: 180
 };
 const cfg = { ...DEFAULTS };
 let cfgAt = 0;
@@ -33,7 +35,7 @@ function applySettings(rows) {
     return v > 0 ? v : DEFAULTS[k];
   };
   cfg.REGISTER_ENABLED = m.REGISTER_ENABLED ? m.REGISTER_ENABLED.toUpperCase() !== 'FALSE' : DEFAULTS.REGISTER_ENABLED;
-  ['SESSION_DAYS', 'LOGIN_MAX_FAILS', 'LOGIN_WINDOW_MIN', 'MAX_BATCH', 'TRASH_DAYS'].forEach(k => { cfg[k] = n(k); });
+  ['SESSION_DAYS', 'LOGIN_MAX_FAILS', 'LOGIN_WINDOW_MIN', 'MAX_BATCH', 'TRASH_DAYS', 'ACCOUNT_TRASH_DAYS', 'LOG_DAYS'].forEach(k => { cfg[k] = n(k); });
 }
 
 async function loadSettings(force) {
