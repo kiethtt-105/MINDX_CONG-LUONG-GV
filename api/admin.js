@@ -7,7 +7,7 @@ const q = encodeURIComponent;
 const bad = m => new HttpError(400, 'BAD_REQUEST', m);
 const ID_RE = /^[a-z0-9._-]{3,30}$/;
 const SHIFT_ID = /^[A-Za-z0-9_-]{1,40}$/;
-const STATUSES = ['ACTIVE', 'LOCKED'];
+const STATUSES = ['ACTIVE', 'DISABLED']; // khớp check constraint trong schema.sql
 const ROLES = ['user', 'admin'];
 const SET_KEYS = ['REGISTER_ENABLED', 'SESSION_DAYS', 'LOGIN_MAX_FAILS', 'LOGIN_WINDOW_MIN', 'MAX_BATCH', 'TRASH_DAYS'];
 const s = (v, n = 200) => String(v == null ? '' : v).trim().slice(0, n);
@@ -31,7 +31,66 @@ const CAT = {
   shifts: { t: 'catalog_shifts', k: 'shift', f: (r, i) => ({ shift: s(r.shift, 60), time: s(r.time, 40), hours: r.hours === '' || r.hours == null ? null : Math.max(0, n(r.hours)), sort: i }), ok: r => r.shift }
 };
 
-const stampFail = (uid, act, target) => console.log('[admin]', uid, act, target || '');
+// Ghi nhật ký thao tác vào bảng admin_log (không làm hỏng thao tác chính nếu ghi lỗi).
+const pick = b => {
+  const o = {};
+  ['table', 'op', 'ids', 'days', 'status', 'role', 'key', 'keys'].forEach(k => { if (k in b) o[k] = b[k]; });
+  if (b.action === 'dbSave' && b.values && typeof b.values === 'object') o.fields = Object.keys(b.values);
+  return o;
+};
+const logAct = (actor, action, target, detail) =>
+  sb.sbq('POST', 'admin_log', { body: { actor, action, target: String(target || '').slice(0, 200), detail }, prefer: 'return=minimal' })
+    .catch(e => console.error('[admin_log]', e.detail || e.message));
+
+// ---- Trình duyệt cơ sở dữ liệu: bảng nào được xem / sửa / thêm, cột nào hiện ----
+// Kiểu cột: t chữ (tìm được) | a chữ sửa được | n số | b true/false | j JSON | e thời gian sửa được (trống = null) | d chỉ xem
+// Không bao giờ gửi ra: accounts.hash, mfa_totp.secret_enc (dùng "Đặt lại mật khẩu" / "Tắt 2 lớp" thay thế).
+const TB = (label, pk, cols, o = {}) => ({
+  label, pk, add: o.add !== false, edit: o.edit !== false, sort: o.sort || pk[0], dir: o.dir || 'asc',
+  cols: cols.split(' ').map(x => { const [n, t] = x.split(':'); return { n, t }; })
+});
+const DB = {
+  accounts: TB('Tài khoản', ['user_id'], 'user_id:t role:t status:t created_at:d updated_at:d', { add: false, sort: 'created_at', dir: 'desc' }),
+  profiles: TB('Hồ sơ', ['user_id'], 'user_id:t config:j hotkeys:j updated_at:d'),
+  shifts: TB('Ca trực', ['id'], 'id:t user_id:t date:a type:t bu:t shift:t start_time:t end_time:t salary:n link:t pct:n note:t class_code:t students:n checkouts:j cancel:b checked:b created_at:d updated_at:d deleted_at:e', { sort: 'date', dir: 'desc' }),
+  catalog_ranks: TB('Danh mục · Bậc lương', ['rank', 'type'], 'rank:t type:t rate:n use_pct:b flat:b'),
+  catalog_bus: TB('Danh mục · Cơ sở', ['bu'], 'bu:t name:t lane:t sort:n'),
+  catalog_shifts: TB('Danh mục · Ca', ['shift'], 'shift:t time:t hours:n sort:n'),
+  app_settings: TB('Cài đặt hệ thống', ['key'], 'key:t value:t updated_at:d'),
+  mfa_totp: TB('2 lớp · TOTP', ['user_id'], 'user_id:t enabled:b last_step:d created_at:d confirmed_at:d', { add: false, edit: false }),
+  mfa_credentials: TB('2 lớp · Passkey', ['credential_id'], 'credential_id:t user_id:t name:t alg:d counter:d transports:d created_at:d last_used_at:d', { add: false, edit: false, sort: 'created_at', dir: 'desc' }),
+  mfa_recovery: TB('2 lớp · Mã dự phòng', ['user_id', 'code_hash'], 'user_id:t code_hash:t used_at:d', { add: false, edit: false }),
+  mfa_fail: TB('Sai mã 2 lớp', ['user_id'], 'user_id:t n:d first_at:d', { add: false, edit: false }),
+  login_fail: TB('Sai mật khẩu', ['user_id'], 'user_id:t n:d first_at:d', { add: false, edit: false }),
+  admin_log: TB('Nhật ký quản trị', ['id'], 'id:d at:d actor:t action:t target:t detail:j', { add: false, edit: false, sort: 'at', dir: 'desc' }),
+  visit_log: TB('Nhật ký truy cập', ['id'], 'id:d at:d user_id:t result:t geo:t ua:t', { add: false, edit: false, sort: 'at', dir: 'desc' })
+};
+const tbl = name => {
+  if (!Object.hasOwn(DB, name)) throw bad('Bảng không hợp lệ');
+  return DB[name];
+};
+const dbErr = e => (e instanceof HttpError ? e : e && e.detail ? bad(e.detail) : e);
+const keyFilter = (t, key) => {
+  if (!key || typeof key !== 'object') throw bad('Thiếu khóa dòng');
+  return t.pk.map(k => {
+    if (key[k] == null || key[k] === '') throw bad('Thiếu khóa ' + k);
+    return k + '=eq.' + q(String(key[k]));
+  }).join('&');
+};
+const coerce = (c, v) => {
+  if (c.t === 'b') return v === true || v === 'true';
+  if (c.t === 'n') {
+    if (v === '' || v == null) return null;
+    if (!Number.isFinite(Number(v))) throw bad('"' + c.n + '" phải là số');
+    return Number(v);
+  }
+  if (c.t === 'e') return v === '' || v == null ? null : String(v).trim();
+  if (c.t === 'j') {
+    if (typeof v !== 'string') return v == null ? null : v;
+    try { return v.trim() === '' ? null : JSON.parse(v); } catch { throw bad('"' + c.n + '" không phải JSON hợp lệ'); }
+  }
+  return String(v == null ? '' : v).slice(0, 20000);
+};
 
 const ACTIONS = {
   users: async () => {
@@ -180,6 +239,70 @@ const ACTIONS = {
 
   catalog: () => sb.catalog(true),
 
+  dbTables: async () => ({
+    tables: await Promise.all(Object.entries(DB).map(async ([name, t]) => {
+      const r = await sb.sbq('GET', name + '?select=' + t.pk[0] + '&limit=1', { count: true });
+      return { name, label: t.label, pk: t.pk, cols: t.cols, add: t.add, edit: t.edit, sort: t.sort, dir: t.dir, count: r.total };
+    }))
+  }),
+
+  dbRows: async b => {
+    const t = tbl(b.table);
+    const size = Math.min(200, Math.max(10, Math.floor(n(b.size)) || 50));
+    const page = Math.max(0, Math.floor(n(b.page)));
+    const names = t.cols.map(c => c.n);
+    const ord = names.includes(b.order) ? b.order : t.sort;
+    const dir = b.dir === 'asc' ? 'asc' : b.dir === 'desc' ? 'desc' : t.dir;
+    let path = b.table + '?select=' + names.join(',') + '&order=' + ord + '.' + dir + (t.pk.includes(ord) ? '' : ',' + t.pk[0] + '.asc');
+    const term = s(b.q, 50).replace(/[,()*%\\"':]/g, ' ').trim();
+    const sc = t.cols.filter(c => c.t === 't').map(c => c.n + '.ilike.*' + term + '*');
+    if (term && sc.length) path += '&or=' + q('(' + sc.join(',') + ')');
+    try {
+      const rows = await sb.sbq('GET', path + '&limit=' + size + '&offset=' + page * size, { count: true });
+      return { rows: [...rows], total: rows.total };
+    } catch (e) { throw dbErr(e); }
+  },
+
+  // key có = sửa dòng đó (chỉ gửi cột đổi); không có key = thêm dòng mới
+  dbSave: async (b, me) => {
+    const t = tbl(b.table);
+    if (b.key && !t.edit) throw bad('Bảng này chỉ cho xem và xóa');
+    if (!b.key && !t.add) throw bad('Bảng này không cho thêm dòng');
+    const v = b.values && typeof b.values === 'object' ? b.values : {};
+    const body = {};
+    t.cols.forEach(c => {
+      if (!(c.n in v) || c.t === 'd') return;
+      if (b.key && t.pk.includes(c.n)) return;
+      body[c.n] = coerce(c, v[c.n]);
+    });
+    if (!b.key) Object.keys(body).forEach(k => { if (body[k] === null || body[k] === '') delete body[k]; });
+    if (!Object.keys(body).length) throw bad('Không có thay đổi');
+    if (b.table === 'accounts' && b.key && String(b.key.user_id) === me && ((body.status && body.status !== 'ACTIVE') || (body.role && body.role !== 'admin'))) {
+      throw bad('Không thể tự khóa hoặc tự hạ quyền chính mình');
+    }
+    try {
+      if (!b.key) return (await sb.sbq('POST', b.table, { body, prefer: 'return=representation' }))[0] || true;
+      const got = await sb.sbq('PATCH', b.table + '?' + keyFilter(t, b.key), { body, prefer: 'return=representation' });
+      if (!got.length) throw bad('Không tìm thấy dòng (có thể đã bị xóa)');
+      return got[0];
+    } catch (e) { throw dbErr(e); }
+  },
+
+  dbDelete: async (b, me) => {
+    const t = tbl(b.table);
+    const keys = Array.isArray(b.keys) ? b.keys.slice(0, 200) : [];
+    if (!keys.length) throw bad('Chưa chọn dòng nào');
+    if (b.table === 'accounts' && keys.some(k => k && String(k.user_id) === me)) throw bad('Không thể tự xóa chính mình');
+    let done = 0;
+    try {
+      for (const k of keys) {
+        const got = await sb.sbq('DELETE', b.table + '?select=' + t.pk[0] + '&' + keyFilter(t, k), { prefer: 'return=representation' });
+        done += got.length;
+      }
+    } catch (e) { throw dbErr(e); }
+    return { done };
+  },
+
   // Thay toàn bộ một bảng danh mục; nếu chèn lỗi thì khôi phục bản cũ.
   catalogSave: async b => {
     const c = Object.hasOwn(CAT, b.table) ? CAT[b.table] : null;
@@ -209,6 +332,6 @@ module.exports = route(['POST'], async req => {
   }
   const fn = Object.hasOwn(ACTIONS, b.action) ? ACTIONS[b.action] : null;
   if (!fn) throw new HttpError(400, 'UNKNOWN_ACTION', 'Hành động không hợp lệ');
-  if (!['users', 'shifts', 'catalog'].includes(b.action)) stampFail(me, b.action, b.uid || b.table);
+  if (!['users', 'shifts', 'catalog', 'dbTables', 'dbRows'].includes(b.action)) await logAct(me, b.action, b.uid || b.table || '', pick(b));
   return fn(b, me);
 });

@@ -30,11 +30,11 @@
   <style>
     /* Chỉ phần riêng của trang quản trị; màu, bo góc, nút, thẻ, bảng, dialog dùng chung app.css */
     /* app.css (màn rộng) đẩy .appbar xuống 60px để chừa thanh tab trên cùng của app; trang quản trị không có thanh đó */
-    .adm .appbar{top:0!important;padding-left:max(16px,calc((100% - 1100px)/2 + 16px))!important;padding-right:max(16px,calc((100% - 1100px)/2 + 16px))!important}
+    .adm .appbar{top:0!important;padding-left:max(16px,calc((100% - 1400px)/2 + 16px))!important;padding-right:max(16px,calc((100% - 1400px)/2 + 16px))!important}
     /* app.css biến .view thành grid/columns trên màn rộng; trang quản trị luôn là 1 cột */
     .adm main.view{display:block!important;columns:auto!important;grid-template-columns:none!important;padding-bottom:calc(48px + var(--sb))!important}
     .adm main.view>*{margin-left:0;margin-right:0;max-width:none}
-    .adm .view,.adm .view:not(:has(.col-a)){width:min(100%,1100px);max-width:none;margin:0 auto;padding:6px 16px calc(48px + var(--sb))}
+    .adm .view,.adm .view:not(:has(.col-a)){width:min(100%,1400px);max-width:none;margin:0 auto;padding:6px 16px calc(48px + var(--sb))}
     #toast{bottom:calc(24px + var(--sb))}
     .adm-tabs{display:flex;margin:10px 0 14px;overflow-x:auto;scrollbar-width:none}
     .adm-tabs::-webkit-scrollbar{display:none}
@@ -67,6 +67,29 @@
     .tbl.edit input.bad{border-color:var(--bad)!important;box-shadow:0 0 0 3px rgba(var(--pri-rgb),.14)}
     .set-grid input.bad{border-color:var(--bad)!important;box-shadow:0 0 0 3px rgba(var(--pri-rgb),.14)}
     .adm .card .head{flex-wrap:wrap}
+    /* ---- Cơ sở dữ liệu ---- */
+    .db-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+    .db-card{display:grid;gap:3px;text-align:left;padding:14px 16px;border:1px solid var(--line);border-radius:var(--r);background:var(--card);box-shadow:var(--sh)}
+    .db-card:hover{border-color:var(--pri)}
+    .db-card b{font-size:calc(15px*var(--fs,1))}
+    .db-card code{font-size:calc(12px*var(--fs,1));color:var(--mut)}
+    .db-card em{font-style:normal;font-weight:800;font-size:calc(22px*var(--fs,1));font-variant-numeric:tabular-nums}
+    .db-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+    .db-bar h3{font-size:calc(17px*var(--fs,1));font-weight:800}
+    .db-bar input[type=search]{flex:1;min-width:160px;max-width:300px}
+    .db-bar select{width:auto}
+    .dbt th[data-sort]{cursor:pointer;user-select:none}
+    .dbt th.on{color:var(--pri)}
+    .dbt tbody tr{cursor:pointer}
+    .dbt tbody tr:hover{background:var(--tint)}
+    .dbt td{max-width:260px;overflow:hidden;text-overflow:ellipsis}
+    .dbt td.pk{font-weight:700}
+    .dbt input[type=checkbox]{width:18px;height:18px;accent-color:var(--pri)}
+    .pager{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin-top:12px}
+    #rowBody{display:grid;gap:12px}
+    #rowBody .f small{font-weight:500;color:var(--mut)}
+    textarea.mono{height:auto;padding:10px 12px;font:13px/1.45 ui-monospace,Menlo,Consolas,monospace}
+    #rowBody textarea.bad{border-color:var(--bad)}
   </style>
 </head>
 <body class="adm">
@@ -80,6 +103,7 @@
   <main class="view" id="main" tabindex="-1">
     <div class="adm-tabs"><div class="seg" id="tabs" role="tablist">
       <button type="button" role="tab" class="on" data-t="users" aria-selected="true">Người dùng</button>
+      <button type="button" role="tab" data-t="db" aria-selected="false">Cơ sở dữ liệu</button>
       <button type="button" role="tab" data-t="settings" aria-selected="false">Cài đặt</button>
       <button type="button" role="tab" data-t="catalog" aria-selected="false">Danh mục</button>
     </div></div>
@@ -93,6 +117,14 @@
       <label class="f" id="askInW" hidden><span id="askInL"></span><input type="text" id="askIn" autocomplete="off" /></label>
     </div>
     <div class="sh-foot end"><button type="button" class="btn" id="askNo">Hủy</button><button type="button" class="btn primary" id="askOk">Đồng ý</button></div>
+  </dialog>
+
+  <dialog id="rowDlg" class="sheet" aria-labelledby="rowT">
+    <form id="rowForm" novalidate>
+      <div class="sh-head"><h2 id="rowT"></h2><button type="button" class="icon-btn" id="rowX" data-ic="close" aria-label="Đóng"></button></div>
+      <div class="sh-body" id="rowBody"></div>
+      <div class="sh-foot"><button type="button" class="btn danger" id="rowDel">Xóa dòng</button><button type="submit" class="btn primary" id="rowSave">Lưu</button></div>
+    </form>
   </dialog>
 
   <div id="toast" role="status" aria-live="polite"></div>
@@ -184,7 +216,7 @@
     const mfa = [u.totp ? 'TOTP' : '', u.passkeys ? u.passkeys + ' passkey' : ''].filter(Boolean).join(', ');
     return '<div class="u" data-u="' + esc(u.id) + '"><div class="u-top"><span class="u-id">' + esc(u.id) + '</span>' +
       (u.role === 'admin' ? '<span class="tag adm">admin</span>' : '') + (isMe(u) ? '<span class="tag mu">Bạn</span>' : '') +
-      (u.status === 'ACTIVE' ? '<span class="tag ok">Hoạt động</span>' : '<span class="tag wn">' + esc(u.status) + '</span>') +
+      (u.status === 'ACTIVE' ? '<span class="tag ok">Hoạt động</span>' : '<span class="tag wn">Đã khóa</span>') +
       (u.fails ? '<span class="tag wn">sai ' + u.fails + ' lần</span>' : '') + '</div>' +
       '<div class="u-meta">' + u.shifts + ' ca' + (u.trash ? ' (+' + u.trash + ' trong thùng rác)' : '') + ' · 2 lớp: ' + (mfa ? esc(mfa) : 'chưa bật') + '</div>' +
       '<div class="u-act"><button class="btn sm" data-a="shifts">Xem ca</button>' +
@@ -248,8 +280,8 @@
     if (!u) return;
     if (['toggle', 'role', 'del'].includes(a) && (isMe(u) || isLastAdmin(u))) return toast(isMe(u) ? 'Không thể thao tác trên chính tài khoản đang đăng nhập' : 'Không thể thao tác trên admin cuối cùng');
     if (a === 'toggle') {
-      const to = u.status === 'ACTIVE' ? 'LOCKED' : 'ACTIVE';
-      if (to === 'LOCKED' && !await ask({ title: 'Khóa tài khoản', msg: 'Khóa ' + uid + '? Họ sẽ bị đăng xuất sau tối đa 60 giây.', ok: 'Khóa', danger: true })) return;
+      const to = u.status === 'ACTIVE' ? 'DISABLED' : 'ACTIVE';
+      if (to === 'DISABLED' && !await ask({ title: 'Khóa tài khoản', msg: 'Khóa ' + uid + '? Họ sẽ bị đăng xuất sau tối đa 60 giây.', ok: 'Khóa', danger: true })) return;
       await api('userSet', { uid, status: to }); return refresh('Đã cập nhật trạng thái');
     }
     if (a === 'role') {
@@ -404,6 +436,143 @@
   });
   window.addEventListener('beforeunload', e => { if (tab === 'catalog' && dirty.size) { e.preventDefault(); e.returnValue = ''; } });
 
+  /* ---------- Cơ sở dữ liệu ---------- */
+  let dbMeta = [], T = null, cur = null;
+  const St = { page: 0, size: 50, q: '', order: '', dir: 'desc', rows: [], total: 0, sel: new Set() };
+  const keyOf = r => T.pk.reduce((o, k) => { o[k] = r[k]; return o; }, {});
+  const keyStr = r => JSON.stringify(T.pk.map(k => r[k]));
+  const when = s => /^\d{4}-\d\d-\d\dT/.test(s) ? new Date(s).toLocaleString('vi-VN') : s;
+  function cell(c, v) {
+    if (v == null) return '<span class="mu">null</span>';
+    if (c.t === 'b') return v ? '✓' : '–';
+    let t = Array.isArray(v) ? v.join(', ') : typeof v === 'object' ? JSON.stringify(v) : when(String(v));
+    return '<span title="' + esc(t.slice(0, 400)) + '">' + esc(t.length > 50 ? t.slice(0, 50) + '…' : t) + '</span>';
+  }
+
+  async function dbHome() {
+    T = null;
+    dbMeta = (await api('dbTables')).tables;
+    const sum = dbMeta.reduce((a, t) => a + t.count, 0);
+    pane.innerHTML = '<p class="hint" style="margin-bottom:12px">Toàn bộ ' + dbMeta.length + ' bảng · ' + sum + ' dòng. Chọn bảng để xem, tìm, sửa, thêm, xóa. Hash mật khẩu và khóa TOTP luôn được ẩn.</p><div class="db-grid">' +
+      dbMeta.map(t => '<button type="button" class="db-card" data-tb="' + t.name + '"><b>' + esc(t.label) + '</b><code>' + t.name + (t.edit ? '' : ' · chỉ xem') + '</code><em>' + t.count + '</em></button>').join('') + '</div>';
+  }
+
+  function dbOpen(name) {
+    T = dbMeta.find(t => t.name === name);
+    Object.assign(St, { page: 0, q: '', order: T.sort, dir: T.dir, sel: new Set() });
+    pane.innerHTML = '<div class="db-bar"><button type="button" class="btn sm" data-d="back">← Các bảng</button><h3>' + esc(T.label) + ' <span class="mu" id="dbCnt"></span></h3><span class="grow"></span>' +
+      '<input type="search" id="dbQ" placeholder="Tìm trong bảng" aria-label="Tìm trong bảng" autocomplete="off" />' +
+      '<select id="dbSize" aria-label="Số dòng mỗi trang"><option>25</option><option selected>50</option><option>100</option><option>200</option></select>' +
+      '<button type="button" class="btn sm" data-d="reload">Tải lại</button>' +
+      (T.add ? '<button type="button" class="btn sm primary" data-d="add">Thêm dòng</button>' : '') +
+      '<button type="button" class="btn sm danger" data-d="delSel" id="dbDelSel" hidden></button></div>' +
+      '<div class="card scroll-x" id="dbBox"></div><div class="pager" id="dbPg"></div>';
+    $('dbQ').oninput = e => { clearTimeout(dbOpen.h); dbOpen.h = setTimeout(() => { St.q = e.target.value; St.page = 0; run(dbLoad); }, 300); };
+    $('dbSize').onchange = e => { St.size = Number(e.target.value); St.page = 0; run(dbLoad); };
+    St.size = 50;
+    run(dbLoad);
+  }
+
+  async function dbLoad() {
+    const r = await api('dbRows', { table: T.name, page: St.page, size: St.size, q: St.q, order: St.order, dir: St.dir });
+    Object.assign(St, { rows: r.rows, total: r.total, sel: new Set() });
+    dbPaint();
+  }
+
+  function dbPaint() {
+    if (!T || !$('dbBox')) return;
+    const pk = new Set(T.pk);
+    $('dbBox').innerHTML = '<table class="tbl dbt"><thead><tr><th class="c"><input type="checkbox" id="dbAll" aria-label="Chọn tất cả" /></th>' +
+      T.cols.map(c => '<th data-sort="' + c.n + '"' + (St.order === c.n ? ' class="on"' : '') + '>' + esc(c.n) + (St.order === c.n ? (St.dir === 'asc' ? ' ▲' : ' ▼') : '') + '</th>').join('') + '</tr></thead><tbody>' +
+      (St.rows.length ? St.rows.map(r => '<tr data-k="' + esc(keyStr(r)) + '"><td class="c"><input type="checkbox" class="sel" aria-label="Chọn dòng" /></td>' +
+        T.cols.map(c => '<td' + (pk.has(c.n) ? ' class="pk"' : '') + '>' + cell(c, r[c.n]) + '</td>').join('') + '</tr>').join('') :
+        '<tr><td colspan="' + (T.cols.length + 1) + '" class="mu">Không có dòng nào.</td></tr>') + '</tbody></table>';
+    const from = St.total ? St.page * St.size + 1 : 0, to = Math.min(St.total, (St.page + 1) * St.size);
+    $('dbCnt').textContent = '(' + St.total + ' dòng)';
+    $('dbPg').innerHTML = '<span class="mu">' + from + '–' + to + ' / ' + St.total + '</span><button type="button" class="btn sm" data-d="prev"' + (St.page ? '' : ' disabled') + '>Trước</button><button type="button" class="btn sm" data-d="next"' + (to < St.total ? '' : ' disabled') + '>Sau</button>';
+    dbSel();
+  }
+
+  function dbSel() {
+    const b = $('dbDelSel'); if (!b) return;
+    b.hidden = !St.sel.size;
+    b.textContent = 'Xóa ' + St.sel.size + ' dòng đã chọn';
+  }
+
+  function dbRowOf(tr) { return St.rows.find(r => keyStr(r) === tr.dataset.k); }
+
+  // Mở form xem / sửa / thêm một dòng
+  function dbForm(row) {
+    cur = row; const isNew = !row, view = !isNew && !T.edit;
+    $('rowT').textContent = (isNew ? 'Thêm dòng · ' : view ? 'Xem dòng · ' : 'Sửa dòng · ') + T.label;
+    $('rowBody').innerHTML = T.cols.filter(c => !(isNew && c.t === 'd')).map(c => {
+      const ro = view || c.t === 'd' || (!isNew && T.pk.includes(c.n)), id = 'rf_' + c.n, v = row ? row[c.n] : null;
+      const lb = '<span>' + esc(c.n) + (T.pk.includes(c.n) ? ' <small>khóa</small>' : '') + '</span>';
+      if (c.t === 'b') return '<label class="switch"><input type="checkbox" id="' + id + '"' + (v === true ? ' checked' : '') + (ro ? ' disabled' : '') + ' /><i></i><span>' + esc(c.n) + '</span></label>';
+      if (c.t === 'j') return '<label class="f">' + lb + '<textarea class="mono" id="' + id + '" rows="6"' + (ro ? ' readonly' : '') + '>' + esc(v == null ? '' : JSON.stringify(v, null, 2)) + '</textarea></label>';
+      const sv = v == null ? '' : Array.isArray(v) ? v.join(', ') : typeof v === 'object' ? JSON.stringify(v) : String(v);
+      return '<label class="f">' + lb + '<input type="' + (c.t === 'n' ? 'number" step="any' : 'text') + '" id="' + id + '" value="' + esc(sv) + '"' + (ro ? ' readonly class="ro"' : '') + (c.t === 'e' ? ' placeholder="trống = null"' : '') + ' autocomplete="off" /></label>';
+    }).join('');
+    $('rowDel').hidden = isNew; $('rowSave').hidden = view;
+    $('rowDlg').showModal();
+  }
+
+  const sameVal = (c, v, old) => c.t === 'j' ? JSON.stringify(v) === JSON.stringify(old == null ? null : old) : c.t === 'b' ? v === (old === true) : String(v == null ? '' : v) === String(old == null ? '' : old);
+
+  $('rowForm').onsubmit = e => {
+    e.preventDefault();
+    run(async () => {
+      const isNew = !cur, vals = {}; let badEl = null;
+      T.cols.forEach(c => {
+        const el = $('rf_' + c.n); if (!el || el.disabled || el.readOnly) return;
+        el.classList.remove('bad');
+        let v = c.t === 'b' ? el.checked : el.value;
+        if (c.t === 'j') {
+          if (v.trim() === '') v = null;
+          else try { v = JSON.parse(v); } catch (x) { el.classList.add('bad'); badEl = badEl || el; return; }
+        } else if (c.t === 'n' || c.t === 'e') v = v.trim() === '' ? null : v.trim();
+        if (isNew ? !(v === null || v === '' || (c.t === 'b' && v === false)) : !sameVal(c, v, cur[c.n])) vals[c.n] = v;
+      });
+      if (badEl) { badEl.focus(); return toast('JSON không hợp lệ'); }
+      if (!Object.keys(vals).length) return toast('Không có thay đổi');
+      await api('dbSave', { table: T.name, key: isNew ? undefined : keyOf(cur), values: vals });
+      $('rowDlg').close(); toast(isNew ? 'Đã thêm dòng' : 'Đã lưu dòng');
+      await dbLoad();
+    });
+  };
+  $('rowX').onclick = () => $('rowDlg').close();
+
+  async function dbDelete(rows) {
+    const extra = T.name === 'accounts' ? ' Tài khoản bị xóa sẽ kéo theo toàn bộ ca, hồ sơ và 2 lớp của họ.' : '';
+    if (!await ask({ title: 'Xóa khỏi ' + T.name, msg: 'Xóa vĩnh viễn ' + rows.length + ' dòng? Không thể khôi phục.' + extra, ok: 'Xóa vĩnh viễn', danger: true })) return;
+    const r = await api('dbDelete', { table: T.name, keys: rows.map(keyOf) });
+    if ($('rowDlg').open) $('rowDlg').close();
+    toast('Đã xóa ' + r.done + ' dòng');
+    await dbLoad();
+  }
+  $('rowDel').onclick = () => run(() => dbDelete([cur]));
+
+  pane.addEventListener('click', e => {
+    if (tab !== 'db') return;
+    const tb = e.target.closest('[data-tb]'); if (tb) return dbOpen(tb.dataset.tb);
+    const d = e.target.closest('[data-d]');
+    if (d) {
+      const a = d.dataset.d;
+      if (a === 'back') return run(dbHome);
+      if (a === 'reload') return run(dbLoad);
+      if (a === 'add') return dbForm(null);
+      if (a === 'prev') { St.page--; return run(dbLoad); }
+      if (a === 'next') { St.page++; return run(dbLoad); }
+      if (a === 'delSel') return run(() => dbDelete(St.rows.filter(r => St.sel.has(keyStr(r)))));
+    }
+    const th = e.target.closest('th[data-sort]');
+    if (th) { const c = th.dataset.sort; St.dir = St.order === c && St.dir === 'asc' ? 'desc' : 'asc'; St.order = c; St.page = 0; return run(dbLoad); }
+    if (e.target.id === 'dbAll') { St.sel = new Set(e.target.checked ? St.rows.map(keyStr) : []); pane.querySelectorAll('.sel').forEach(x => { x.checked = e.target.checked; }); return dbSel(); }
+    const tr = e.target.closest('tr[data-k]'); if (!tr) return;
+    if (e.target.classList.contains('sel')) { e.target.checked ? St.sel.add(tr.dataset.k) : St.sel.delete(tr.dataset.k); return dbSel(); }
+    const row = dbRowOf(tr); if (row) dbForm(row);
+  });
+
   /* ---------- Chuyển tab ---------- */
   async function show(t) {
     if (tab === 'catalog' && dirty.size) {
@@ -420,6 +589,7 @@
     await run(async () => {
       if (t === 'users') { await loadUsers(); drawUsers(); }
       else if (t === 'settings') { await loadUsers(); drawSettings(); }
+      else if (t === 'db') await dbHome();
       else { cat = await api('catalog'); drawCatalog(); }
     });
   }

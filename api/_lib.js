@@ -68,7 +68,8 @@ async function sb(method, path, opts = {}) {
   const { url, key } = conf();
   const headers = { apikey: key };
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
-  if (opts.prefer) headers.Prefer = opts.prefer;
+  const pref = [opts.prefer, opts.count ? 'count=exact' : ''].filter(Boolean).join(',');
+  if (pref) headers.Prefer = pref;
   let r;
   try {
     r = await fetch(url + '/rest/v1/' + path, {
@@ -88,6 +89,10 @@ async function sb(method, path, opts = {}) {
     e.pg = json && json.code ? String(json.code) : '';
     e.detail = json && json.message ? String(json.message) : text.slice(0, 200);
     throw e;
+  }
+  if (opts.count && Array.isArray(json)) {
+    const m = /\/(\d+)$/.exec(r.headers.get('content-range') || '');
+    json.total = m ? Number(m[1]) : json.length;
   }
   return json;
 }
