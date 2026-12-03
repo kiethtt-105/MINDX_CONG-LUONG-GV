@@ -699,14 +699,54 @@ function tRow(r) {
     + `<td class="tm">${esc(r.start) || '—'} ${fmtFull(r.date)}${rsHtml(r.id)}</td>`
     + `<td>${kindOf(r)}</td><td>${esc(roleOf(r))}</td>`
     + `<td>${esc(ohOf(r))}${url ? ` <a href="${esc(url)}" target="_blank" rel="noopener">LMS ↗</a>` : ''}${coStat(r) ? `<small class="rw-note">${esc(coStat(r))}</small>` : ''}${r.note ? `<small class="rw-note">${esc(r.note)}</small>` : ''}</td>`
+    + `<td class="c info-c"><button type="button" class="eye-b" data-act="rowInfo" aria-label="Xem đầy đủ thông tin ca" title="Xem đầy đủ thông tin ca">${ico('eye')}</button></td>`
     + `<td>${esc(r.bu) || '—'}</td><td class="c">${r.cancel ? 0 : Number(r.students) || 0}</td><td class="c">${congOf(r)}</td>`
     + `<td class="sal">${mny(r.salary)}${warn}</td>`
     + `<td class="c"><button type="button" class="st-pill ${r.check ? 'ok' : 'no'}" data-act="chk" aria-pressed="${r.check ? 'true' : 'false'}">${r.check ? 'Checked' : 'Unchecked'}</button>${r.cancel ? ' <span class="tag cancel">Cancel</span>' : ''}</td></tr>`;
 }
 
+// Xem đầy đủ thông tin 1 ca (hiện cả lương thật của ca đó, không phụ thuộc nút ẩn lương ở trên)
+function showRowInfo(id) {
+  const r = findRow(id);
+  if (!r) return;
+  let d = $('infoDlg');
+  if (!d) {
+    d = document.createElement('dialog');
+    d.id = 'infoDlg';
+    d.className = 'sheet';
+    d.setAttribute('aria-labelledby', 'infoTitle');
+    d.innerHTML = '<div class="sh-head"><h2 id="infoTitle">Thông tin ca</h2><button type="button" class="icon-btn" id="infoClose" aria-label="Đóng"></button></div><div class="sh-body" id="infoBody"></div><div class="sh-foot end"><button type="button" class="btn" id="infoEdit">Sửa ca</button><button type="button" class="btn primary" id="infoOk">Đóng</button></div>';
+    document.body.appendChild(d);
+    $('infoClose').innerHTML = ico('close');
+  }
+  const url = safeUrl(r.link), exp = calcSalary(r);
+  const co = (r.checkouts || []).filter(x => x && (x.link || x.tps || x.status));
+  const rowsInfo = [
+    ['Ngày', fmtFull(r.date)],
+    ['Giờ', [r.start, r.end].filter(Boolean).join(' – ') + (congOf(r) ? ' (' + congOf(r) + ' giờ)' : '')],
+    ['Loại', kindOf(r) + ' · ' + roleOf(r)],
+    ['Lớp / OH', ohOf(r)],
+    ['Mã lớp', r.classCode],
+    ['Ca / Shift', r.shift],
+    ['Cơ sở', r.bu],
+    ['Học viên', r.cancel ? '0 (đã cancel)' : String(Number(r.students) || 0)],
+    ['Lương', money(r.salary) + (exp && exp !== r.salary ? '  ·  theo đơn giá: ' + money(exp) : '')],
+    ['Trạng thái', (r.check ? 'Checked' : 'Unchecked') + (r.cancel ? ' · Cancel' : '')],
+    ['Checkout / Passed', coStat(r)],
+    ['Ghi chú', r.note]
+  ].filter(x => x[1] && String(x[1]).trim());
+  $('infoBody').innerHTML = '<dl class="info-dl">' + rowsInfo.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')
+    + (url ? `<div><dt>Link LMS</dt><dd><a href="${esc(url)}" target="_blank" rel="noopener">Mở LMS ↗</a></dd></div>` : '') + '</dl>'
+    + (co.length ? '<div class="info-co"><b>Checkout</b>' + co.map((x, i) => `<div>HV ${i + 1}: ${esc([x.candidate, x.course, x.status].filter(Boolean).join(' · ') || '—')}${safeUrl(x.link) ? ` · <a href="${esc(safeUrl(x.link))}" target="_blank" rel="noopener">Link</a>` : ''}</div>`).join('') + '</div>' : '');
+  $('infoTitle').textContent = 'Ca ' + r.type + ' · ' + fmtFull(r.date);
+  $('infoClose').onclick = $('infoOk').onclick = () => d.close();
+  $('infoEdit').onclick = () => { d.close(); openForm(id); };
+  d.showModal();
+}
+
 function tableHtml(list) {
   const LIM = 300;
-  return '<table class="tps-tbl"><thead><tr><th class="ic-c"></th><th>Thời gian</th><th>Loại</th><th>Vai trò</th><th>Lớp/OH</th><th>Cơ sở</th><th class="c">Students</th><th class="c">Công</th><th>Lương</th><th class="c">Trạng thái</th></tr></thead><tbody>'
+  return '<table class="tps-tbl"><thead><tr><th class="ic-c"></th><th>Thời gian</th><th>Loại</th><th>Vai trò</th><th>Lớp/OH</th><th class="info-c"></th><th>Cơ sở</th><th class="c">Students</th><th class="c">Công</th><th>Lương</th><th class="c">Trạng thái</th></tr></thead><tbody>'
     + list.slice(0, LIM).map(tRow).join('') + '</tbody></table>'
     + (list.length > LIM ? `<p class="hint more">Hiển thị ${LIM}/${list.length} ca mới nhất · thu hẹp bộ lọc để xem thêm.</p>` : '');
 }
@@ -1917,6 +1957,7 @@ const ACT = {
   calView: b => { calView = b.dataset.v === 'week' ? 'week' : 'month'; renderAll(); },
   saveCfg,
   unlockCfg: unlockProfile,
+  rowInfo: b => { const row = b.closest('[data-id]'); if (row) showRowInfo(row.dataset.id); },
   pfEye: () => { pfShow = !pfShow; renderAll(); },
   lockCfg: pfLock,
   applyRank,
