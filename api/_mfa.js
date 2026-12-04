@@ -1,6 +1,6 @@
 const crypto = require('crypto');
-const { HttpError, getEnv, cfg } = require('./_lib');
-const { sbq } = require('./_sb');
+const { HttpError, getEnv, cfg, db } = require('./_lib');
+const { sbq } = db;
 
 const TOTP_STEP = 30;
 const TOTP_WINDOW = 1;
@@ -399,6 +399,6 @@ module.exports = {
   rekey, signToken, readToken, status, methods, failCheck, failHit, failClear, attempt,
   checkTotp, beginTotp, confirmTotp, makeRecovery, useRecovery, cleanup,
   regOptions, regVerify, authOptions, authVerify, loginOptions, loginVerify,
-  totpRow, credList, recoveryLeft, sbq,
+  totpRow, credList, recoveryLeft,
   _t: { b32, hotp, totpMatch, cbor, coseToKey, seal, open, otpUri, b64u }
 };

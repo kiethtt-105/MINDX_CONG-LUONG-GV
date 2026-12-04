@@ -1,10 +1,194 @@
-// Báo cáo tổng hợp, số liệu theo thời gian, phát hiện bất thường, sức khỏe hệ thống. Chỉ đọc.
-const { HttpError, getAll, sb: rest, cfg } = require('./_lib');
-const sb = require('./_sb');
-const { missing } = require('./_sessreg');
-const q = encodeURIComponent;
+// Tác vụ vận hành (chỉ admin / cron gọi): dọn dẹp dữ liệu quá hạn, sao lưu - khôi phục, báo cáo & phát hiện bất thường.
+// Gộp từ _sweep.js + _backup.js + _insights.js.
+const crypto = require('crypto');
+const zlib = require('zlib');
+const { HttpError, getAll, sb: rest, cfg, settingsReady, bad, q, missing, PAY, isFixedType, db } = require('./_lib');
+const M = require('./_mfa');
 
-const bad = m => new HttpError(400, 'BAD_REQUEST', m);
+// ================= Dọn dẹp (dùng chung cho admin "Dọn ngay" và cron hằng ngày) =================
+const iso = days => new Date(Date.now() - days * 864e5).toISOString();
+
+// Xóa vĩnh viễn một tài khoản cùng toàn bộ dữ liệu liên quan.
+async function hardDeleteUser(id) {
+  const del = t => db.sbq('DELETE', t + '?user_id=eq.' + q(id), { prefer: 'return=minimal' });
+  await del('shifts');
+  await del('profiles');
+  await del('mfa_totp');
+  await del('mfa_credentials');
+  await del('login_fail');
+  try { await del('mfa_fail'); } catch (e) { if (!missing(e)) throw e; }
+  try { await del('user_sessions'); } catch (e) { if (!missing(e)) throw e; }
+  await M.cleanup(id);
+  await del('accounts');
+}
+
+async function sweep() {
+  if (!settingsReady()) throw new HttpError(503, 'SETTINGS_UNAVAILABLE', 'Chưa đọc được cài đặt hệ thống, đã hủy dọn dẹp');
+  const out = { shifts: 0, accounts: 0, logs: 0 };
+  // 1) ca trong thùng rác quá TRASH_DAYS
+  out.shifts = (await db.sbq('DELETE', 'shifts?select=id&deleted_at=lt.' + q(iso(cfg.TRASH_DAYS)), { prefer: 'return=representation' })).length;
+  // 2) tài khoản đã xóa quá ACCOUNT_TRASH_DAYS (chỉ lấy tài khoản vẫn đang DISABLED để chắc chắn không xóa nhầm người đang dùng)
+  try {
+    const old = await db.sbq('GET', 'accounts?select=user_id&status=eq.DISABLED&deleted_at=lt.' + q(iso(cfg.ACCOUNT_TRASH_DAYS)) + '&limit=50');
+    for (const a of old) { await hardDeleteUser(a.user_id); out.accounts++; }
+  } catch (e) { if (!missing(e)) throw e; }
+  // 3) nhật ký quá LOG_DAYS
+  for (const t of ['admin_log', 'visit_log']) {
+    try {
+      out.logs += (await db.sbq('DELETE', t + '?select=id&at=lt.' + q(iso(cfg.LOG_DAYS)), { prefer: 'return=representation' })).length;
+    } catch (e) { if (!missing(e)) throw e; }
+  }
+  // 4) bộ đếm sai mật khẩu / mã 2 lớp đã quá cửa sổ (mã đăng nhập tùy ý nên bảng này có thể phình ra)
+  for (const t of ['login_fail', 'mfa_fail']) {
+    try { await db.sbq('DELETE', t + '?first_at=lt.' + q(iso(1)), { prefer: 'return=minimal' }); }
+    catch (e) { if (!missing(e)) throw e; }
+  }
+  // 5) phiên đã hết hạn hơn 1 ngày (cookie tương ứng không còn dùng được)
+  try { await db.sbq('DELETE', 'user_sessions?expires_at=lt.' + q(iso(1)), { prefer: 'return=minimal' }); }
+  catch (e) { if (!missing(e)) throw e; }
+  return out;
+}
+
+
+// ================= Sao lưu và khôi phục =================
+// Tệp sao lưu: JSON gzip, mã hóa AES-256-GCM bằng khóa dẫn từ mật khẩu sao lưu (scrypt),
+// vì trong đó có hash mật khẩu và khóa 2 lớp. Khôi phục không bao giờ xóa dòng.
+// Giới hạn thân yêu cầu / phản hồi của Vercel là 4,5 MB
+const MAX_FILE = 4_200_000;
+// pk: khóa chính. secure: tài khoản và 2 lớp, không bao giờ ghi đè dòng đang có.
+const SPEC = [
+  { t: 'accounts', pk: ['user_id'], secure: true },
+  { t: 'mfa_totp', pk: ['user_id'], secure: true, own: true },
+  { t: 'mfa_credentials', pk: ['credential_id'], secure: true, own: true },
+  { t: 'mfa_recovery', pk: ['user_id', 'code_hash'], secure: true, own: true },
+  { t: 'profiles', pk: ['user_id'] },
+  { t: 'catalog_ranks', pk: ['rank', 'type'] },
+  { t: 'catalog_bus', pk: ['bu'] },
+  { t: 'catalog_types', pk: ['type'] },
+  { t: 'catalog_shifts', pk: ['shift'] },
+  { t: 'catalog_rank_versions', pk: ['effective_from'] },
+  { t: 'app_settings', pk: ['key'] },
+  { t: 'shifts', pk: ['id'] }
+];
+
+const phrase = v => {
+  const p = String(v || '');
+  if (p.length < 12 || p.length > 200) throw bad('Mật khẩu sao lưu phải từ 12 đến 200 ký tự');
+  return p;
+};
+const derive = (p, salt) => new Promise((res, rej) =>
+  crypto.scrypt(p, salt, 32, { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }, (e, k) => (e ? rej(e) : res(k))));
+
+async function readTable(s) {
+  try { return await getAll(s.t + '?select=*&order=' + s.pk.join(',')); }
+  catch (e) { if (missing(e)) return null; throw e; }
+}
+
+async function create(passphrase) {
+  const p = phrase(passphrase);
+  const tables = {}, counts = {};
+  for (const s of SPEC) {
+    const rows = await readTable(s);
+    if (rows) { tables[s.t] = rows; counts[s.t] = rows.length; }
+  }
+  const at = new Date().toISOString();
+  const plain = zlib.gzipSync(Buffer.from(JSON.stringify({ at, tables })));
+  const salt = crypto.randomBytes(16), iv = crypto.randomBytes(12);
+  const c = crypto.createCipheriv('aes-256-gcm', await derive(p, salt), iv);
+  c.setAAD(Buffer.from('gv-backup:1'));
+  const data = Buffer.concat([c.update(plain), c.final()]);
+  const file = JSON.stringify({ format: 'gv-backup', v: 1, at, salt: salt.toString('base64'), iv: iv.toString('base64'), tag: c.getAuthTag().toString('base64'), data: data.toString('base64') });
+  if (file.length > MAX_FILE) throw bad('Dữ liệu quá lớn để sao lưu qua web (trên 4 MB). Hãy dùng chức năng backup / pg_dump của Supabase.');
+  return { file, name: 'gv-backup-' + at.slice(0, 16).replace(/[:T]/g, '-') + '.json', counts, at };
+}
+
+async function openFile(file, passphrase) {
+  const p = phrase(passphrase);
+  if (typeof file !== 'string' || !file || file.length > MAX_FILE) throw bad('Tệp sao lưu không hợp lệ hoặc quá lớn');
+  let f;
+  try { f = JSON.parse(file); } catch { throw bad('Tệp sao lưu không phải JSON'); }
+  if (!f || f.format !== 'gv-backup' || f.v !== 1) throw bad('Không phải tệp sao lưu của ứng dụng này');
+  try {
+    const d = crypto.createDecipheriv('aes-256-gcm', await derive(p, Buffer.from(f.salt, 'base64')), Buffer.from(f.iv, 'base64'), { authTagLength: 16 });
+    d.setAAD(Buffer.from('gv-backup:1'));
+    d.setAuthTag(Buffer.from(f.tag, 'base64'));
+    const plain = Buffer.concat([d.update(Buffer.from(f.data, 'base64')), d.final()]);
+    const body = JSON.parse(zlib.gunzipSync(plain, { maxOutputLength: 100 * 1024 * 1024 }).toString());
+    if (!body || typeof body.tables !== 'object') throw new Error('shape');
+    return body;
+  } catch { throw bad('Sai mật khẩu sao lưu hoặc tệp đã hỏng'); }
+}
+
+const keyOf = (s, r) => JSON.stringify(s.pk.map(k => String(r[k])));
+
+// So tệp với dữ liệu hiện tại: bảng nào thiếu bao nhiêu dòng.
+async function plan(body) {
+  const out = [];
+  for (const s of SPEC) {
+    const rows = body.tables[s.t];
+    if (!Array.isArray(rows)) continue;
+    let live;
+    try { live = await getAll(s.t + '?select=' + s.pk.join(',') + '&order=' + s.pk.join(',')); }
+    catch (e) { if (!missing(e)) throw e; out.push({ s, rows, fresh: [], old: [], absent: true }); continue; }
+    const have = new Set(live.map(r => keyOf(s, r)));
+    const fresh = [], old = [];
+    rows.forEach(r => { if (r && s.pk.every(k => r[k] != null)) (have.has(keyOf(s, r)) ? old : fresh).push(r); });
+    out.push({ s, rows, fresh, old });
+  }
+  return out;
+}
+
+async function inspect(file, passphrase) {
+  const body = await openFile(file, passphrase);
+  return {
+    at: body.at,
+    tables: (await plan(body)).map(x => ({ name: x.s.t, inFile: x.rows.length, missing: x.fresh.length, existing: x.old.length, secure: !!x.s.secure, absent: !!x.absent }))
+  };
+}
+
+// Ghi theo lô; lô lỗi thì ghi từng dòng để một dòng xung đột không chặn cả bảng.
+async function write(path, rows, prefer, res) {
+  for (let i = 0; i < rows.length; i += 500) {
+    const part = rows.slice(i, i + 500);
+    try { await rest('POST', path, { body: part, prefer }); res.written += part.length; }
+    catch (e) {
+      if (!/^23/.test(e.pg || '')) throw e;
+      for (const r of part) {
+        try { await rest('POST', path, { body: [r], prefer }); res.written++; }
+        catch (e2) { if (!/^23/.test(e2.pg || '')) throw e2; res.failed++; }
+      }
+    }
+  }
+}
+
+async function restore(file, passphrase, mode) {
+  const body = await openFile(file, passphrase);
+  const list = await plan(body);
+  const result = {};
+  const newUsers = new Set();
+  const now = new Date().toISOString();
+  for (const x of list) {
+    const { s } = x;
+    if (x.absent) { result[s.t] = { written: 0, failed: 0, skipped: x.rows.length }; continue; }
+    const res = result[s.t] = { written: 0, failed: 0, skipped: 0 };
+    let fresh = x.fresh, old = !s.secure && mode === 'overwrite' ? x.old : [];
+    if (s.t === 'accounts') {
+      // cookie cũ của tài khoản được tạo lại không được sống lại
+      fresh = fresh.map(r => ('sessions_valid_after' in r ? { ...r, sessions_valid_after: now, sessions_keep_sid: null } : r));
+    }
+    // 2 lớp chỉ trả lại cho tài khoản vừa được tạo lại: không hồi sinh passkey đã gỡ hay mã dự phòng đã dùng
+    if (s.own) fresh = fresh.filter(r => newUsers.has(r.user_id));
+    const base = s.t + '?on_conflict=' + s.pk.map(q).join(',');
+    await write(base, fresh, 'resolution=ignore-duplicates,return=minimal', res);
+    if (s.t === 'accounts') fresh.forEach(r => newUsers.add(r.user_id));
+    await write(base, old, 'resolution=merge-duplicates,return=minimal', res);
+    res.skipped = x.rows.length - res.written - res.failed;
+  }
+  return { mode, at: body.at, tables: result };
+}
+
+
+// ================= Báo cáo, số liệu theo thời gian, bất thường, sức khỏe hệ thống (chỉ đọc) =================
 const TZ = 7 * 36e5;                       // giờ Việt Nam
 const dayVN = t => new Date(new Date(t).getTime() + TZ).toISOString().slice(0, 10);
 const addDays = (iso, n) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
@@ -89,8 +273,6 @@ async function trend(b) {
   return { from, to, by, logDays: cfg.LOG_DAYS, points: [...map.values()].map(x => ({ ...x, teachers: x.teachers.size, users: x.users.size })) };
 }
 
-// Hằng số lương khớp CONFIG.PAY trong app.js
-const PAY = { FIXED: { base: 80000, perStudent: 30000, cap: 300000, cancel: 50000 }, MAKEUP: { moreThan: 3, fullPct: 100, partialPct: 75 } };
 function rankOf(config, date) {
   let h = [];
   try { h = JSON.parse(config.rankHistory || '[]'); } catch {}
@@ -100,15 +282,14 @@ function rankOf(config, date) {
   for (const x of h) { if (x.from <= date) r = x.rank; else break; }
   return r;
 }
-// Cùng công thức với calcSalary() ở app.js. null = không đủ dữ liệu để kiểm tra.
+// Cùng công thức với calcSalary() (db.calcSalary). null = không đủ dữ liệu để kiểm tra.
 function expected(r, config, cat) {
-  const st = Number(r.students) || 0;
-  if (r.type === 'FIXED') return r.cancel === true ? PAY.FIXED.cancel : Math.min(PAY.FIXED.base + st * PAY.FIXED.perStudent, PAY.FIXED.cap);
+  if (isFixedType(r.type)) return db.calcSalary(r);
   const rank = rankOf(config, r.date);
-  const k = sb.ranksAt(cat, r.date).find(x => x.rank === rank && x.type === r.type);
+  const k = db.ranksAt(cat, r.date).find(x => x.rank === rank && x.type === r.type);
   const hours = hoursOf(r);
   if (!k || !hours) return null;
-  if (r.type === 'MAKEUP') return Math.round(k.rate * hours * ((st > PAY.MAKEUP.moreThan ? PAY.MAKEUP.fullPct : PAY.MAKEUP.partialPct) / 100));
+  if (r.type === 'MAKEUP') return db.calcSalary(r, k.rate, hours);
   if (k.usePct) return Math.round(k.rate * hours * ((Number(r.pct) || 100) / 100));
   return Math.round(k.rate * hours);
 }
@@ -180,7 +361,7 @@ async function anomalies(b) {
   const [rows, prof, cat, visits] = await Promise.all([
     liveShifts(from, to, 'id,user_id,date,type,start_time,end_time,students,salary,pct,cancel,checked'),
     profiles(),
-    sb.catalog(true),
+    db.catalog(true),
     // lấy thêm 60 ngày trước đó làm nền để biết nơi đăng nhập quen thuộc
     logRows('visit_log?select=at,user_id,result,geo&at=gte.' + q(startUtc(addDays(from, -60))) + '&at=lt.' + q(startUtc(addDays(to, 1))) + '&order=at,id')
   ]);
@@ -258,4 +439,9 @@ async function health() {
   return { at: new Date().toISOString(), node: process.version, region: env.VERCEL_REGION || '', commit: String(env.VERCEL_GIT_COMMIT_SHA || '').slice(0, 7), checks, tables };
 }
 
-module.exports = { report, trend, anomalies, health, _t: { shiftFindings, loginFindings, expected, bucketOf } };
+
+module.exports = {
+  sweep, hardDeleteUser,
+  backup: { create, inspect, restore },
+  insights: { report, trend, anomalies, health, _t: { shiftFindings, loginFindings, expected, bucketOf } }
+};

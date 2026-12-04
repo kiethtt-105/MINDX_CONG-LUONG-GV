@@ -1,11 +1,7 @@
 const crypto = require('crypto');
-const { route, readBody, HttpError, hashPassword, sessions, loadSettings, getAll, cfg } = require('./_lib');
-const insights = require('./_insights');
-const backup = require('./_backup');
-const sb = require('./_sb');
+const { route, readBody, HttpError, hashPassword, sessions, loadSettings, getAll, cfg, q, db } = require('./_lib');
 const M = require('./_mfa');
-const { sweep, hardDeleteUser } = require('./_sweep');
-const q = encodeURIComponent;
+const { sweep, hardDeleteUser, backup, insights } = require('./_ops');
 
 const bad = m => new HttpError(400, 'BAD_REQUEST', m);
 const ID_RE = /^[a-z0-9._-]{3,30}$/;
@@ -73,7 +69,7 @@ const diffRow = (oldR, body) => {
 const QUIET = ['users', 'shifts', 'catalog', 'dbTables', 'dbRows', 'report', 'trend', 'anomalies', 'health', 'backupInspect'];      // chỉ đọc: không ghi log
 const SELF_LOG = ['dbSave', 'dbDelete', 'catalogSave', 'sweepNow', 'versionSave', 'versionDelete', 'backupCreate', 'backupRestore'];                   // tự ghi log (kèm giá trị trước/sau) sau khi thành công
 const logAct = (actor, action, target, detail) =>
-  sb.sbq('POST', 'admin_log', { body: { actor, action, target: String(target || '').slice(0, 200), detail }, prefer: 'return=minimal' })
+  db.sbq('POST', 'admin_log', { body: { actor, action, target: String(target || '').slice(0, 200), detail }, prefer: 'return=minimal' })
     .catch(e => console.error('[admin_log]', e.detail || e.message));
 
 // ---- Trình duyệt cơ sở dữ liệu: bảng nào được xem / sửa / thêm, cột nào hiện ----
@@ -132,10 +128,10 @@ const coerce = (c, v) => {
 // Cập nhật tài khoản nhưng bỏ qua tài khoản đang trong thùng rác (tránh vô tình mở khóa người đã xóa).
 const colMissing = e => !!e && (['42703', 'PGRST204'].includes(e.pg) || /deleted_at/.test(e.detail || ''));
 const patchAcc = async (qs, body) => {
-  try { return await sb.sbq('PATCH', 'accounts?select=user_id&deleted_at=is.null&' + qs, { body, prefer: 'return=representation' }); }
+  try { return await db.sbq('PATCH', 'accounts?select=user_id&deleted_at=is.null&' + qs, { body, prefer: 'return=representation' }); }
   catch (e) {
     if (!colMissing(e)) throw e;    // chưa chạy migrate_deleted_at.sql
-    return sb.sbq('PATCH', 'accounts?select=user_id&' + qs, { body, prefer: 'return=representation' });
+    return db.sbq('PATCH', 'accounts?select=user_id&' + qs, { body, prefer: 'return=representation' });
   }
 };
 
@@ -145,7 +141,7 @@ const kick = (id, keep) => sessions.revokeAll(id, keep).catch(e => console.error
 // Xác nhận lại mật khẩu admin trước thao tác nhạy cảm (sao lưu / khôi phục).
 async function needPassword(uid, pw) {
   // không dùng 401 để trang quản trị khỏi đăng xuất
-  if (!(await sb.tryPassword(uid, pw)).ok) throw bad('Sai mật khẩu quản trị');
+  if (!(await db.tryPassword(uid, pw)).ok) throw bad('Sai mật khẩu quản trị');
 }
 
 const ACTIONS = {
@@ -168,12 +164,12 @@ const ACTIONS = {
     const rows = b.rows.map(r => CAT.ranks.f(r || {}));
     if (rows.some(r => !CAT.ranks.ok(r))) throw bad('Có dòng thiếu bậc hoặc loại trực');
     if (new Set(rows.map(CAT.ranks.key)).size !== rows.length) throw bad('Trùng bậc + loại trực');
-    const old = (await sb.sbq('GET', 'catalog_rank_versions?select=ranks&effective_from=eq.' + from))[0];
+    const old = (await db.sbq('GET', 'catalog_rank_versions?select=ranks&effective_from=eq.' + from))[0];
     if (old && b.replace !== true) throw bad('Đã có phiên bản cho ngày này, hãy chọn "Sửa" ở phiên bản đó');
-    await sb.sbq('POST', 'catalog_rank_versions?on_conflict=effective_from', {
+    await db.sbq('POST', 'catalog_rank_versions?on_conflict=effective_from', {
       body: { effective_from: from, ranks: rows, note: s(b.note, 200), created_by: me }, prefer: 'resolution=merge-duplicates,return=minimal'
     });
-    sb.catalogBust();
+    db.catalogBust();
     await audit('versionSave', from, { rows: rows.length, replaced: !!old, ...(old ? catDiff(CAT.ranks, old.ranks, rows) : {}) });
     return true;
   },
@@ -181,9 +177,9 @@ const ACTIONS = {
   versionDelete: async (b, me, audit) => {
     const from = s(b.from, 10);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(from)) throw bad('Ngày hiệu lực không hợp lệ');
-    const got = await sb.sbq('DELETE', 'catalog_rank_versions?effective_from=eq.' + from, { prefer: 'return=representation' });
+    const got = await db.sbq('DELETE', 'catalog_rank_versions?effective_from=eq.' + from, { prefer: 'return=representation' });
     if (!got.length) throw bad('Không tìm thấy phiên bản');
-    sb.catalogBust();
+    db.catalogBust();
     await audit('versionDelete', from, { rows: clipObj(got[0].ranks) });
     return true;
   },
@@ -200,7 +196,7 @@ const ACTIONS = {
     if (s(b.confirm, 20).toUpperCase() !== 'KHOI PHUC') throw bad('Gõ KHOI PHUC để xác nhận');
     if (!['missing', 'overwrite'].includes(b.mode)) throw bad('Chế độ khôi phục không hợp lệ');
     const out = await backup.restore(b.file, b.passphrase, b.mode);
-    sb.catalogBust();
+    db.catalogBust();
     await loadSettings(true);
     await audit('backupRestore', b.mode, out);
     return out;
@@ -211,10 +207,10 @@ const ACTIONS = {
       // select=* để không lỗi khi cột last_seen_at / deleted_at chưa có; hash chỉ nằm trong RAM máy chủ, không gửi ra
       getAll('accounts?select=*&order=user_id').then(r => ({ r })),
       getAll('shifts?select=user_id,deleted_at&order=id'),
-      getAll('mfa_totp?select=user_id&order=user_id'),
+      getAll('mfa_totp?select=user_id&enabled=is.true&order=user_id'),   // chỉ TOTP đã xác nhận, không tính bản đang cài dở
       getAll('mfa_credentials?select=user_id&order=user_id'),
       getAll('login_fail?select=user_id,n&order=user_id'),
-      sb.sbq('GET', 'app_settings?select=key,value'),
+      db.sbq('GET', 'app_settings?select=key,value'),
       getAll('mfa_recovery?select=user_id,used_at,code_enc&order=user_id').catch(() => getAll('mfa_recovery?select=user_id,used_at&order=user_id'))
     ]);
     const acc = accR.r;
@@ -264,16 +260,16 @@ const ACTIONS = {
   userReset: async (b, me, audit, ses) => {
     const id = uidOf(b.uid);
     const pw = crypto.randomBytes(9).toString('base64url');
-    await sb.accSetPass(id, await hashPassword(pw));
+    await db.accSetPass(id, await hashPassword(pw));
     await kick(id, id === me ? ses.sid : '');
-    await sb.failClear(id).catch(() => {});
+    await db.failClear(id).catch(() => {});
     return { password: pw };
   },
 
   userMfaOff: async b => {
     const id = uidOf(b.uid);
-    await sb.sbq('DELETE', 'mfa_totp?user_id=eq.' + q(id), { prefer: 'return=minimal' });
-    await sb.sbq('DELETE', 'mfa_credentials?user_id=eq.' + q(id), { prefer: 'return=minimal' });
+    await db.sbq('DELETE', 'mfa_totp?user_id=eq.' + q(id), { prefer: 'return=minimal' });
+    await db.sbq('DELETE', 'mfa_credentials?user_id=eq.' + q(id), { prefer: 'return=minimal' });
     await M.cleanup(id);
     return true;
   },
@@ -281,7 +277,7 @@ const ACTIONS = {
   // Xem lại mã dự phòng chưa dùng của một người (cần để cấp lại cho họ). Mã cũ chỉ có bản băm thì không xem lại được.
   recShow: async b => {
     const id = uidOf(b.uid);
-    const rows = await sb.sbq('GET', 'mfa_recovery?select=user_id,code_enc,used_at&user_id=eq.' + q(id) + '&order=used_at.desc.nullsfirst')
+    const rows = await db.sbq('GET', 'mfa_recovery?select=user_id,code_enc,used_at&user_id=eq.' + q(id) + '&order=used_at.desc.nullsfirst')
       .catch(() => []);
     return { total: rows.length, codes: rows.map(r => ({ code: decRec(r), used: !!r.used_at })).filter(x => x.code) };
   },
@@ -301,7 +297,7 @@ const ACTIONS = {
     const inList = 'user_id=in.(' + ids.map(q).join(',') + ')';
     if (b.op === 'lock') {
       if (ids.includes(me)) throw bad('Không thể tự khóa chính mình');
-      const adm = await sb.sbq('GET', 'accounts?select=user_id&role=eq.admin&status=eq.ACTIVE');
+      const adm = await db.sbq('GET', 'accounts?select=user_id&role=eq.admin&status=eq.ACTIVE');
       if (!adm.some(a => !ids.includes(a.user_id))) throw bad('Không thể khóa hết admin đang hoạt động');
     }
     if (b.op === 'lock' || b.op === 'unlock') {
@@ -315,14 +311,14 @@ const ACTIONS = {
       return { done: others.length };
     }
     if (b.op === 'clearFails') {
-      for (const id of ids) await sb.failClear(id).catch(() => {});
+      for (const id of ids) await db.failClear(id).catch(() => {});
       return { done: ids.length };
     }
     throw bad('Thao tác không hợp lệ');
   },
 
   userUnlock: async b => {
-    await sb.failClear(uidOf(b.uid));
+    await db.failClear(uidOf(b.uid));
     return true;
   },
 
@@ -330,14 +326,14 @@ const ACTIONS = {
   userDelete: async (b, me) => {
     const id = uidOf(b.uid);
     if (id === me) throw bad('Không thể tự xóa chính mình');
-    const a = await sb.accInfo(id);
+    const a = await db.accInfo(id);
     if (!a.found) throw bad('Tài khoản không tồn tại');
     if (String(a.role).toLowerCase() === 'admin' && a.status === 'ACTIVE') {
-      const adm = await sb.sbq('GET', 'accounts?select=user_id&role=eq.admin&status=eq.ACTIVE');
+      const adm = await db.sbq('GET', 'accounts?select=user_id&role=eq.admin&status=eq.ACTIVE');
       if (!adm.some(x => x.user_id !== id)) throw bad('Không thể xóa admin cuối cùng');
     }
     try {
-      await sb.sbq('PATCH', 'accounts?select=user_id&user_id=eq.' + q(id), { body: { status: 'DISABLED', deleted_at: new Date().toISOString() }, prefer: 'return=minimal' });
+      await db.sbq('PATCH', 'accounts?select=user_id&user_id=eq.' + q(id), { body: { status: 'DISABLED', deleted_at: new Date().toISOString() }, prefer: 'return=minimal' });
     } catch (e) {
       if (colMissing(e)) throw bad('Chưa có cột accounts.deleted_at: hãy chạy migrate_deleted_at.sql trên Supabase');
       throw e;
@@ -348,7 +344,7 @@ const ACTIONS = {
 
   userRestore: async b => {
     const id = uidOf(b.uid);
-    const got = await sb.sbq('PATCH', 'accounts?select=user_id&deleted_at=not.is.null&user_id=eq.' + q(id), { body: { deleted_at: null, status: 'ACTIVE' }, prefer: 'return=representation' });
+    const got = await db.sbq('PATCH', 'accounts?select=user_id&deleted_at=not.is.null&user_id=eq.' + q(id), { body: { deleted_at: null, status: 'ACTIVE' }, prefer: 'return=representation' });
     if (!got.length) throw bad('Tài khoản này không nằm trong thùng rác');
     return true;
   },
@@ -358,7 +354,7 @@ const ACTIONS = {
     const id = uidOf(b.uid);
     if (id === me) throw bad('Không thể tự xóa chính mình');
     if (s(b.confirm, 40).toLowerCase() !== id) throw bad('Mã xác nhận không khớp');
-    const row = await sb.sbq('GET', 'accounts?select=user_id&deleted_at=not.is.null&user_id=eq.' + q(id));
+    const row = await db.sbq('GET', 'accounts?select=user_id&deleted_at=not.is.null&user_id=eq.' + q(id));
     if (!row.length) throw bad('Chỉ xóa vĩnh viễn được tài khoản đang nằm trong thùng rác');
     await hardDeleteUser(id);
     return true;
@@ -373,7 +369,7 @@ const ACTIONS = {
 
   shifts: async b => {
     const id = uidOf(b.uid);
-    return sb.sbq('GET', 'shifts?select=id,date,type,bu,shift,start_time,end_time,class_code,students,salary,cancel,deleted_at&user_id=eq.' + q(id) + '&order=date.desc,id&limit=300');
+    return db.sbq('GET', 'shifts?select=id,date,type,bu,shift,start_time,end_time,class_code,students,salary,cancel,deleted_at&user_id=eq.' + q(id) + '&order=date.desc,id&limit=300');
   },
 
   // op: trash (xóa mềm) | restore | purge (xóa vĩnh viễn)
@@ -382,18 +378,18 @@ const ACTIONS = {
     const ids = idsOf(b.ids);
     const f = 'user_id=eq.' + q(id) + '&id=in.(' + ids.join(',') + ')';
     if (b.op === 'purge') {
-      await sb.sbq('DELETE', 'shifts?' + f, { prefer: 'return=minimal' });
+      await db.sbq('DELETE', 'shifts?' + f, { prefer: 'return=minimal' });
       return { done: ids.length };
     }
     if (b.op === 'trash') {
-      const got = await sb.sbq('PATCH', 'shifts?select=id&deleted_at=is.null&' + f, { body: { deleted_at: new Date().toISOString() }, prefer: 'return=representation' });
+      const got = await db.sbq('PATCH', 'shifts?select=id&deleted_at=is.null&' + f, { body: { deleted_at: new Date().toISOString() }, prefer: 'return=representation' });
       return { done: got.length };
     }
     if (b.op === 'restore') {
       let done = 0;
       for (const sid of ids) {
         try {
-          const got = await sb.sbq('PATCH', 'shifts?select=id&deleted_at=not.is.null&user_id=eq.' + q(id) + '&id=eq.' + q(sid), { body: { deleted_at: null }, prefer: 'return=representation' });
+          const got = await db.sbq('PATCH', 'shifts?select=id&deleted_at=not.is.null&user_id=eq.' + q(id) + '&id=eq.' + q(sid), { body: { deleted_at: null }, prefer: 'return=representation' });
           done += got.length;
         } catch (e) {
           if (e.pg !== '23505') throw e; // trùng ca đang hoạt động: bỏ qua
@@ -409,7 +405,7 @@ const ACTIONS = {
     if (!/^\d{1,5}$/.test(String(b.days == null ? '' : b.days).trim())) throw bad('Số ngày phải là số nguyên từ 0 trở lên');
     const days = Number(String(b.days).trim());
     const cut = new Date(Date.now() - days * 864e5).toISOString();
-    const got = await sb.sbq('DELETE', 'shifts?select=id&deleted_at=lt.' + q(cut), { prefer: 'return=representation' });
+    const got = await db.sbq('DELETE', 'shifts?select=id&deleted_at=lt.' + q(cut), { prefer: 'return=representation' });
     return { removed: got.length };
   },
 
@@ -428,18 +424,18 @@ const ACTIONS = {
       }
     });
     if (!rows.length) throw bad('Không có cài đặt hợp lệ');
-    await sb.sbq('POST', 'app_settings?on_conflict=key', { body: rows, prefer: 'resolution=merge-duplicates,return=minimal' });
+    await db.sbq('POST', 'app_settings?on_conflict=key', { body: rows, prefer: 'resolution=merge-duplicates,return=minimal' });
     await loadSettings(true);
     return true;
   },
 
-  catalog: () => sb.catalog(true),
+  catalog: () => db.catalog(true),
 
   dbTables: async () => ({
     // bảng chưa tạo (ví dụ chưa chạy migrate) thì bỏ qua thay vì làm hỏng cả trang
     tables: (await Promise.all(Object.entries(DB).map(async ([name, t]) => {
       try {
-        const r = await sb.sbq('GET', name + '?select=' + t.pk[0] + '&limit=1', { count: true });
+        const r = await db.sbq('GET', name + '?select=' + t.pk[0] + '&limit=1', { count: true });
         return { name, label: t.label, pk: t.pk, cols: t.cols, add: t.add, edit: t.edit, del: t.del, sort: t.sort, dir: t.dir, count: r.total };
       } catch { return null; }
     }))).filter(Boolean)
@@ -467,7 +463,7 @@ const ACTIONS = {
     }
     const tail = (flt.length ? '&' + flt.join('&') : '') + (term && sc.length ? '&or=' + q('(' + sc.join(',') + ')') : '') + '&limit=' + size + '&offset=' + page * size;
     try {
-      const rows = await sb.sbq('GET', mk + tail, { count: true });
+      const rows = await db.sbq('GET', mk + tail, { count: true });
       return { rows: [...rows], total: rows.total };
     } catch (e) { throw dbErr(e); }
   },
@@ -492,12 +488,12 @@ const ACTIONS = {
     const names = t.cols.map(c => c.n).join(',');   // luôn chọn cột cụ thể để không trả hash / secret về client
     try {
       if (!b.key) {
-        const row = (await sb.sbq('POST', b.table + '?select=' + names, { body, prefer: 'return=representation' }))[0] || true;
+        const row = (await db.sbq('POST', b.table + '?select=' + names, { body, prefer: 'return=representation' }))[0] || true;
         await audit('dbSave', b.table, { op: 'insert', values: clipObj(body) });
         return row;
       }
-      const before = (await sb.sbq('GET', b.table + '?select=' + names + '&' + keyFilter(t, b.key) + '&limit=1'))[0];
-      const got = await sb.sbq('PATCH', b.table + '?select=' + names + '&' + keyFilter(t, b.key), { body, prefer: 'return=representation' });
+      const before = (await db.sbq('GET', b.table + '?select=' + names + '&' + keyFilter(t, b.key) + '&limit=1'))[0];
+      const got = await db.sbq('PATCH', b.table + '?select=' + names + '&' + keyFilter(t, b.key), { body, prefer: 'return=representation' });
       if (!got.length) throw bad('Không tìm thấy dòng (có thể đã bị xóa)');
       await audit('dbSave', b.table, { op: 'update', key: b.key, changes: diffRow(before, body) });
       return got[0];
@@ -514,7 +510,7 @@ const ACTIONS = {
     const gone = [], names = t.cols.map(c => c.n).join(',');
     try {
       for (const k of keys) {
-        const got = await sb.sbq('DELETE', b.table + '?select=' + names + '&' + keyFilter(t, k), { prefer: 'return=representation' });
+        const got = await db.sbq('DELETE', b.table + '?select=' + names + '&' + keyFilter(t, k), { prefer: 'return=representation' });
         done += got.length;
         gone.push(...got);
       }
@@ -536,16 +532,16 @@ const ACTIONS = {
     if (!rows.length && ['ranks', 'bus'].includes(b.table)) throw bad('Không lưu danh mục rỗng cho bảng này');
     if (new Set(rows.map(c.key)).size !== rows.length) throw bad('Danh mục có dòng trùng khóa');
     const old = await getAll(c.t + '?select=*&order=' + c.k);
-    await sb.sbq('DELETE', c.t + '?' + c.k + '=not.is.null', { prefer: 'return=minimal' });
+    await db.sbq('DELETE', c.t + '?' + c.k + '=not.is.null', { prefer: 'return=minimal' });
     try {
-      if (rows.length) await sb.sbq('POST', c.t, { body: rows, prefer: 'return=minimal' });
+      if (rows.length) await db.sbq('POST', c.t, { body: rows, prefer: 'return=minimal' });
     } catch (e) {
       let restored = true;
-      if (old.length) await sb.sbq('POST', c.t, { body: old, prefer: 'return=minimal' }).catch(x => { restored = false; console.error('[catalogSave] mất bản cũ', c.t, JSON.stringify(old), x.detail || x.message); });
-      sb.catalogBust();
+      if (old.length) await db.sbq('POST', c.t, { body: old, prefer: 'return=minimal' }).catch(x => { restored = false; console.error('[catalogSave] mất bản cũ', c.t, JSON.stringify(old), x.detail || x.message); });
+      db.catalogBust();
       throw bad(restored ? 'Lưu danh mục thất bại, đã khôi phục bản cũ' : 'Lưu danh mục thất bại và KHÔNG khôi phục được bản cũ. Hãy khôi phục từ tệp sao lưu hoặc nhật ký máy chủ');
     }
-    sb.catalogBust();
+    db.catalogBust();
     const d = catDiff(c, old, rows);
     if (d.n.added || d.n.removed || d.n.changed) await audit('catalogSave', b.table, { rows: rows.length, ...d });
     return true;
@@ -555,7 +551,7 @@ const ACTIONS = {
 module.exports = route(['POST'], async req => {
   const b = readBody(req);
   const me = req.session.uid;
-  const a = await sb.accInfo(me);
+  const a = await db.accInfo(me);
   if (!a.found || a.status !== 'ACTIVE' || String(a.role).toLowerCase() !== 'admin') {
     throw new HttpError(403, 'FORBIDDEN', 'Bạn không có quyền quản trị');
   }

@@ -1,5 +1,4 @@
-const { str, HttpError, session, sessions, limiter, regLimiter, route, readBody, cfg, settingsReady, hashPassword, logVisit } = require('./_lib');
-const sb = require('./_sb');
+const { str, HttpError, session, sessions, limiter, regLimiter, route, readBody, cfg, settingsReady, hashPassword, logVisit, db } = require('./_lib');
 const M = require('./_mfa');
 
 const CODE_RE = /^[a-z0-9._-]{3,30}$/;
@@ -23,7 +22,7 @@ const ACTIONS = {
     const code = userCode(body.code);
     const pin = String(body.pin || '');
     if (!pin) throw new HttpError(400, 'NO_PIN', 'Vui lòng nhập mật khẩu');
-    const acc = await sb.tryPassword(code, pin);
+    const acc = await db.tryPassword(code, pin);
     if (!acc.ok || acc.status !== 'ACTIVE') {
       limiter.fail(req);
       await logVisit(req, code, 'fail');
@@ -49,7 +48,7 @@ const ACTIONS = {
       limiter.fail(req);
       throw new HttpError(401, 'BAD_MFA', 'Xác thực passkey thất bại');
     }
-    const acc = await sb.accInfo(uid);
+    const acc = await db.accInfo(uid);
     if (!acc.found || acc.status !== 'ACTIVE') throw new HttpError(401, 'BAD_LOGIN', 'Tài khoản không còn hoạt động');
     limiter.reset(req);
     const s = await session.start(req, res, uid);
@@ -80,11 +79,11 @@ const ACTIONS = {
       await logVisit(req, uid, 'fail_mfa');
       throw new HttpError(401, 'BAD_MFA', method === 'passkey' ? 'Xác thực passkey thất bại' : 'Mã không đúng hoặc đã dùng rồi');
     }
-    const acc = await sb.accInfo(uid);
+    const acc = await db.accInfo(uid);
     if (!acc.found || acc.status !== 'ACTIVE') throw new HttpError(401, 'BAD_LOGIN', 'Tài khoản không còn hoạt động');
     await M.failClear(uid);
     limiter.reset(req);
-    await sb.failClear(uid).catch(() => {});
+    await db.failClear(uid).catch(() => {});
     const s = await session.start(req, res, uid);
     await logVisit(req, uid, 'login');
     return { code: uid, role: 'owner', expiresAt: s.exp };
@@ -99,7 +98,7 @@ const ACTIONS = {
     const code = userCode(body.code);
     const pin = newPin(body.pin);
     const hash = await hashPassword(pin);
-    await sb.accCreate(code, hash);
+    await db.accCreate(code, hash);
     const s = await session.start(req, res, code);
     await logVisit(req, code, 'register');
     return { code, role: 'owner', expiresAt: s.exp };
@@ -108,10 +107,10 @@ const ACTIONS = {
   password: route(['POST'], async req => {
     const body = readBody(req);
     const uid = req.session.uid;
-    if (!(await sb.tryPassword(uid, body.old)).ok) throw new HttpError(401, 'BAD_LOGIN', 'Sai mật khẩu hiện tại');
+    if (!(await db.tryPassword(uid, body.old)).ok) throw new HttpError(401, 'BAD_LOGIN', 'Sai mật khẩu hiện tại');
     const pin = newPin(body.pin);
     const hash = await hashPassword(pin);
-    await sb.accSetPass(uid, hash);
+    await db.accSetPass(uid, hash);
     // đổi mật khẩu thì đăng xuất các thiết bị khác (bỏ qua nếu chưa chạy migrate)
     await sessions.revokeAll(uid, req.session.sid).catch(e => console.error('[revoke]', e.detail || e.message));
     return true;
@@ -119,7 +118,7 @@ const ACTIONS = {
 
   // Chỉ kiểm tra mật khẩu của người đang đăng nhập, không tạo phiên mới
   verifyPassword: route(['POST'], async req => {
-    if (!(await sb.tryPassword(req.session.uid, readBody(req).pin)).ok) throw new HttpError(401, 'BAD_LOGIN', 'Sai mật khẩu');
+    if (!(await db.tryPassword(req.session.uid, readBody(req).pin)).ok) throw new HttpError(401, 'BAD_LOGIN', 'Sai mật khẩu');
     return true;
   }),
 
@@ -127,10 +126,10 @@ const ACTIONS = {
     const body = readBody(req);
     const old = req.session.uid, code = userCode(body.code);
     if (code === old) throw new HttpError(400, 'BAD_CODE', 'Mã mới phải khác mã hiện tại');
-    if (!(await sb.tryPassword(old, body.pin)).ok) throw new HttpError(401, 'BAD_LOGIN', 'Sai mật khẩu hiện tại');
+    if (!(await db.tryPassword(old, body.pin)).ok) throw new HttpError(401, 'BAD_LOGIN', 'Sai mật khẩu hiện tại');
     const mfa = await M.rekey(old, code);
     try {
-      await sb.sbq('POST', 'rpc/change_user_code', { body: { p_old: old, p_new: code, p_totp: mfa.totp, p_rec: mfa.rec } });
+      await db.sbq('POST', 'rpc/change_user_code', { body: { p_old: old, p_new: code, p_totp: mfa.totp, p_rec: mfa.rec } });
     } catch (e) {
       if (e.pg === '23505') throw new HttpError(409, 'EXISTS', 'Mã giáo viên đã được sử dụng');
       throw e;

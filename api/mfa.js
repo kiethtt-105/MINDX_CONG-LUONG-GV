@@ -1,12 +1,9 @@
-const { route, readBody, HttpError, str } = require('./_lib');
-const sb = require('./_sb');
+const { route, readBody, HttpError, str, db } = require('./_lib');
 const M = require('./_mfa');
 const q = encodeURIComponent;
-// Không trả chi tiết lỗi DB ra client (lộ tên bảng/cột); đã có console.error trong route().
-const show = e => e;
 
 async function needPassword(uid, pw) {
-  if (!(await sb.tryPassword(uid, pw)).ok) throw new HttpError(401, 'BAD_LOGIN', 'Sai mật khẩu hiện tại');
+  if (!(await db.tryPassword(uid, pw)).ok) throw new HttpError(401, 'BAD_LOGIN', 'Sai mật khẩu hiện tại');
 }
 
 async function firstRecovery(uid) {
@@ -34,7 +31,7 @@ const ACTIONS = {
 
   totpOff: async (b, uid) => {
     await needPassword(uid, b.pw);
-    await sb.sbq('DELETE', 'mfa_totp?user_id=eq.' + q(uid), { prefer: 'return=minimal' });
+    await db.sbq('DELETE', 'mfa_totp?user_id=eq.' + q(uid), { prefer: 'return=minimal' });
     await M.cleanup(uid);
     return true;
   },
@@ -51,7 +48,7 @@ const ACTIONS = {
 
   passkeyRemove: async (b, uid) => {
     await needPassword(uid, b.pw);
-    await sb.sbq('DELETE', 'mfa_credentials?user_id=eq.' + q(uid) + '&credential_id=eq.' + q(str(b.id, 1024)), { prefer: 'return=minimal' });
+    await db.sbq('DELETE', 'mfa_credentials?user_id=eq.' + q(uid) + '&credential_id=eq.' + q(str(b.id, 1024)), { prefer: 'return=minimal' });
     await M.cleanup(uid);
     return true;
   },
@@ -67,9 +64,5 @@ module.exports = route(['POST'], async req => {
   const b = readBody(req);
   const fn = Object.hasOwn(ACTIONS, b.action) ? ACTIONS[b.action] : null;
   if (!fn) throw new HttpError(400, 'UNKNOWN_ACTION', 'Hành động không hợp lệ');
-  try {
-    return await fn(b, req.session.uid, req);
-  } catch (e) {
-    throw show(e);
-  }
+  return fn(b, req.session.uid, req);
 });

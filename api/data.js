@@ -1,5 +1,4 @@
-const { route, readBody, HttpError, parseYear, cleanRows, cleanIds, cleanConfig, touchSeen } = require('./_lib');
-const sb = require('./_sb');
+const { route, readBody, HttpError, parseYear, cleanRows, cleanIds, cleanConfig, touchSeen, db } = require('./_lib');
 
 // Chặn tài khoản đã bị khóa dù cookie còn hạn. Cache 60s trong RAM.
 const statBox = new Map();
@@ -9,7 +8,7 @@ async function assertActive(uid) {
     if (!h.ok) throw new HttpError(401, 'SESSION_EXPIRED', 'Tài khoản không còn hoạt động');
     return;
   }
-  const a = await sb.accInfo(uid);
+  const a = await db.accInfo(uid);
   const ok = a.found && a.status === 'ACTIVE';
   if (statBox.size > 500) statBox.clear();
   statBox.set(uid, { at: Date.now(), ok });
@@ -20,23 +19,23 @@ async function assertActive(uid) {
 const ACTIONS = {
   bootstrap: async (b, uid) => {
     const [rows, cat, prof] = await Promise.all([
-      sb.sbList(uid, parseYear(b.year)),
-      sb.catalog(true),
-      sb.profileGet(uid)
+      db.sbList(uid, parseYear(b.year)),
+      db.catalog(true),
+      db.profileGet(uid)
     ]);
     return { ranks: cat.ranks, rankVersions: cat.rankVersions, bus: cat.bus, shifts: cat.shifts, types: cat.types, cfg: prof.config, keys: prof.keys, rows, uid };
   },
-  catalog: () => sb.catalog(true),
-  list: (b, uid) => sb.sbList(uid, parseYear(b.year)),
+  catalog: () => db.catalog(true),
+  list: (b, uid) => db.sbList(uid, parseYear(b.year)),
   save: async (b, uid) => {
     const rows = cleanRows(b.rows);
-    return sb.sbSave(uid, rows, sb.catalogSets(await sb.catalog()));
+    return db.sbSave(uid, rows, db.catalogSets(await db.catalog()));
   },
-  remove: (b, uid) => sb.sbRemove(uid, cleanIds(b.ids)),
-  trash: (b, uid) => sb.sbTrash(uid),
-  restore: (b, uid) => sb.sbRestore(uid, cleanIds(b.ids)),
-  getProfile: async (b, uid) => (await sb.profileGet(uid)).config,   // client đọc phẳng: p.rankHistory
-  saveProfile: (b, uid) => sb.profileSave(uid, cleanConfig(b.config))
+  remove: (b, uid) => db.sbRemove(uid, cleanIds(b.ids)),
+  trash: (b, uid) => db.sbTrash(uid),
+  restore: (b, uid) => db.sbRestore(uid, cleanIds(b.ids)),
+  getProfile: async (b, uid) => (await db.profileGet(uid)).config,   // client đọc phẳng: p.rankHistory
+  saveProfile: (b, uid) => db.profileSave(uid, cleanConfig(b.config))
 };
 
 module.exports = route(['POST'], async req => {
